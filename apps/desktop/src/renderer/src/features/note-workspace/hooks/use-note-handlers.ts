@@ -106,7 +106,8 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
     if (!isCurrentWorkspace()) return;
     const fullNote = notes.find((n) => n.id === note.id);
     if (!fullNote?.filePath) return;
-    if (!options?.skipConfirm && !window.confirm(t("confirmDeleteNote", { title: note.title }))) return;
+    const target = resolveNoteRelativePath(fullNote, workspacePath) ?? note.title;
+    if (!options?.skipConfirm && !window.confirm(t("confirmDeleteNote", { title: target }))) return;
 
     try {
       clearDebouncedSave(note.id);

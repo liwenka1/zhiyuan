@@ -61,3 +61,48 @@ it("reveals and focuses the selected folder on each search request", async () =>
     vi.unstubAllGlobals();
   }
 });
+
+it("offers nested RSS actions from the parent folder without adding a navigation row", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const onUpdateRss = vi.fn();
+  const onUnsubscribeRss = vi.fn();
+  const subscription = { id: "Reading/Topics/Feed", path: "/workspace/Reading/Topics/Feed", isRss: true };
+
+  try {
+    await act(() =>
+      root.render(
+        createElement(FolderTree, {
+          settingsButton: null,
+          folders: [{ id: "Reading", name: "Reading", path: "/workspace/Reading", nestedRssPaths: ["Topics/Feed"] }],
+          onUpdateRss,
+          onUnsubscribeRss
+        })
+      )
+    );
+    const row = container.querySelector<HTMLElement>('[data-slot="context-menu-trigger"]')!;
+    expect(container.querySelectorAll('[data-slot="context-menu-trigger"]')).toHaveLength(1);
+
+    const openSubscriptions = async () => {
+      await act(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 })));
+      const submenu = document.querySelector<HTMLElement>('[data-slot="context-menu-sub-trigger"]')!;
+      await act(() => submenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+      const menu = document.querySelector('[data-slot="context-menu-sub-content"]')!;
+      expect(menu.textContent).toContain("Topics/Feed");
+      return menu.querySelectorAll<HTMLElement>('[data-slot="context-menu-item"]');
+    };
+
+    const updateItems = await openSubscriptions();
+    await act(() => updateItems[0].click());
+    expect(onUpdateRss).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(subscription));
+
+    const unsubscribeItems = await openSubscriptions();
+    await act(() => unsubscribeItems[1].click());
+    expect(onUnsubscribeRss).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(subscription));
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});

@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useFolderStore } from "@/stores";
 
 const {
   workspaceState,
@@ -126,6 +127,7 @@ describe("workspace refresh operation ownership", () => {
     workspaceState.revision = 1;
     flushMock.mockResolvedValue(undefined);
     rssUpdateMock.mockResolvedValue({ addedCount: 1 });
+    useFolderStore.getState().folders = [];
     scanMock.mockResolvedValue(scanData);
     loadMock.mockResolvedValue(undefined);
     vi.stubGlobal("window", { confirm: () => true });
@@ -140,6 +142,25 @@ describe("workspace refresh operation ownership", () => {
     expect(foldersMock).toHaveBeenCalledWith(scanData.folders);
     expect(loadMock).toHaveBeenCalledWith(scanData, "/workspace-a", expect.any(Map));
     expect(pinsMock).toHaveBeenCalledWith("/workspace-a", []);
+  });
+
+  it("updates and unsubscribes a nested RSS feed by its path while preserving neighboring subscriptions", async () => {
+    const parent = { ...folder, nestedRssPaths: ["Topics/Feed", "Other Feed"] };
+    const id = `${parent.id}/Topics/Feed`;
+    const subscription = { id, name: id, path: `${parent.path}/Topics/Feed`, isRss: true };
+    useFolderStore.getState().folders = [parent];
+    scanMock.mockResolvedValueOnce({ folders: [parent], notes: [] });
+
+    const handlers = folderHandlers();
+    await handlers.handleUpdateRss(subscription);
+    expect(rssUpdateMock).toHaveBeenCalledExactlyOnceWith(subscription.path);
+    expect(foldersMock).toHaveBeenLastCalledWith([parent]);
+
+    await handlers.handleUnsubscribeRss(subscription);
+    expect(unsubscribeMock).toHaveBeenCalledExactlyOnceWith(subscription.path);
+    expect(foldersMock).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: parent.id, isRss: true, nestedRssPaths: ["Other Feed"] })
+    ]);
   });
 
   it("does not scan the old workspace when an RSS update finishes after a workspace switch", async () => {

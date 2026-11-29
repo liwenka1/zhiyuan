@@ -17,6 +17,7 @@ const {
   resumeMock,
   formatMock,
   pinsMock,
+  translateMock,
   errorMock
 } = vi.hoisted(() => ({
   harness: {
@@ -39,6 +40,7 @@ const {
   resumeMock: vi.fn(),
   formatMock: vi.fn(),
   pinsMock: vi.fn(),
+  translateMock: vi.fn((key: string, _values?: unknown) => key),
   errorMock: vi.fn()
 }));
 
@@ -54,7 +56,9 @@ vi.mock("react", async (importOriginal) => ({
     return harness.refs[index];
   }
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string, values?: unknown) => translateMock(key, values) })
+}));
 vi.mock("sonner", () => ({ toast: { error: errorMock, loading: vi.fn(), success: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("@/lib/formatter", () => ({ formatMarkdown: formatMock }));
@@ -373,6 +377,23 @@ describe("workspace switching edit isolation", () => {
     expect(harness.state.selectedNoteId).toBe(id);
     expect(harness.state.editorContent).toBe(observed);
     expect(getLastSavedContent(id)).toBe(observed);
+  });
+
+  it("uses a relative note ID on a Windows drive root and skips same-path drops with older IDs", async () => {
+    const workspacePath = "D:\\";
+    const folderPath = `${workspacePath}Notes`;
+    useWorkspaceStore.setState({ workspacePath, isLoading: false });
+    useFolderStore.getState().setFolders([{ id: "Notes", name: "Notes", path: folderPath }]);
+
+    expect(await harness.state.createNote("Notes", "draft")).toBe("Notes/draft.md");
+    expect(createMock).toHaveBeenCalledExactlyOnceWith(`${folderPath}\\draft.md`, expect.any(String));
+
+    const note = harness.state.notes[0];
+    note.id = "D:/Notes/draft.md";
+    note.filePath = "D:\\\\Notes/draft.md";
+    expect(await harness.state.moveNote(note.id, "Notes")).toEqual({ moved: false, reason: "same-folder" });
+    expect(fileIpc.exists).not.toHaveBeenCalled();
+    expect(renameMock).not.toHaveBeenCalled();
   });
 
   it("opens requested notes in order after a shared scan and expires an unreadable request", async () => {
@@ -715,6 +736,21 @@ describe("workspace switching edit isolation", () => {
     expect(scanMock).toHaveBeenLastCalledWith(rootB);
     scan.resolve(scanData(rootB));
     await settle();
+  });
+
+  it("identifies the file by relative path before deleting a same-titled note", async () => {
+    await openA();
+    const notes = ["A", "B"].map((name) => {
+      const id = `folder/${name}/index.md`;
+      return { id, title: "index", filePath: `${rootA}/${id}`, content: "" };
+    });
+    harness.state.notes = notes;
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    await noteHandlers().handleDeleteNote(notes[1]);
+
+    expect(translateMock).toHaveBeenCalledWith("confirmDeleteNote", { title: notes[1].id });
+    expect(deleteMock).not.toHaveBeenCalled();
   });
 
   it("discards an old formatter result while the new workspace scan is pending", async () => {

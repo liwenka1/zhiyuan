@@ -1,5 +1,5 @@
 import { ipcRenderer, webUtils } from "electron";
-import type { IpcResultDTO } from "@shared";
+import type { IpcResultDTO, WorkspaceFolderInfo } from "@shared";
 
 type ExternalOpenPayload = { workspacePath: string; filePath?: string };
 const externalOpenListeners = new Set<(payload: ExternalOpenPayload) => void>();
@@ -81,7 +81,7 @@ export const workspaceApi = {
     workspacePath: string
   ): Promise<
     IpcResultDTO<{
-      folders: Array<{ id: string; name: string; path: string; noteCount: number }>;
+      folders: WorkspaceFolderInfo[];
       notes: Array<{
         id: string;
         title: string;

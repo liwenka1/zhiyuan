@@ -76,10 +76,31 @@ describe("RSS imports and subscription updates", () => {
     const imported = await importRss("https://example.com/feed", workspacePath);
     const scanned = await workspaceManager.scanWorkspace(workspacePath);
 
-    expect(scanned.folders).toEqual([expect.objectContaining({ id: imported.folderName })]);
+    expect(scanned.folders).toEqual([expect.objectContaining({ id: imported.folderName, isRss: true })]);
     expect(scanned.notes).toEqual([
       expect.objectContaining({ id: `${imported.folderName}/undated-Undated Article.md` })
     ]);
+  });
+
+  it("discovers an existing subscription when opening the parent of its original workspace", async () => {
+    const reading = path.join(workspacePath, "Reading");
+    const originalWorkspace = path.join(reading, "Topics");
+    await mkdir(originalWorkspace, { recursive: true });
+    const imported = await importRss("https://example.com/feed", originalWorkspace);
+
+    const scanned = await workspaceManager.scanWorkspace(workspacePath);
+
+    expect(scanned.folders).toMatchObject([
+      { id: "Reading", path: reading, noteCount: 1, isRss: false, nestedRssPaths: [`Topics/${imported.folderName}`] }
+    ]);
+    expect(scanned.notes).toMatchObject([
+      { id: `Reading/Topics/${imported.folderName}/undated-Undated Article.md`, folderId: "Reading" }
+    ]);
+
+    await unsubscribeRss(imported.folderPath);
+    const unsubscribed = await workspaceManager.scanWorkspace(workspacePath);
+    expect(unsubscribed.folders[0].nestedRssPaths).toBeUndefined();
+    expect(unsubscribed.notes).toEqual(scanned.notes);
   });
 
   it("does not import the same undated article again after a day changes", async () => {

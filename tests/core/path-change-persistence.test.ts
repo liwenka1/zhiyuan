@@ -82,8 +82,7 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     useFolderStore.setState({
       folders: [
         { id: "dest", name: "dest", path: path.join(root, "dest") },
-        { id: "folder", name: "folder", path: path.join(root, "folder") },
-        { id: "folder/child", name: "folder/child", path: path.join(root, "folder", "child") }
+        { id: "folder", name: "folder", path: path.join(root, "folder") }
       ],
       selectedFolderId: null
     });
@@ -126,7 +125,7 @@ describe("path changes preserve the actual file before watcher delivery", () => 
       title: fileName.slice(0, -3),
       fileName,
       filePath,
-      folderId: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : undefined,
+      folderId: id.includes("/") ? id.split("/")[0] : undefined,
       content: "original",
       isPinned: true
     });
@@ -218,6 +217,23 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     }
   );
 
+  it("moves an externally added nested note into its top-level folder", async () => {
+    const id = "folder/child/a.md";
+    const oldPath = path.join(root, "folder", "child", "a.md");
+    await fs.writeFile(oldPath, "nested note");
+    await harness.state.handleFileAddedEvent(id, oldPath);
+    expect(harness.state.notes).toMatchObject([{ id, filePath: oldPath, folderId: "folder" }]);
+
+    expect(await harness.state.moveNote(id, "folder")).toMatchObject({ moved: true });
+
+    const newPath = path.join(root, "folder", "a.md");
+    expect(harness.state.notes).toMatchObject([{ id: "folder/a.md", filePath: newPath, folderId: "folder" }]);
+    expect(await fs.readFile(newPath, "utf8")).toBe("nested note");
+    expect(await fileSystem.exists(oldPath)).toBe(false);
+    expect(useFolderStore.getState().folders.find(({ id }) => id === "folder")?.noteCount).toBe(1);
+    expect(await harness.state.moveNote("folder/a.md", "folder")).toEqual({ moved: false, reason: "same-folder" });
+  });
+
   it("renames a directory with a clean nested note without writing the stale editor", async () => {
     const oldPath = await addNote("folder/child/a.md");
     await fs.writeFile(oldPath, "external nested draft");
@@ -227,6 +243,7 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     const note = harness.state.notes[0];
     expect(ipc.write).not.toHaveBeenCalled();
     expect(note.id).toBe("renamed/child/a.md");
+    expect(note.folderId).toBe("renamed");
     expect(await fs.readFile(note.filePath!, "utf8")).toBe("external nested draft");
     expect(note.content).toBe("external nested draft");
     expect(harness.state.editorContent).toBe("external nested draft");

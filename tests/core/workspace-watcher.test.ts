@@ -43,6 +43,35 @@ describe("workspace watcher discovery", () => {
     expect(ignore(path.join(deepestDirectory, "deeper", "note.md"), fileStats)).toBe(true);
   });
 
+  it("reports top-level folder changes and nested markdown changes", () => {
+    const send = vi.fn();
+    vi.mocked(BrowserWindow.fromId).mockReturnValue({
+      isDestroyed: () => false,
+      webContents: { send }
+    } as unknown as BrowserWindow);
+    fileWatcherManager.startWatching(workspace, 1);
+    const watcher = watchMock.mock.results[0].value;
+    const folder = path.join(workspace, "1129");
+    const nestedFolder = path.join(folder, "assets");
+    const note = path.join(nestedFolder, "note.md");
+
+    watcher.emit("addDir", folder);
+    watcher.emit("addDir", nestedFolder);
+    watcher.emit("add", note);
+    watcher.emit("change", note);
+    watcher.emit("unlink", note);
+    watcher.emit("unlinkDir", nestedFolder);
+    watcher.emit("unlinkDir", folder);
+
+    expect(send.mock.calls).toEqual([
+      ["folder:added", { folderPath: "1129", fullPath: folder }],
+      ["file:added", { filePath: "1129/assets/note.md", fullPath: note }],
+      ["file:changed", { filePath: "1129/assets/note.md", fullPath: note }],
+      ["file:deleted", { filePath: "1129/assets/note.md", fullPath: note }],
+      ["folder:deleted", { folderPath: "1129", fullPath: folder }]
+    ]);
+  });
+
   it("shares a canonical watcher while keeping each window's scan paths in event payloads", () => {
     const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "zhiyuan-watcher-alias-"));
     const actual = path.join(root, "actual");

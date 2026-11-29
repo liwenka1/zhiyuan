@@ -2,10 +2,17 @@ function normSlashes(p: string): string {
   return p.replaceAll("\\", "/");
 }
 
+const WINDOWS_PATH = /^[a-z]:[\\/]|^\\\\/i;
+
 export function normalizeWorkspacePath(filePath: string): string {
   // Electron provides absolute native paths. A backslash is part of a filename on POSIX.
-  const isWindowsPath = /^[a-z]:[\\/]|^\\\\/i.test(filePath);
-  return (isWindowsPath ? normSlashes(filePath) : filePath).replace(/\/+$/, "");
+  const normalized = WINDOWS_PATH.test(filePath) ? normSlashes(filePath) : filePath;
+  return normalized.replace(/([^/])\/{2,}/g, "$1/").replace(/\/+$/, "");
+}
+
+export function joinWorkspacePath(directory: string, relativePath: string): string {
+  const filePath = `${normalizeWorkspacePath(directory)}/${relativePath}`;
+  return WINDOWS_PATH.test(directory) ? filePath.replaceAll("/", "\\") : filePath;
 }
 
 function isAbsoluteFsPath(filePath: string): boolean {
@@ -44,13 +51,13 @@ export function resolveNoteRelativePath(
   workspacePath: string | undefined | null
 ): string | null {
   if (!note.id) return null;
-  const abs = resolveNoteAbsolutePath(note, workspacePath);
-  if (workspacePath && abs) {
-    const ws = normSlashes(workspacePath).replace(/\/$/, "");
-    if (abs.startsWith(`${ws}/`)) return abs.slice(ws.length + 1);
-    if (abs === ws) return "";
+  if (workspacePath && note.filePath) {
+    const workspace = normalizeWorkspacePath(workspacePath);
+    const file = normalizeWorkspacePath(note.filePath);
+    if (file.startsWith(`${workspace}/`)) return file.slice(workspace.length + 1);
+    if (file === workspace) return "";
   }
-  return normSlashes(note.id);
+  return note.id;
 }
 
 export function resolveFolderAbsolutePath(

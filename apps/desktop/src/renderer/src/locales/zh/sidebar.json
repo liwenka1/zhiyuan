@@ -4,6 +4,7 @@
   "importRss": "导入 RSS",
   "toggleFolderSidebar": "切换文件夹列表",
   "contextMenu": {
+    "rssSubscriptions": "RSS 订阅",
     "updateRss": "更新订阅",
     "unsubscribeRss": "取消订阅",
     "showInExplorer": "在文件管理器中查看",

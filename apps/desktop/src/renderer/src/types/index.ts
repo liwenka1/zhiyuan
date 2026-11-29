@@ -1,12 +1,11 @@
+import type { WorkspaceFolderInfo } from "@shared";
+
 /**
  * 文件夹类型
  */
-export interface Folder {
-  id: string;
-  name: string;
+export interface Folder extends Pick<WorkspaceFolderInfo, "id" | "name" | "isRss" | "nestedRssPaths"> {
   path?: string; // 文件夹路径
   noteCount?: number;
-  isRss?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -20,7 +19,7 @@ export interface Note {
   content: string;
   fileName?: string; // 文件名
   filePath?: string; // 文件路径
-  folderId?: string | null; // 所属文件夹 ID，null 表示根目录
+  folderId?: string | null; // 所属一级文件夹 ID，未设置时表示根目录
   isPinned?: boolean;
   createdAt?: string;
   updatedAt?: string;

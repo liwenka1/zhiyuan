@@ -1,9 +1,8 @@
 import { dialog, BrowserWindow } from "electron";
 import fs from "fs";
 import path from "path";
-import { parseGitHubMetadata } from "@shared";
+import { parseGitHubMetadata, type WorkspaceFolderInfo } from "@shared";
 import { configManager } from "../config";
-import { fileSystem } from "../file-system";
 import { isIgnoredWorkspaceDirectory, MAX_WORKSPACE_DEPTH } from "./policy";
 import { resolveMarkdownOpenTarget } from "./open-target";
 
@@ -25,14 +24,6 @@ async function mapWithConcurrency<T, R>(
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
   return results;
-}
-
-export interface FolderInfo {
-  id: string;
-  name: string;
-  path: string;
-  noteCount: number;
-  isRss?: boolean;
 }
 
 export interface NoteInfo {
@@ -141,13 +132,13 @@ export const workspaceManager = {
   },
 
   /**
-   * 扫描工作区，获取所有文件夹和笔记
+   * 扫描工作区，获取一级文件夹和笔记
    */
   async scanWorkspace(workspacePath: string): Promise<{
-    folders: FolderInfo[];
+    folders: WorkspaceFolderInfo[];
     notes: NoteInfo[];
   }> {
-    const folders: FolderInfo[] = [];
+    const folders: WorkspaceFolderInfo[] = [];
     const notes: NoteInfo[] = [];
 
     try {
@@ -157,17 +148,22 @@ export const workspaceManager = {
       }
       const collectDirectory = async (
         directoryPath: string,
-        folderId: string | null,
+        folder: WorkspaceFolderInfo | null,
         depth: number
       ): Promise<number> => {
         const directoryEntries = await fs.promises.readdir(directoryPath, { withFileTypes: true });
+        if (folder && directoryEntries.some((entry) => entry.name === ".rss.json" && entry.isFile())) {
+          const rssPath = path.relative(folder.path, directoryPath).split(path.sep).join("/");
+          if (rssPath) (folder.nestedRssPaths ??= []).push(rssPath);
+          else folder.isRss = true;
+        }
         let noteCount = 0;
 
         const markdownEntries = directoryEntries.filter(
           (entry) => !entry.name.startsWith(".") && entry.isFile() && entry.name.toLowerCase().endsWith(".md")
         );
         const loadedNotes = await mapWithConcurrency(markdownEntries, NOTE_READ_CONCURRENCY, (entry) =>
-          this.loadNote(path.join(directoryPath, entry.name), folderId, workspacePath)
+          this.loadNote(path.join(directoryPath, entry.name), folder?.id ?? null, workspacePath)
         );
         for (const note of loadedNotes) {
           if (note) {
@@ -176,28 +172,30 @@ export const workspaceManager = {
           }
         }
 
+        if (depth >= MAX_WORKSPACE_DEPTH) return noteCount;
         for (const entry of directoryEntries) {
-          if (entry.name.startsWith(".") || !entry.isDirectory()) continue;
-          if (depth >= MAX_WORKSPACE_DEPTH || isIgnoredWorkspaceDirectory(entry.name)) continue;
+          if (!entry.isDirectory() || isIgnoredWorkspaceDirectory(entry.name)) continue;
           const entryPath = path.join(directoryPath, entry.name);
-          const childFolderId = path.relative(workspacePath, entryPath).split(path.sep).join("/");
-          const rssConfigPath = path.join(entryPath, ".rss.json");
-          const isRss = await fileSystem.exists(rssConfigPath);
-          const folder: FolderInfo = {
-            id: childFolderId,
-            name: childFolderId,
+          if (folder) {
+            noteCount += await collectDirectory(entryPath, folder, depth + 1);
+            continue;
+          }
+
+          const topLevelFolder: WorkspaceFolderInfo = {
+            id: entry.name,
+            name: entry.name,
             path: entryPath,
             noteCount: 0,
-            isRss
+            isRss: false
           };
-          folders.push(folder);
-          folder.noteCount = await collectDirectory(entryPath, childFolderId, depth + 1);
+          topLevelFolder.noteCount = await collectDirectory(entryPath, topLevelFolder, depth + 1);
+          folders.push(topLevelFolder);
         }
 
         return noteCount;
       };
 
-      // 递归收集工作区中的文件夹和 Markdown。folderId 使用相对路径，保证嵌套目录可独立筛选和移动。
+      // 目录列表只包含一级文件夹，子目录中的笔记归到所属的一级文件夹。
       await collectDirectory(workspacePath, null, 0);
 
       return { folders, notes };

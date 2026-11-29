@@ -4,6 +4,7 @@
   "importRss": "Import RSS",
   "toggleFolderSidebar": "Toggle Folder List",
   "contextMenu": {
+    "rssSubscriptions": "RSS Subscriptions",
     "updateRss": "Update RSS",
     "unsubscribeRss": "Unsubscribe",
     "showInExplorer": "Show in File Manager",

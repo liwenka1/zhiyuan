@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { useNoteStore, useFolderStore } from "@/stores";
+import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
+import { resolveNoteRelativePath } from "@/lib/workspace-paths";
 
 /**
  * 笔记数据派生 Hook
@@ -9,9 +10,13 @@ export function useNoteData() {
   const folders = useFolderStore((state) => state.folders);
   const notes = useNoteStore((state) => state.notes);
   const selectedFolderId = useFolderStore((state) => state.selectedFolderId);
+  const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   // 格式化笔记列表数据（置顶笔记排在前面，相同状态下按更新时间排序）
   const formattedNotes = useMemo(() => {
     const filteredNotes = selectedFolderId ? notes.filter((note) => note.folderId === selectedFolderId) : notes;
+    const titleCounts = new Map<string, number>();
+    for (const note of filteredNotes) titleCounts.set(note.title, (titleCounts.get(note.title) ?? 0) + 1);
+
     return [...filteredNotes]
       .sort((a, b) => {
         // 1. 置顶笔记优先
@@ -27,10 +32,14 @@ export function useNoteData() {
         id: note.id,
         title: note.title,
         filePath: note.filePath,
+        relativePath:
+          (titleCounts.get(note.title) ?? 0) > 1
+            ? (resolveNoteRelativePath(note, workspacePath) ?? undefined)
+            : undefined,
         updatedAt: note.updatedAt,
         isPinned: note.isPinned
       }));
-  }, [notes, selectedFolderId]);
+  }, [notes, selectedFolderId, workspacePath]);
 
   // 单次遍历建立计数，避免每个文件夹都重新扫描全部笔记（O(F*N)）。
   const foldersWithCount = useMemo(() => {

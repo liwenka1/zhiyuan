@@ -15,19 +15,6 @@ vi.mock("../../apps/desktop/src/main/config", () => ({
   }
 }));
 
-vi.mock("../../apps/desktop/src/main/file-system", () => ({
-  fileSystem: {
-    exists: async (targetPath: string) => {
-      try {
-        await fs.promises.access(targetPath);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  }
-}));
-
 import { workspaceManager } from "../../apps/desktop/src/main/workspace";
 import { MAX_WORKSPACE_DEPTH } from "../../apps/desktop/src/main/workspace/policy";
 
@@ -42,23 +29,33 @@ describe("workspace scanning", () => {
     await rm(workspacePath, { recursive: true, force: true });
   });
 
-  it("discovers nested markdown files and ignores generated or hidden trees", async () => {
-    await mkdir(path.join(workspacePath, "notes", "deep"), { recursive: true });
+  it("lists only top-level folders while grouping nested markdown under them", async () => {
+    await mkdir(path.join(workspacePath, "1129", "drafts"), { recursive: true });
+    await mkdir(path.join(workspacePath, "1129", "assets"));
+    await mkdir(path.join(workspacePath, "empty"));
     await mkdir(path.join(workspacePath, "node_modules", "dependency"), { recursive: true });
     await mkdir(path.join(workspacePath, "dist"), { recursive: true });
     await mkdir(path.join(workspacePath, ".hidden"), { recursive: true });
     await writeFile(path.join(workspacePath, "root.md"), "root");
-    await writeFile(path.join(workspacePath, "notes", "deep", "nested.md"), "nested");
+    await writeFile(path.join(workspacePath, "1129", "top.md"), "top");
+    const nestedPath = path.join(workspacePath, "1129", "drafts", "nested.md");
+    await writeFile(nestedPath, "nested");
+    await writeFile(path.join(workspacePath, "1129", "assets", "cover.png"), "image");
     await writeFile(path.join(workspacePath, "node_modules", "dependency", "ignored.md"), "ignored");
     await writeFile(path.join(workspacePath, "dist", "ignored.md"), "ignored");
     await writeFile(path.join(workspacePath, ".hidden", "ignored.md"), "ignored");
 
     const result = await workspaceManager.scanWorkspace(workspacePath);
 
-    expect(result.notes.map((note) => note.id).sort()).toEqual(["notes/deep/nested.md", "root.md"]);
-    expect(result.folders.map((folder) => folder.id).sort()).toEqual(["notes", "notes/deep"]);
-    expect(result.folders.find((folder) => folder.id === "notes")?.noteCount).toBe(0);
-    expect(result.folders.find((folder) => folder.id === "notes/deep")?.noteCount).toBe(1);
+    expect(result.notes.sort((a, b) => a.id.localeCompare(b.id))).toMatchObject([
+      { id: "1129/drafts/nested.md", filePath: nestedPath, folderId: "1129" },
+      { id: "1129/top.md", folderId: "1129" },
+      { id: "root.md", folderId: null }
+    ]);
+    expect(result.folders.sort((a, b) => a.id.localeCompare(b.id))).toMatchObject([
+      { id: "1129", name: "1129", noteCount: 2 },
+      { id: "empty", name: "empty", noteCount: 0 }
+    ]);
   });
 
   it("stops recursive discovery at the configured depth", async () => {
@@ -71,11 +68,13 @@ describe("workspace scanning", () => {
       await mkdir(directoryPath);
     }
     await writeFile(path.join(directoryPath, "too-deep.md"), "too deep");
+    const deepestNote = [...segments.slice(0, MAX_WORKSPACE_DEPTH), "deepest.md"];
+    await writeFile(path.join(workspacePath, ...deepestNote), "deepest");
 
     const result = await workspaceManager.scanWorkspace(workspacePath);
 
-    expect(result.folders.every((folder) => folder.id.split("/").length <= MAX_WORKSPACE_DEPTH)).toBe(true);
-    expect(result.notes.some((note) => note.id === `${segments.join("/")}/too-deep.md`)).toBe(false);
+    expect(result.folders).toMatchObject([{ id: "level-0", noteCount: 1 }]);
+    expect(result.notes).toMatchObject([{ id: deepestNote.join("/"), folderId: "level-0" }]);
   });
 
   it("reuses unchanged note content from the scan cache", async () => {

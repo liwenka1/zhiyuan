@@ -17,6 +17,7 @@ import {
 import { isValidWorkspaceEntryName } from "@shared";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./operation-guard";
 import { parseGitHubMetadata, stripGitHubMetadata } from "@/lib/github-metadata";
+import { joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
 import { saveNoteBeforePathChange } from "./path-change-persistence";
 
 export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
@@ -125,18 +126,10 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         const fileName = `${title}.md`;
         const content = `# ${title}\n\n${i18n.t("note:defaultContent")}`;
 
-        let filePath: string;
-        const pathSeparator = workspacePath.includes("\\") ? "\\" : "/";
-        if (targetFolderId) {
-          const folder = useFolderStore.getState().folders.find((f) => f.id === targetFolderId);
-          if (folder?.path) {
-            filePath = `${folder.path}${pathSeparator}${fileName}`;
-          } else {
-            filePath = `${workspacePath}${pathSeparator}${targetFolderId}${pathSeparator}${fileName}`;
-          }
-        } else {
-          filePath = `${workspacePath}${pathSeparator}${fileName}`;
-        }
+        const targetFolder = useFolderStore.getState().folders.find((folder) => folder.id === targetFolderId);
+        const directory =
+          targetFolder?.path || (targetFolderId ? joinWorkspacePath(workspacePath, targetFolderId) : workspacePath);
+        const filePath = joinWorkspacePath(directory, fileName);
 
         await watcherIpc.pause(workspacePath);
         try {
@@ -154,12 +147,12 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         if (!isCurrentWorkspaceReady(workspacePath) || useWorkspaceStore.getState().revision !== revision) return;
 
         const newNote: Note = {
-          id: filePath.replace(`${workspacePath}${pathSeparator}`, "").replaceAll("\\", "/"),
+          id: targetFolderId ? `${targetFolderId}/${fileName}` : fileName,
           title,
           content,
           fileName,
           filePath,
-          folderId: targetFolderId || undefined,
+          folderId: targetFolderId?.split("/")[0] || undefined,
           isPinned: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -460,16 +453,17 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         if (!silent) toast.error(i18n.t("note:errors.moveNoteFailed"));
         return { moved: false, reason: "invalid-target" as const };
       }
-      if (note.folderId === targetFolderId) {
+      const destinationPath = joinWorkspacePath(targetFolder.path, note.fileName);
+      if (normalizeWorkspacePath(note.filePath) === normalizeWorkspacePath(destinationPath)) {
         return { moved: false, reason: "same-folder" as const };
       }
 
+      const sourceFolderId = note.folderId;
       const parsedName = /^(.+?)(\.[^.]+)?$/.exec(note.fileName);
       const baseName = parsedName?.[1] ?? note.fileName;
       const extension = parsedName?.[2] ?? ".md";
       let resolvedFileName = `${baseName}${extension}`;
-      const pathSeparator = targetFolder.path.includes("\\") ? "\\" : "/";
-      let resolvedFilePath = `${targetFolder.path}${pathSeparator}${resolvedFileName}`;
+      let resolvedFilePath = joinWorkspacePath(targetFolder.path, resolvedFileName);
       let renamed = false;
       let didPause = false;
 
@@ -486,7 +480,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
           if (!isCurrentWorkspaceReady(workspacePath)) return { moved: false, reason: "no-workspace" as const };
           renamed = true;
           resolvedFileName = `${baseName} (${index})${extension}`;
-          resolvedFilePath = `${targetFolder.path}${pathSeparator}${resolvedFileName}`;
+          resolvedFilePath = joinWorkspacePath(targetFolder.path, resolvedFileName);
           index += 1;
         }
         if (!isCurrentWorkspaceReady(workspacePath)) return { moved: false, reason: "no-workspace" as const };
@@ -519,16 +513,18 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
 
         if (savedContent !== undefined) setLastSavedContent(newNoteId, savedContent);
 
-        const folderStore = useFolderStore.getState();
-        folderStore.setFolders(
-          folderStore.folders.map((f) =>
-            f.id === targetFolderId
-              ? { ...f, noteCount: (f.noteCount ?? 0) + 1 }
-              : f.id === note.folderId
-                ? { ...f, noteCount: Math.max(0, (f.noteCount ?? 0) - 1) }
-                : f
-          )
-        );
+        if (sourceFolderId !== targetFolderId) {
+          const folderStore = useFolderStore.getState();
+          folderStore.setFolders(
+            folderStore.folders.map((f) =>
+              f.id === targetFolderId
+                ? { ...f, noteCount: (f.noteCount ?? 0) + 1 }
+                : f.id === sourceFolderId
+                  ? { ...f, noteCount: Math.max(0, (f.noteCount ?? 0) - 1) }
+                  : f
+            )
+          );
+        }
         await configIpc.setPinnedNotes(
           workspacePath,
           get()

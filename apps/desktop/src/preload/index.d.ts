@@ -3,6 +3,7 @@ import type {
   Theme,
   ThemeMode,
   IpcResultDTO,
+  WorkspaceFolderInfo,
   GitHubConfig,
   GitHubProjectConfigMap,
   GitHubIssuePushRequest,
@@ -51,7 +52,7 @@ export interface WorkspaceAPI {
   beginSwitch: (workspacePath: string | null) => Promise<IpcResultDTO<void>>;
   scan: (workspacePath: string) => Promise<
     IpcResultDTO<{
-      folders: Array<{ id: string; name: string; path: string; noteCount: number; isRss?: boolean }>;
+      folders: WorkspaceFolderInfo[];
       notes: Array<{
         id: string;
         title: string;

@@ -44,6 +44,7 @@ interface Note {
   id: string;
   title: string;
   filePath?: string;
+  relativePath?: string;
   updatedAt?: string;
   isPinned?: boolean;
 }
@@ -461,17 +462,28 @@ export function NoteList({
                           label={note.title}
                           labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
                           description={
-                            note.updatedAt ? (
+                            note.updatedAt || note.relativePath ? (
                               <div
                                 className={cn(
-                                  "mt-1.5 flex items-center gap-2.5 text-xs leading-tight",
+                                  "mt-1.5 space-y-0.5 text-xs leading-tight",
                                   isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
                                 )}
                               >
-                                {note.isPinned ? (
-                                  <Pin className={cn("h-3 w-3", isSelected ? "text-highlight" : "text-highlight/70")} />
-                                ) : null}
-                                <span>{formatDateTime(note.updatedAt)}</span>
+                                {note.relativePath && (
+                                  <div className="truncate" title={note.relativePath}>
+                                    {note.relativePath}
+                                  </div>
+                                )}
+                                {note.updatedAt && (
+                                  <div className="flex items-center gap-2.5">
+                                    {note.isPinned ? (
+                                      <Pin
+                                        className={cn("h-3 w-3", isSelected ? "text-highlight" : "text-highlight/70")}
+                                      />
+                                    ) : null}
+                                    <span>{formatDateTime(note.updatedAt)}</span>
+                                  </div>
+                                )}
                               </div>
                             ) : null
                           }

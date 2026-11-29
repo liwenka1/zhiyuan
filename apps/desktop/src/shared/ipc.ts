@@ -22,3 +22,12 @@ export interface IpcError {
  * 因此我们使用这个纯 JSON 的 DTO 格式进行传输，在 renderer 层重建 Result 对象。
  */
 export type IpcResultDTO<T> = { ok: true; value: T } | { ok: false; error: IpcError };
+
+export interface WorkspaceFolderInfo {
+  id: string;
+  name: string;
+  path: string;
+  noteCount: number;
+  isRss?: boolean;
+  nestedRssPaths?: string[]; // Relative to this folder, with slash separators.
+}

@@ -1,6 +1,6 @@
 import { captureNoteLoadSnapshot } from "@/stores/note-store/loaders";
 import { useFolderStore, useWorkspaceStore, useNoteStore } from "@/stores";
-import { resolveFolderAbsolutePath, resolveFolderRelativePath } from "@/lib/workspace-paths";
+import { joinWorkspacePath, resolveFolderAbsolutePath, resolveFolderRelativePath } from "@/lib/workspace-paths";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { workspaceIpc, watcherIpc, folderIpc, shellIpc, rssIpc, configIpc } from "@/ipc";
@@ -92,7 +92,7 @@ export function useFolderHandlers({
   }) => {
     if (!workspacePath || !folder.isRss || !isCurrentWorkspace()) return;
 
-    const folderPath = folder.path || `${workspacePath}/${folder.name}`;
+    const folderPath = folder.path || joinWorkspacePath(workspacePath, folder.name);
     const toastId = `rss-update-${folder.id}`;
     toast.loading(t("rss.updating"), { id: toastId });
 
@@ -154,7 +154,7 @@ export function useFolderHandlers({
   }) => {
     if (!workspacePath || !folder.isRss || !isCurrentWorkspace()) return;
 
-    const folderPath = folder.path || `${workspacePath}/${folder.name}`;
+    const folderPath = folder.path || joinWorkspacePath(workspacePath, folder.name);
     const toastId = `rss-unsubscribe-${folder.id}`;
     toast.loading(t("rss.unsubscribing"), { id: toastId });
 
@@ -164,16 +164,15 @@ export function useFolderHandlers({
         toast.dismiss(toastId);
         return;
       }
+      const [topLevelId, ...pathParts] = folder.id.split("/");
+      const relativePath = pathParts.join("/");
+      const updatedAt = new Date().toISOString();
       setFolders(
-        useFolderStore.getState().folders.map((item) =>
-          item.id === folder.id
-            ? {
-                ...item,
-                isRss: false,
-                updatedAt: new Date().toISOString()
-              }
-            : item
-        )
+        useFolderStore.getState().folders.map((item) => {
+          if (item.id !== topLevelId) return item;
+          if (!relativePath) return { ...item, isRss: false, updatedAt };
+          return { ...item, updatedAt, nestedRssPaths: item.nestedRssPaths?.filter((path) => path !== relativePath) };
+        })
       );
       toast.success(t("rss.unsubscribed"), { id: toastId });
     } catch (error) {

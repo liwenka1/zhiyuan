@@ -14,14 +14,9 @@ export async function handleFileAdded(filePath: string, fullPath: string, existi
     // 读取文件内容
     const { content } = await fileIpc.read(fullPath);
 
-    // 解析文件路径，确定所属文件夹
+    // 子目录中的笔记归到所属的一级文件夹，与工作区扫描一致。
     const pathParts = filePath.split("/");
-    let folderId: string | null = null;
-
-    if (pathParts.length > 1) {
-      // 使用完整的相对目录作为 folderId，和工作区扫描结果保持一致。
-      folderId = pathParts.slice(0, -1).join("/");
-    }
+    const folderId = pathParts.length > 1 ? pathParts[0] : undefined;
 
     // 提取文件名
     const fileName = pathParts[pathParts.length - 1];
@@ -34,7 +29,7 @@ export async function handleFileAdded(filePath: string, fullPath: string, existi
       content,
       fileName,
       filePath: fullPath,
-      folderId: folderId || undefined,
+      folderId,
       isPinned: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

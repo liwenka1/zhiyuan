@@ -19,11 +19,18 @@ import { ListRow } from "@/components/app/list-row";
 import {
   ContextMenu,
   ContextMenuContent,
+  ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger
 } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
+import { joinWorkspacePath } from "@/lib/workspace-paths";
+import type { Folder as FolderItem } from "@/types";
 
 import { useTranslation } from "react-i18next";
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
@@ -100,14 +107,6 @@ function DroppableFolderRow({
   );
 }
 
-interface FolderItem {
-  id: string;
-  name: string;
-  path?: string;
-  noteCount?: number;
-  isRss?: boolean;
-}
-
 interface FolderTreeProps {
   folders?: FolderItem[];
   selectedFolderId?: string | null;
@@ -169,6 +168,19 @@ export function FolderTree({
       window.removeEventListener("app:open-rss-import", handleImportRss);
     };
   }, [onCreateFolder, onImportRss]);
+
+  const renderRssActions = (subscription: FolderItem) => (
+    <>
+      <ContextMenuItem onClick={() => onUpdateRss?.(subscription)}>
+        <RefreshCw className="h-4 w-4" />
+        <span>{t("contextMenu.updateRss")}</span>
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => onUnsubscribeRss?.(subscription)}>
+        <Unlink className="h-4 w-4" />
+        <span>{t("contextMenu.unsubscribeRss")}</span>
+      </ContextMenuItem>
+    </>
+  );
 
   return (
     <div
@@ -259,14 +271,36 @@ export function FolderTree({
                     {folder.isRss && (
                       <>
                         <ContextMenuSeparator />
-                        <ContextMenuItem onClick={() => onUpdateRss?.(folder)}>
-                          <RefreshCw className="h-4 w-4" />
-                          <span>{t("contextMenu.updateRss")}</span>
-                        </ContextMenuItem>
-                        <ContextMenuItem onClick={() => onUnsubscribeRss?.(folder)}>
-                          <Unlink className="h-4 w-4" />
-                          <span>{t("contextMenu.unsubscribeRss")}</span>
-                        </ContextMenuItem>
+                        {renderRssActions(folder)}
+                      </>
+                    )}
+                    {!!folder.nestedRssPaths?.length && (
+                      <>
+                        <ContextMenuSeparator />
+                        <ContextMenuSub>
+                          <ContextMenuSubTrigger className="gap-2">
+                            <Rss className="h-4 w-4 shrink-0" />
+                            <span>{t("contextMenu.rssSubscriptions")}</span>
+                          </ContextMenuSubTrigger>
+                          <ContextMenuSubContent>
+                            {folder.nestedRssPaths.map((relativePath) => {
+                              const id = `${folder.id}/${relativePath}`;
+                              return (
+                                <ContextMenuGroup key={id}>
+                                  <ContextMenuLabel className="max-w-64 truncate" title={relativePath}>
+                                    {relativePath}
+                                  </ContextMenuLabel>
+                                  {renderRssActions({
+                                    id,
+                                    name: id,
+                                    path: folder.path ? joinWorkspacePath(folder.path, relativePath) : undefined,
+                                    isRss: true
+                                  })}
+                                </ContextMenuGroup>
+                              );
+                            })}
+                          </ContextMenuSubContent>
+                        </ContextMenuSub>
                       </>
                     )}
                     <ContextMenuSeparator />
