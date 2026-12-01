@@ -315,7 +315,9 @@ export function registerWorkspaceHandlers(): void {
       let alreadyInWorkspaceCount = 0;
       const workspaceScope = getCallerWorkspaceScope(event);
 
-      await fs.promises.mkdir(authorizedTargetDir, { recursive: true });
+      if (!(await fs.promises.stat(authorizedTargetDir)).isDirectory()) {
+        throw new Error("The import destination is not a directory");
+      }
 
       for (const sourcePath of sourcePaths) {
         try {

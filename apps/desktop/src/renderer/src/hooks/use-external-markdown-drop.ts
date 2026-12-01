@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useMarkdownFileDrop } from "./use-markdown-file-drop";
 
-type ImportResult = {
+export type MarkdownDropResult = {
   importedCount: number;
   skippedCount: number;
   alreadyInWorkspaceCount?: number;
@@ -13,13 +13,15 @@ type ImportResult = {
 };
 
 interface UseExternalMarkdownDropOptions {
-  onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<ImportResult>;
+  onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
+  destinationName?: string;
   onHoverChange?: (hovering: boolean) => void;
-  onImportCompleted?: (result: ImportResult) => void;
+  onImportCompleted?: (result: MarkdownDropResult) => void;
 }
 
 export function useExternalMarkdownDrop({
   onImportExternalMarkdownFiles,
+  destinationName,
   onHoverChange,
   onImportCompleted
 }: UseExternalMarkdownDropOptions) {
@@ -41,12 +43,12 @@ export function useExternalMarkdownDrop({
       if (result.importedCount > 0) {
         const skippedCount = skippedBeforeImport + result.skippedCount;
         toast.success(
-          skippedCount > 0
-            ? t("externalDrop.importSuccessWithSkipped", {
-                importedCount: result.importedCount,
-                skippedCount
-              })
-            : t("externalDrop.importSuccess", { count: result.importedCount })
+          t(skippedCount > 0 ? "externalDrop.importSuccessWithSkipped" : "externalDrop.importSuccess", {
+            count: result.importedCount,
+            skippedCount,
+            context: destinationName ? "folder" : undefined,
+            folder: destinationName
+          })
         );
         if (dropId === latestDrop.current) onImportCompleted?.({ ...result, skippedCount });
         return;

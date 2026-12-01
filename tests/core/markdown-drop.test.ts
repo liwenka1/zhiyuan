@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { EditorArea } from "@/features/editor/components/editor-area";
 import { NoteList } from "@/features/note-workspace/components/note-list";
+import { FolderTree } from "@/features/note-workspace/components/folder-tree";
 import { utilsIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
 import { useNoteStore, useWorkspaceStore } from "@/stores";
@@ -21,6 +22,7 @@ vi.mock("@/ipc", () => ({
   watcherIpc: {},
   workspaceIpc: {}
 }));
+vi.mock("@/ipc/utils", async () => ({ utilsIpc: (await import("@/ipc")).utilsIpc }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/features/editor/components/editor-toolbar", () => ({ EditorToolbar: () => null }));
 vi.mock("@/features/editor/components/preview-content", () => ({ PreviewContent: () => null }));
@@ -37,11 +39,14 @@ let host: HTMLDivElement;
 let root: Root;
 
 const hasGetAnimations = "getAnimations" in Element.prototype;
+const hasScrollIntoView = "scrollIntoView" in Element.prototype;
 beforeAll(() => {
   if (!hasGetAnimations) Element.prototype.getAnimations = () => [];
+  if (!hasScrollIntoView) Element.prototype.scrollIntoView = () => {};
 });
 afterAll(() => {
   if (!hasGetAnimations) Reflect.deleteProperty(Element.prototype, "getAnimations");
+  if (!hasScrollIntoView) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
 });
 
 beforeEach(() => {
@@ -109,7 +114,7 @@ it("imports a mixed Markdown drop once, opens the last imported note and preserv
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("二.MD");
   expect(view.state.doc.toString()).toBe(draft.content);
   expect(toast.success).toHaveBeenCalledWith(
-    i18n.t("note:externalDrop.importSuccessWithSkipped", { importedCount: 2, skippedCount: 1 })
+    i18n.t("note:externalDrop.importSuccessWithSkipped", { count: 2, skippedCount: 1 })
   );
 });
 
@@ -157,4 +162,52 @@ it("imports into the note list without selecting a note and skips files already 
   expect(importFiles.mock.calls).toEqual([[["/external/new.md"]], [["/workspace/draft.md"]]]);
   expect(onSelectNote).not.toHaveBeenCalled();
   expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.alreadyInWorkspace"));
+});
+
+it("highlights and imports into the hovered folder or workspace root while leaving the active note and folder selected", async () => {
+  const onImport = vi.fn(async (paths: string[], _folderId: string | null) => ({
+    importedCount: paths.length,
+    skippedCount: 0
+  }));
+  const onSelectFolder = vi.fn();
+  await act(() =>
+    root.render(
+      createElement(FolderTree, {
+        settingsButton: null,
+        selectedFolderId: "Writing",
+        folders: [
+          { id: "Writing", name: "Writing" },
+          { id: "__all__", name: "__all__" }
+        ],
+        onSelectFolder,
+        onImportExternalMarkdownFiles: onImport
+      })
+    )
+  );
+  const rows = Array.from(host.querySelectorAll("button"));
+  const namedFolder = rows.find((row) => row.textContent.includes("__all__"))!;
+  const allNotes = rows.find((row) => row.textContent.includes(i18n.t("sidebar:allNotes")))!;
+  const selectedFolder = host.querySelector("[data-selected-folder]");
+  expect(selectedFolder?.textContent).toContain("Writing");
+  for (const [row, id, name] of [
+    [namedFolder, "__all__", "__all__"],
+    [allNotes, null, i18n.t("sidebar:workspaceRoot")]
+  ] as const) {
+    const dragOver = Object.assign(new Event("dragover", { bubbles: true, cancelable: true }), {
+      dataTransfer: { types: ["Files"], files: [], dropEffect: "none" }
+    });
+    await act(() => {
+      row.dispatchEvent(dragOver);
+    });
+    expect(dragOver.dataTransfer.dropEffect).toBe("copy");
+    expect(host.querySelector("[data-file-drop-hover]")).toBe(row);
+    await dropFiles(row, "article.md", "photo.png");
+    expect(onImport).toHaveBeenLastCalledWith(["/external/article.md"], id);
+    expect(toast.success).toHaveBeenLastCalledWith(expect.stringContaining(name));
+    expect(host.querySelector("[data-file-drop-hover]")).toBeNull();
+    expect(host.querySelector("[data-selected-folder]")).toBe(selectedFolder);
+  }
+  expect(onImport).toHaveBeenCalledTimes(2);
+  expect(onSelectFolder).not.toHaveBeenCalled();
+  expect(useNoteStore.getState().selectedNoteId).toBe(draft.id);
 });

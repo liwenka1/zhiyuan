@@ -64,7 +64,6 @@ export function NoteWorkspace({
   const editorContent = useNoteStore((state) => state.editorContent);
   const openNoteIds = useNoteStore((state) => state.openNoteIds);
   const notes = useNoteStore((state) => state.notes);
-  const folders = useFolderStore((state) => state.folders);
   const selectFolder = useFolderStore((state) => state.selectFolder);
   const updateNoteContent = useNoteStore((state) => state.updateNoteContent);
 
@@ -211,15 +210,17 @@ export function NoteWorkspace({
 
   const draggingNote = draggingNoteId ? notes.find((note) => note.id === draggingNoteId) : null;
   const handleImportExternalMarkdownFiles = useCallback(
-    async (sourcePaths: string[]) => {
+    async (sourcePaths: string[], folderId: string | null = selectedFolderId) => {
       if (!workspacePath || !isCurrentWorkspace()) {
         return { importedCount: 0, skippedCount: sourcePaths.length, importedNoteIds: [] };
       }
 
-      const targetDir = selectedFolderId
-        ? (folders.find((folder) => folder.id === selectedFolderId)?.path ??
-          joinWorkspacePath(workspacePath, selectedFolderId))
-        : workspacePath;
+      let targetDir = workspacePath;
+      if (folderId !== null) {
+        const folder = useFolderStore.getState().folders.find((folder) => folder.id === folderId);
+        if (!folder) throw new Error("The import destination is no longer available");
+        targetDir = folder.path ?? joinWorkspacePath(workspacePath, folder.id);
+      }
 
       const result = await workspaceIpc.importMarkdownFiles(sourcePaths, targetDir);
       const prefix = `${normalizeWorkspacePath(workspacePath)}/`;
@@ -236,7 +237,7 @@ export function NoteWorkspace({
       const availableIds = new Set(useNoteStore.getState().notes.map((note) => note.id));
       return { ...result, importedNoteIds: importedNoteIds.filter((id) => availableIds.has(id)) };
     },
-    [folders, isCurrentWorkspace, selectedFolderId, workspacePath]
+    [isCurrentWorkspace, selectedFolderId, workspacePath]
   );
   const handleDeleteSelectedNotes = useCallback(
     async (noteIds: string[]) => {
@@ -356,6 +357,7 @@ export function NoteWorkspace({
             totalNoteCount={notes.length}
             settingsButton={settingsButton}
             onSelectFolder={selectFolder}
+            onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
             onCreateFolder={folderHandlers.handleCreateFolder}
             onImportRss={folderHandlers.handleImportRss}
             onUpdateRss={folderHandlers.handleUpdateRss}
@@ -369,7 +371,7 @@ export function NoteWorkspace({
         }
         rightSidebar={
           <NoteList
-            key={selectedFolderId ?? "__all__"}
+            key={selectedFolderId ?? ""}
             notes={formattedNotes}
             selectedNoteId={selectedNoteId ?? undefined}
             selectedNoteIds={effectiveSelectedNoteIds}

@@ -1,5 +1,6 @@
 {
   "allNotes": "All Notes",
+  "workspaceRoot": "the workspace root",
   "newFolder": "New Folder",
   "importRss": "Import RSS",
   "toggleFolderSidebar": "Toggle Folder List",

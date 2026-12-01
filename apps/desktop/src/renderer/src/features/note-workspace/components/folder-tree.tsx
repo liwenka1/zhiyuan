@@ -16,6 +16,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { ListRow } from "@/components/app/list-row";
+import { useExternalMarkdownDrop, type MarkdownDropResult } from "@/hooks";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -36,9 +37,6 @@ import { useTranslation } from "react-i18next";
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { useViewStore } from "@/stores/use-view-store";
 
-// 特殊 ID 表示「全部笔记」
-export const ALL_NOTES_FOLDER_ID = "__all__";
-
 const FOLDER_DROP_PREFIX = "folder-";
 
 function setComposedRef<T>(ref: React.Ref<T> | undefined, value: T) {
@@ -52,32 +50,37 @@ function setComposedRef<T>(ref: React.Ref<T> | undefined, value: T) {
 }
 
 function DroppableFolderRow({
-  droppableId,
+  folderId,
   isSelected,
-  isHovered,
   onSelectFolder,
-  onMouseEnter,
-  onMouseLeave,
+  onImportExternalMarkdownFiles,
   leading,
   label,
+  destinationName = label,
   trailing,
   ...containerProps
 }: {
-  droppableId: string;
+  folderId: string | null;
   isSelected: boolean;
-  isHovered: boolean;
   onSelectFolder: () => void;
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
+  onImportExternalMarkdownFiles?: FolderTreeProps["onImportExternalMarkdownFiles"];
   leading: React.ReactNode;
-  label: React.ReactNode;
+  label: string;
+  destinationName?: string;
   trailing: React.ReactNode | null;
 } & React.HTMLAttributes<HTMLDivElement>) {
+  const [isHovered, setIsHovered] = useState(false);
   const { ref: forwardedRef, ...restContainerProps } = containerProps as React.HTMLAttributes<HTMLDivElement> & {
     ref?: React.Ref<HTMLDivElement>;
   };
   const { setNodeRef, isOver } = useDroppable({
-    id: droppableId
+    id: folderId === null ? "workspace-root" : FOLDER_DROP_PREFIX + folderId,
+    disabled: folderId === null
+  });
+  const { isFileDropHover, dragHandlers } = useExternalMarkdownDrop({
+    onImportExternalMarkdownFiles:
+      onImportExternalMarkdownFiles && ((paths) => onImportExternalMarkdownFiles(paths, folderId)),
+    destinationName
   });
   const refCallback = useCallback(
     (el: HTMLDivElement | null) => {
@@ -88,19 +91,23 @@ function DroppableFolderRow({
   );
 
   return (
-    <div ref={refCallback} {...restContainerProps}>
+    <div ref={refCallback} {...restContainerProps} {...dragHandlers}>
       <ListRow
         data-selected-folder={isSelected || undefined}
+        data-file-drop-hover={isFileDropHover || undefined}
         layoutId="hover-bg"
-        hovered={isHovered || isOver}
+        hovered={isHovered || isOver || isFileDropHover}
         selected={isSelected}
         muted={!isSelected}
-        className={cn("focus-visible:ring-ring focus-visible:ring-1 focus-visible:ring-inset", isOver && "bg-accent")}
+        className={cn(
+          "focus-visible:ring-ring data-file-drop-hover:outline-primary focus-visible:ring-1 focus-visible:ring-inset data-file-drop-hover:outline-2 data-file-drop-hover:-outline-offset-2 data-file-drop-hover:outline-solid",
+          isOver && "bg-accent"
+        )}
         leading={leading}
         label={label}
         trailing={trailing}
-        onMouseEnter={onMouseEnter}
-        onMouseLeave={onMouseLeave}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
         onClick={onSelectFolder}
       />
     </div>
@@ -113,6 +120,7 @@ interface FolderTreeProps {
   totalNoteCount?: number;
   settingsButton: ReactNode;
   onSelectFolder?: (folderId: string | null) => void;
+  onImportExternalMarkdownFiles?: (paths: string[], folderId: string | null) => Promise<MarkdownDropResult>;
   onCreateFolder?: () => void;
   onImportRss?: () => void;
   onUpdateRss?: (folder: FolderItem) => void;
@@ -130,6 +138,7 @@ export function FolderTree({
   totalNoteCount = 0,
   settingsButton,
   onSelectFolder,
+  onImportExternalMarkdownFiles,
   onCreateFolder,
   onImportRss,
   onUpdateRss,
@@ -143,7 +152,6 @@ export function FolderTree({
   const { t } = useTranslation("sidebar");
   const showFolderSidebar = useViewStore((state) => state.showFolderSidebar);
   const folderRevealRequest = useViewStore((state) => state.folderRevealRequest);
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const folderListRef = useRef<HTMLDivElement>(null);
   const lastFolderRevealRequest = useRef(folderRevealRequest);
   // 是否选中「全部笔记」
@@ -214,35 +222,29 @@ export function FolderTree({
       <ScrollArea className="flex-1 overflow-hidden">
         <div ref={folderListRef} className="space-y-0.5 px-2 pb-3">
           {/* 全部笔记 - 始终显示在最上方 */}
-          <ListRow
-            data-selected-folder={isAllSelected || undefined}
-            layoutId="hover-bg"
-            hovered={hoveredId === ALL_NOTES_FOLDER_ID}
-            selected={isAllSelected}
-            muted={!isAllSelected}
+          <DroppableFolderRow
+            folderId={null}
+            isSelected={isAllSelected}
             leading={<FileStack className="h-4 w-4 shrink-0" />}
             label={t("allNotes")}
+            destinationName={t("workspaceRoot")}
+            onImportExternalMarkdownFiles={onImportExternalMarkdownFiles}
             trailing={<span className="text-tertiary-foreground text-xs tabular-nums">{totalNoteCount}</span>}
-            onMouseEnter={() => setHoveredId(ALL_NOTES_FOLDER_ID)}
-            onMouseLeave={() => setHoveredId(null)}
-            onClick={() => onSelectFolder?.(null)}
+            onSelectFolder={() => onSelectFolder?.(null)}
           />
 
           {/* 文件夹列表 */}
           <div className="space-y-0.5">
             {folders.map((folder) => {
               const isSelected = selectedFolderId === folder.id;
-              const isHovered = hoveredId === folder.id;
               return (
                 <ContextMenu key={folder.id}>
                   <ContextMenuTrigger asChild>
                     <DroppableFolderRow
-                      droppableId={FOLDER_DROP_PREFIX + folder.id}
+                      folderId={folder.id}
                       isSelected={isSelected}
-                      isHovered={isHovered}
                       onSelectFolder={() => onSelectFolder?.(folder.id)}
-                      onMouseEnter={() => setHoveredId(folder.id)}
-                      onMouseLeave={() => setHoveredId(null)}
+                      onImportExternalMarkdownFiles={onImportExternalMarkdownFiles}
                       leading={
                         folder.isRss ? <Rss className="h-4 w-4 shrink-0" /> : <Folder className="h-4 w-4 shrink-0" />
                       }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { utilsIpc } from "@/ipc";
+import { utilsIpc } from "@/ipc/utils";
 
 interface UseMarkdownFileDropOptions {
   onDropMarkdownFiles: (sourcePaths: string[], skippedCount: number) => Promise<void> | void;

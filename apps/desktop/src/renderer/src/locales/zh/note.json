@@ -156,7 +156,9 @@
     "alreadyInWorkspace": "笔记已在当前工作区",
     "dropFailed": "处理拖入文件失败，请重试",
     "importSuccess": "已导入 {{count}} 个文件",
-    "importSuccessWithSkipped": "已导入 {{importedCount}} 个，跳过 {{skippedCount}} 个"
+    "importSuccessWithSkipped": "已导入 {{count}} 个，跳过 {{skippedCount}} 个",
+    "importSuccess_folder": "已将 {{count}} 个文件导入到「{{folder}}」",
+    "importSuccessWithSkipped_folder": "已将 {{count}} 个文件导入到「{{folder}}」，跳过 {{skippedCount}} 个"
   },
   "conflict": {
     "title": "检测到外部修改冲突",

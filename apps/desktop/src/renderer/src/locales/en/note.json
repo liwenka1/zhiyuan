@@ -161,7 +161,10 @@
     "alreadyInWorkspace": "These notes are already in this workspace",
     "dropFailed": "Failed to handle dropped files, please try again",
     "importSuccess": "Imported {{count}} file(s)",
-    "importSuccessWithSkipped": "Imported {{importedCount}}, skipped {{skippedCount}}"
+    "importSuccessWithSkipped": "Imported {{count}}, skipped {{skippedCount}}",
+    "importSuccess_folder_one": "Imported one file into {{folder}}",
+    "importSuccess_folder_other": "Imported {{count}} files into {{folder}}",
+    "importSuccessWithSkipped_folder": "Imported {{count}} into {{folder}}, skipped {{skippedCount}}"
   },
   "conflict": {
     "title": "External changes conflict with this draft",

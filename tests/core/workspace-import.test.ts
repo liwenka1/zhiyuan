@@ -159,6 +159,18 @@ describe("Markdown file import remains discoverable", () => {
     expect(await readdir(workspace)).toEqual(["already.md"]);
   });
 
+  it("does not recreate a drop destination that has been removed", async () => {
+    const targetDir = path.join(workspace, "removed");
+    const source = path.join(sourceDir, "note.md");
+    await writeFile(source, "dropped content");
+    await mkdir(targetDir);
+    await rm(targetDir, { recursive: true });
+    expect(await handlers.get("workspace:importMarkdownFiles")!(event, [source], targetDir)).toMatchObject({
+      ok: false
+    });
+    expect(await readdir(workspace)).toEqual([]);
+  });
+
   it("allows note titles that only have a special meaning as directory names", async () => {
     const source = path.join(sourceDir, "dist.md");
     await writeFile(source, "a normal note");

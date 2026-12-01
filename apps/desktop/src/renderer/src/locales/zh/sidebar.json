@@ -1,5 +1,6 @@
 {
   "allNotes": "全部笔记",
+  "workspaceRoot": "工作区根目录",
   "newFolder": "新建文件夹",
   "importRss": "导入 RSS",
   "toggleFolderSidebar": "切换文件夹列表",
