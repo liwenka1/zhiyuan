@@ -3,15 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { IpcResultDTO } from "../../apps/desktop/src/shared";
+import type { IpcResultDTO, MarkdownImportResult } from "../../apps/desktop/src/shared";
 import { RENDERER_URL, trustedIpcEvent } from "./helpers/trusted-ipc-event";
 
-type ImportResult = { importedCount: number; skippedCount: number; importedPaths: string[] };
 type ImportHandler = (
   event: Electron.IpcMainInvokeEvent,
   sourcePaths: string[],
   targetDir: string
-) => Promise<IpcResultDTO<ImportResult>>;
+) => Promise<IpcResultDTO<MarkdownImportResult>>;
 
 const { handlers, caller } = vi.hoisted(() => ({
   handlers: new Map<string, ImportHandler>(),
@@ -26,7 +25,10 @@ vi.mock("electron", () => ({
   app: {}
 }));
 vi.mock("../../apps/desktop/src/main/window-manager", () => ({
-  windowManager: { getEntryByWebContents: () => ({ ...caller, rendererUrl: RENDERER_URL }) }
+  windowManager: {
+    getEntryByWebContents: () => ({ ...caller, rendererUrl: RENDERER_URL }),
+    getEntryById: () => caller
+  }
 }));
 vi.mock("../../apps/desktop/src/main/config", () => ({ configManager: {} }));
 vi.mock("../../apps/desktop/src/main/file-watcher", () => ({ fileWatcherManager: {} }));
@@ -66,7 +68,7 @@ describe("Markdown file import remains discoverable", () => {
 
     expect(await importFiles([source])).toEqual({
       ok: true,
-      value: { importedCount: 0, skippedCount: 1, importedPaths: [] }
+      value: { importedCount: 0, skippedCount: 1, alreadyInWorkspaceCount: 0, importedPaths: [] }
     });
     expect(await readdir(workspace)).toEqual([]);
     expect((await workspaceManager.scanWorkspace(workspace)).notes).toEqual([]);
@@ -80,7 +82,12 @@ describe("Markdown file import remains discoverable", () => {
 
     expect(await importFiles([hidden, visible])).toEqual({
       ok: true,
-      value: { importedCount: 1, skippedCount: 1, importedPaths: [path.join(workspace, "中文笔记.MD")] }
+      value: {
+        importedCount: 1,
+        skippedCount: 1,
+        alreadyInWorkspaceCount: 0,
+        importedPaths: [path.join(workspace, "中文笔记.MD")]
+      }
     });
     expect((await workspaceManager.scanWorkspace(workspace)).notes).toEqual([
       expect.objectContaining({ id: "中文笔记.MD", content: "visible body" })
@@ -95,7 +102,7 @@ describe("Markdown file import remains discoverable", () => {
 
     expect(await importFiles([source])).toEqual({
       ok: true,
-      value: { importedCount: 1, skippedCount: 0, importedPaths: [imported] }
+      value: { importedCount: 1, skippedCount: 0, alreadyInWorkspaceCount: 0, importedPaths: [imported] }
     });
     expect(await readFile(original, "utf8")).toBe("existing body");
     expect(await readFile(imported, "utf8")).toBe("new body");
@@ -140,6 +147,16 @@ describe("Markdown file import remains discoverable", () => {
       value: { importedPaths: [path.join(alias, "note.md")] }
     });
     expect(await readFile(path.join(workspace, "note.md"), "utf8")).toBe("imported body");
+  });
+
+  it("skips an existing workspace note dropped through a different directory alias", async () => {
+    const alias = path.join(root, "workspace-alias");
+    await symlink(workspace, alias, process.platform === "win32" ? "junction" : "dir");
+    await writeFile(path.join(workspace, "already.md"), "existing note");
+    expect(await importFiles([path.join(alias, "already.md")])).toMatchObject({
+      value: { importedCount: 0, skippedCount: 1, alreadyInWorkspaceCount: 1, importedPaths: [] }
+    });
+    expect(await readdir(workspace)).toEqual(["already.md"]);
   });
 
   it("allows note titles that only have a special meaning as directory names", async () => {

@@ -85,13 +85,7 @@ export function WelcomePage({ settingsButton }: { settingsButton: ReactNode }) {
   };
 
   return (
-    <div
-      className="bg-background relative flex h-full w-full flex-col"
-      onDragEnter={dragHandlers.onDragEnter}
-      onDragOver={dragHandlers.onDragOver}
-      onDragLeave={dragHandlers.onDragLeave}
-      onDrop={dragHandlers.onDrop}
-    >
+    <div className="bg-background relative flex h-full w-full flex-col" {...dragHandlers}>
       <DropHoverMask visible={isFileDropHover} bottomGapPx={0} />
 
       <div className="flex flex-1 items-center justify-center select-none">

@@ -312,6 +312,8 @@ export function registerWorkspaceHandlers(): void {
 
       const importedPaths: string[] = [];
       let skippedCount = 0;
+      let alreadyInWorkspaceCount = 0;
+      const workspaceScope = getCallerWorkspaceScope(event);
 
       await fs.promises.mkdir(authorizedTargetDir, { recursive: true });
 
@@ -329,6 +331,11 @@ export function registerWorkspaceHandlers(): void {
           }
 
           const authorizedSource = await resolveDroppedMarkdownPath(sourcePath);
+          if (validatePathInWorkspace(workspaceScope, authorizedSource).isValid) {
+            alreadyInWorkspaceCount++;
+            skippedCount++;
+            continue;
+          }
 
           const targetPath = await copyImportedMarkdown(event, authorizedSource, authorizedTargetDir, fileName);
           // The renderer derives note IDs from the workspace path used by its scan.
@@ -341,6 +348,7 @@ export function registerWorkspaceHandlers(): void {
       return {
         importedCount: importedPaths.length,
         skippedCount,
+        alreadyInWorkspaceCount,
         importedPaths
       };
     }, "WORKSPACE_IMPORT_MARKDOWN_FILES_FAILED")

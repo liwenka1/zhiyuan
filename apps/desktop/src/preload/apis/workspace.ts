@@ -1,5 +1,5 @@
 import { ipcRenderer, webUtils } from "electron";
-import type { IpcResultDTO, WorkspaceFolderInfo } from "@shared";
+import type { IpcResultDTO, MarkdownImportResult, WorkspaceFolderInfo } from "@shared";
 
 type ExternalOpenPayload = { workspacePath: string; filePath?: string };
 const externalOpenListeners = new Set<(payload: ExternalOpenPayload) => void>();
@@ -120,16 +120,7 @@ export const workspaceApi = {
   /**
    * 导入外部 Markdown 文件到目标目录
    */
-  importMarkdownFiles: async (
-    sourcePaths: string[],
-    targetDir: string
-  ): Promise<
-    IpcResultDTO<{
-      importedCount: number;
-      skippedCount: number;
-      importedPaths: string[];
-    }>
-  > =>
+  importMarkdownFiles: async (sourcePaths: string[], targetDir: string): Promise<IpcResultDTO<MarkdownImportResult>> =>
     consumeDroppedPaths(sourcePaths)
       ? ipcRenderer.invoke("workspace:importMarkdownFiles", sourcePaths, targetDir)
       : dropDenied,

@@ -1,4 +1,4 @@
-import { captureNoteLoadSnapshot } from "@/stores/note-store/loaders";
+import { joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
 import {
   DndContext,
   DragOverlay,
@@ -64,10 +64,8 @@ export function NoteWorkspace({
   const editorContent = useNoteStore((state) => state.editorContent);
   const openNoteIds = useNoteStore((state) => state.openNoteIds);
   const notes = useNoteStore((state) => state.notes);
-  const loadFromFileSystem = useNoteStore((state) => state.loadFromFileSystem);
   const folders = useFolderStore((state) => state.folders);
   const selectFolder = useFolderStore((state) => state.selectFolder);
-  const setFolders = useFolderStore((state) => state.setFolders);
   const updateNoteContent = useNoteStore((state) => state.updateNoteContent);
 
   // 笔记操作 handlers
@@ -214,33 +212,31 @@ export function NoteWorkspace({
   const draggingNote = draggingNoteId ? notes.find((note) => note.id === draggingNoteId) : null;
   const handleImportExternalMarkdownFiles = useCallback(
     async (sourcePaths: string[]) => {
-      if (useWorkspaceStore.getState().isLoading || useWorkspaceStore.getState().workspacePath !== workspacePath) {
+      if (!workspacePath || !isCurrentWorkspace()) {
         return { importedCount: 0, skippedCount: sourcePaths.length, importedNoteIds: [] };
-      }
-      if (!workspacePath) {
-        throw new Error("No workspace selected");
       }
 
       const targetDir = selectedFolderId
-        ? (folders.find((folder) => folder.id === selectedFolderId)?.path ?? `${workspacePath}/${selectedFolderId}`)
+        ? (folders.find((folder) => folder.id === selectedFolderId)?.path ??
+          joinWorkspacePath(workspacePath, selectedFolderId))
         : workspacePath;
 
       const result = await workspaceIpc.importMarkdownFiles(sourcePaths, targetDir);
-      if (useWorkspaceStore.getState().workspacePath !== workspacePath) return { ...result, importedNoteIds: [] };
-      const beforeScan = captureNoteLoadSnapshot(useNoteStore.getState);
-      const refreshed = await workspaceIpc.scan(workspacePath);
-      if (useWorkspaceStore.getState().workspacePath !== workspacePath) return { ...result, importedNoteIds: [] };
-      const importedNoteIds = (result.importedPaths ?? []).map((filePath) =>
-        filePath.replaceAll("\\", "/").replace(`${workspacePath.replaceAll("\\", "/")}/`, "")
-      );
-      if (refreshed) {
-        setFolders(refreshed.folders);
-        await loadFromFileSystem(refreshed, workspacePath, beforeScan);
-        if (useWorkspaceStore.getState().workspacePath !== workspacePath) return { ...result, importedNoteIds: [] };
+      const prefix = `${normalizeWorkspacePath(workspacePath)}/`;
+      const importedNoteIds: string[] = [];
+      for (const filePath of result.importedPaths) {
+        if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
+        const normalized = normalizeWorkspacePath(filePath);
+        if (!normalized.startsWith(prefix)) continue;
+        const id = normalized.slice(prefix.length);
+        await useNoteStore.getState().handleFileAddedEvent(id, filePath);
+        importedNoteIds.push(id);
       }
-      return { ...result, importedNoteIds };
+      if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
+      const availableIds = new Set(useNoteStore.getState().notes.map((note) => note.id));
+      return { ...result, importedNoteIds: importedNoteIds.filter((id) => availableIds.has(id)) };
     },
-    [folders, loadFromFileSystem, selectedFolderId, setFolders, workspacePath]
+    [folders, isCurrentWorkspace, selectedFolderId, workspacePath]
   );
   const handleDeleteSelectedNotes = useCallback(
     async (noteIds: string[]) => {

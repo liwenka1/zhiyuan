@@ -357,14 +357,7 @@ export function NoteList({
   });
 
   return (
-    <div
-      ref={rootRef}
-      className="relative flex h-full flex-col"
-      onDragEnter={dragHandlers.onDragEnter}
-      onDragOver={dragHandlers.onDragOver}
-      onDragLeave={dragHandlers.onDragLeave}
-      onDrop={dragHandlers.onDrop}
-    >
+    <div ref={rootRef} className="relative flex h-full flex-col" {...dragHandlers}>
       {/* 外部文件拖入时的提示遮罩：作为面板内部子元素，
           会自动跟随面板的位置 / 尺寸变化，无需手动同步坐标 */}
       <DropHoverMask visible={isFileDropHover} bottomGapPx={8} />

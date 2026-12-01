@@ -23,6 +23,13 @@ export interface IpcError {
  */
 export type IpcResultDTO<T> = { ok: true; value: T } | { ok: false; error: IpcError };
 
+export interface MarkdownImportResult {
+  importedCount: number;
+  skippedCount: number;
+  alreadyInWorkspaceCount: number;
+  importedPaths: string[];
+}
+
 export interface WorkspaceFolderInfo {
   id: string;
   name: string;

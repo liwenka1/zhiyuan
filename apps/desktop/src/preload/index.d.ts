@@ -3,6 +3,7 @@ import type {
   Theme,
   ThemeMode,
   IpcResultDTO,
+  MarkdownImportResult,
   WorkspaceFolderInfo,
   GitHubConfig,
   GitHubProjectConfigMap,
@@ -67,16 +68,7 @@ export interface WorkspaceAPI {
   >;
   approveDroppedFile: (filePath: string) => Promise<IpcResultDTO<{ filePath: string; workspacePath: string } | null>>;
   getRecent: () => Promise<IpcResultDTO<string[]>>;
-  importMarkdownFiles: (
-    sourcePaths: string[],
-    targetDir: string
-  ) => Promise<
-    IpcResultDTO<{
-      importedCount: number;
-      skippedCount: number;
-      importedPaths: string[];
-    }>
-  >;
+  importMarkdownFiles: (sourcePaths: string[], targetDir: string) => Promise<IpcResultDTO<MarkdownImportResult>>;
   startDragOut: (filePath: string) => Promise<IpcResultDTO<void>>;
   onMenuOpenFolder: (callback: () => void) => () => void;
   onMenuOpenFile: (callback: () => void) => () => void;

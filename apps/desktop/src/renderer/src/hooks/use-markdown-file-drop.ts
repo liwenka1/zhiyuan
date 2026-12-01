@@ -2,23 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { utilsIpc } from "@/ipc";
-import { useWorkspaceStore } from "@/stores";
 
 interface UseMarkdownFileDropOptions {
-  onDropMarkdownFiles: (sourcePaths: string[]) => Promise<void> | void;
+  onDropMarkdownFiles: (sourcePaths: string[], skippedCount: number) => Promise<void> | void;
   onHoverChange?: (hovering: boolean) => void;
-  ignoreWorkspaceFiles?: boolean;
 }
 
-export function useMarkdownFileDrop({
-  onDropMarkdownFiles,
-  onHoverChange,
-  ignoreWorkspaceFiles = false
-}: UseMarkdownFileDropOptions) {
+export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseMarkdownFileDropOptions) {
   const { t } = useTranslation("note");
-  const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const [isFileDropHover, setIsFileDropHover] = useState(false);
-  const [isDropping, setIsDropping] = useState(false);
+  const [pendingDrops, setPendingDrops] = useState(0);
   const fileDragDepthRef = useRef(0);
 
   const isFileDragEvent = useCallback((event: DragEvent): boolean => {
@@ -54,49 +47,42 @@ export function useMarkdownFileDrop({
     }
   }, []);
 
-  const handleDrop = useCallback(
+  const handleDropCapture = useCallback(
     async (event: React.DragEvent<HTMLDivElement>) => {
-      event.preventDefault();
       fileDragDepthRef.current = 0;
       setIsFileDropHover(false);
-      if (isDropping) return;
 
-      const files = event.dataTransfer?.files;
-      if (!files || files.length === 0) return;
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      const markdownFiles = files.filter((file) => file.name.toLowerCase().endsWith(".md"));
+      if (markdownFiles.length === 0) return;
 
-      const markdownPaths = Array.from(files)
-        .filter((file) => file.name.toLowerCase().endsWith(".md"))
-        .map((file) => utilsIpc.getPathForFile(file))
-        .filter((filePath) => !!filePath);
-
-      if (markdownPaths.length === 0) {
-        toast.error(t("externalDrop.onlyMarkdown"));
-        return;
-      }
-
-      const workspacePrefix = workspacePath ? `${workspacePath.replaceAll("\\", "/")}/` : null;
-      const droppedMarkdownPaths = ignoreWorkspaceFiles
-        ? markdownPaths.filter((filePath) => {
-            if (!workspacePrefix) return true;
-            const normalizedPath = filePath.replaceAll("\\", "/");
-            return !normalizedPath.startsWith(workspacePrefix);
-          })
-        : markdownPaths;
-
-      if (droppedMarkdownPaths.length === 0) {
-        return;
-      }
-
-      setIsDropping(true);
+      // 拿到 Markdown 后先于正文编辑器处理，避免同一次拖放还向当前笔记插入链接。
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingDrops((count) => count + 1);
       try {
-        await onDropMarkdownFiles(droppedMarkdownPaths);
+        const paths = markdownFiles.map((file) => utilsIpc.getPathForFile(file)).filter(Boolean);
+        if (!paths.length) {
+          toast.error(t("externalDrop.dropFailed"));
+          return;
+        }
+        await onDropMarkdownFiles(paths, files.length - paths.length);
       } catch {
         toast.error(t("externalDrop.dropFailed"));
       } finally {
-        setIsDropping(false);
+        setPendingDrops((count) => count - 1);
       }
     },
-    [ignoreWorkspaceFiles, isDropping, onDropMarkdownFiles, t, workspacePath]
+    [onDropMarkdownFiles, t]
+  );
+
+  const handleDrop = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (event.defaultPrevented || !event.dataTransfer?.files.length) return;
+      event.preventDefault();
+      toast.error(t("externalDrop.onlyMarkdown"));
+    },
+    [t]
   );
 
   useEffect(() => {
@@ -109,11 +95,12 @@ export function useMarkdownFileDrop({
 
   return {
     isFileDropHover,
-    isDropping,
+    isDropping: pendingDrops > 0,
     dragHandlers: {
       onDragEnter: handleDragEnter,
       onDragOver: handleDragOver,
       onDragLeave: handleDragLeave,
+      onDropCapture: handleDropCapture,
       onDrop: handleDrop
     }
   };

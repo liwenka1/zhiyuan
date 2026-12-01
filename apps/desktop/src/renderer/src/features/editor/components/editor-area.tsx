@@ -182,14 +182,7 @@ export function EditorArea({
     );
 
   return (
-    <div
-      ref={setEditorDropNodeRef}
-      className="relative flex h-full flex-col"
-      onDragEnter={dragHandlers.onDragEnter}
-      onDragOver={dragHandlers.onDragOver}
-      onDragLeave={dragHandlers.onDragLeave}
-      onDrop={dragHandlers.onDrop}
-    >
+    <div ref={setEditorDropNodeRef} className="relative flex h-full flex-col" {...dragHandlers}>
       {/* 外部文件 / 内部笔记拖到编辑区时的提示遮罩：
           作为编辑区根节点的子元素，自动跟随面板位置和尺寸。 */}
       <DropHoverMask visible={isDropMaskVisible} bottomGapPx={0} />

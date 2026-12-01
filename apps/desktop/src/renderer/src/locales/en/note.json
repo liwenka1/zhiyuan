@@ -158,6 +158,7 @@
   "externalDrop": {
     "importingHint": "Importing...",
     "onlyMarkdown": "Only .md files are supported",
+    "alreadyInWorkspace": "These notes are already in this workspace",
     "dropFailed": "Failed to handle dropped files, please try again",
     "importSuccess": "Imported {{count}} file(s)",
     "importSuccessWithSkipped": "Imported {{importedCount}}, skipped {{skippedCount}}"

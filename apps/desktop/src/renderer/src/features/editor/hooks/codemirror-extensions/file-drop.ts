@@ -122,7 +122,7 @@ export function createFileDropExtension(): Extension {
         selection: { anchor: pos + insertText.length }
       });
 
-      return true; // 已处理，阻止进一步传播
+      return true; // 已处理，跳过 CodeMirror 的默认插入行为
     }
   });
 }
