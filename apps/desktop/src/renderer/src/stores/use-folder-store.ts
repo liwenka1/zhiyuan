@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { produce } from "immer";
 import { Folder } from "@/types";
 import { useWorkspaceStore } from "./use-workspace-store";
+import { useViewStore } from "./use-view-store";
 import { folderIpc, configIpc, watcherIpc, fileIpc } from "@/ipc";
 import { toast } from "sonner";
 import i18n from "@/lib/i18n";
@@ -20,6 +21,7 @@ interface FolderStore {
   // 操作方法
   setFolders: (folders: Folder[]) => void;
   selectFolder: (folderId: string | null) => void;
+  revealFolder: (folderId: string | null) => boolean;
   createFolder: (name: string) => Promise<void>;
   deleteFolder: (folderId: string) => void;
   renameFolder: (folderId: string, newName: string) => Promise<void>;
@@ -48,6 +50,16 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
     set({
       selectedFolderId: folderId
     });
+  },
+
+  revealFolder: (folderId) => {
+    const workspace = useWorkspaceStore.getState();
+    const view = useViewStore.getState();
+    if (!workspace.workspacePath || workspace.isLoading || isEditingBlocked() || view.isPresentationMode) return false;
+    if (folderId !== null && !get().folders.some((folder) => folder.id === folderId)) return false;
+    get().selectFolder(folderId);
+    view.revealFolderSidebar();
+    return true;
   },
 
   createFolder: async (name) => {

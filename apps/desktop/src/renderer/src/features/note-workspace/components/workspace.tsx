@@ -65,6 +65,7 @@ export function NoteWorkspace({
   const openNoteIds = useNoteStore((state) => state.openNoteIds);
   const notes = useNoteStore((state) => state.notes);
   const selectFolder = useFolderStore((state) => state.selectFolder);
+  const revealFolder = useFolderStore((state) => state.revealFolder);
   const updateNoteContent = useNoteStore((state) => state.updateNoteContent);
 
   // 笔记操作 handlers
@@ -357,6 +358,7 @@ export function NoteWorkspace({
             totalNoteCount={notes.length}
             settingsButton={settingsButton}
             onSelectFolder={selectFolder}
+            onRevealFolder={revealFolder}
             onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
             onCreateFolder={folderHandlers.handleCreateFolder}
             onImportRss={folderHandlers.handleImportRss}

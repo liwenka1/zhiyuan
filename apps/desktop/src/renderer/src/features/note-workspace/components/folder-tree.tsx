@@ -53,6 +53,7 @@ function DroppableFolderRow({
   folderId,
   isSelected,
   onSelectFolder,
+  onRevealFolder,
   onImportExternalMarkdownFiles,
   leading,
   label,
@@ -63,6 +64,7 @@ function DroppableFolderRow({
   folderId: string | null;
   isSelected: boolean;
   onSelectFolder: () => void;
+  onRevealFolder?: FolderTreeProps["onRevealFolder"];
   onImportExternalMarkdownFiles?: FolderTreeProps["onImportExternalMarkdownFiles"];
   leading: React.ReactNode;
   label: string;
@@ -80,7 +82,7 @@ function DroppableFolderRow({
   const { isFileDropHover, dragHandlers } = useExternalMarkdownDrop({
     onImportExternalMarkdownFiles:
       onImportExternalMarkdownFiles && ((paths) => onImportExternalMarkdownFiles(paths, folderId)),
-    destinationName
+    destination: { id: folderId, name: destinationName, reveal: onRevealFolder }
   });
   const refCallback = useCallback(
     (el: HTMLDivElement | null) => {
@@ -120,6 +122,7 @@ interface FolderTreeProps {
   totalNoteCount?: number;
   settingsButton: ReactNode;
   onSelectFolder?: (folderId: string | null) => void;
+  onRevealFolder?: (folderId: string | null) => boolean;
   onImportExternalMarkdownFiles?: (paths: string[], folderId: string | null) => Promise<MarkdownDropResult>;
   onCreateFolder?: () => void;
   onImportRss?: () => void;
@@ -138,6 +141,7 @@ export function FolderTree({
   totalNoteCount = 0,
   settingsButton,
   onSelectFolder,
+  onRevealFolder,
   onImportExternalMarkdownFiles,
   onCreateFolder,
   onImportRss,
@@ -228,6 +232,7 @@ export function FolderTree({
             leading={<FileStack className="h-4 w-4 shrink-0" />}
             label={t("allNotes")}
             destinationName={t("workspaceRoot")}
+            onRevealFolder={onRevealFolder}
             onImportExternalMarkdownFiles={onImportExternalMarkdownFiles}
             trailing={<span className="text-tertiary-foreground text-xs tabular-nums">{totalNoteCount}</span>}
             onSelectFolder={() => onSelectFolder?.(null)}
@@ -244,6 +249,7 @@ export function FolderTree({
                       folderId={folder.id}
                       isSelected={isSelected}
                       onSelectFolder={() => onSelectFolder?.(folder.id)}
+                      onRevealFolder={onRevealFolder}
                       onImportExternalMarkdownFiles={onImportExternalMarkdownFiles}
                       leading={
                         folder.isRss ? <Rss className="h-4 w-4 shrink-0" /> : <Folder className="h-4 w-4 shrink-0" />

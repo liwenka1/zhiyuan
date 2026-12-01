@@ -43,6 +43,7 @@ function App(): React.JSX.Element {
   const initTheme = useThemeStore((state) => state.initTheme);
   const cleanup = useThemeStore((state) => state.cleanup);
   const isPresentationMode = useViewStore((state) => state.isPresentationMode);
+  const revealFolder = useFolderStore((state) => state.revealFolder);
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading);
   const isOperationPending = useOperationStore((state) => state.fileOperationCount > 0 || state.closeRequestCount > 0);
@@ -127,14 +128,6 @@ function App(): React.JSX.Element {
     },
     [openNote]
   );
-
-  const openSearchFolder = useCallback((folderId: string) => {
-    if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
-    const folderStore = useFolderStore.getState();
-    if (!folderStore.folders.some((folder) => folder.id === folderId)) return;
-    folderStore.selectFolder(folderId);
-    useViewStore.getState().revealFolderSidebar();
-  }, []);
 
   // 打开文件夹（菜单触发）
   const handleMenuOpenFolder = useCallback(async () => {
@@ -336,7 +329,7 @@ function App(): React.JSX.Element {
             <WorkspaceSearch
               focusRequest={searchFocusRequest}
               disabled={isOperationPending || isPresentationMode}
-              onSelectFolder={openSearchFolder}
+              onSelectFolder={revealFolder}
               onSelectNote={openSearchNote}
             />
           )}

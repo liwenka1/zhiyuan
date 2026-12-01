@@ -164,7 +164,10 @@
     "importSuccessWithSkipped": "Imported {{count}}, skipped {{skippedCount}}",
     "importSuccess_folder_one": "Imported one file into {{folder}}",
     "importSuccess_folder_other": "Imported {{count}} files into {{folder}}",
-    "importSuccessWithSkipped_folder": "Imported {{count}} into {{folder}}, skipped {{skippedCount}}"
+    "importSuccessWithSkipped_folder": "Imported {{count}} into {{folder}}, skipped {{skippedCount}}",
+    "viewFolder": "View folder",
+    "viewAllNotes": "View all notes",
+    "destinationUnavailable": "This import location is currently unavailable"
   },
   "conflict": {
     "title": "External changes conflict with this draft",

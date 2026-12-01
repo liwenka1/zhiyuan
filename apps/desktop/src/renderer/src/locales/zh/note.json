@@ -158,7 +158,10 @@
     "importSuccess": "已导入 {{count}} 个文件",
     "importSuccessWithSkipped": "已导入 {{count}} 个，跳过 {{skippedCount}} 个",
     "importSuccess_folder": "已将 {{count}} 个文件导入到「{{folder}}」",
-    "importSuccessWithSkipped_folder": "已将 {{count}} 个文件导入到「{{folder}}」，跳过 {{skippedCount}} 个"
+    "importSuccessWithSkipped_folder": "已将 {{count}} 个文件导入到「{{folder}}」，跳过 {{skippedCount}} 个",
+    "viewFolder": "查看目标文件夹",
+    "viewAllNotes": "查看全部笔记",
+    "destinationUnavailable": "当前无法查看这个导入位置"
   },
   "conflict": {
     "title": "检测到外部修改冲突",
