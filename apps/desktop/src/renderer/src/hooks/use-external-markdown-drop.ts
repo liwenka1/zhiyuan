@@ -7,7 +7,7 @@ import {
   describeMarkdownImport,
   type ImportedNoteChoice
 } from "@/components/app/markdown-import-details";
-import { getWorkspaceRelativePath } from "@/lib/workspace-paths";
+import { getWorkspaceEntryName, getWorkspaceRelativePath } from "@/lib/workspace-paths";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useMarkdownFileDrop } from "./use-markdown-file-drop";
 
@@ -37,9 +37,18 @@ function getImportedNoteChoices(workspacePath: string | null, result: MarkdownDr
   const choices: ImportedNoteChoice[] = [];
   if (!workspacePath || !result.importedNoteIds?.length) return choices;
   const availableIds = new Set(result.importedNoteIds);
+  const originalNames = new Map(result.renamedFiles?.map(({ savedName, originalName }) => [savedName, originalName]));
   for (const savedPath of result.importedPaths ?? []) {
     const id = getWorkspaceRelativePath(workspacePath, savedPath);
-    if (id) choices.push({ id, savedPath, available: availableIds.has(id) });
+    if (!id) continue;
+    const savedName = getWorkspaceEntryName(id);
+    choices.push({
+      id,
+      savedPath,
+      savedName,
+      originalName: originalNames.get(savedName),
+      available: availableIds.has(id)
+    });
   }
   return choices;
 }

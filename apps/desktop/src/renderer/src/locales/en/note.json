@@ -170,6 +170,8 @@
     "openNote": "Open note",
     "chooseNote": "Choose note",
     "chooseNoteTitle": "Choose a note to open ({{count}})",
+    "filterNotes": "Filter by original or saved filename",
+    "noMatchingNotes": "No matching notes",
     "unavailableInPicker": "Unavailable",
     "noteUnavailable": "This note can’t be opened right now",
     "viewAllNotes": "View all notes",

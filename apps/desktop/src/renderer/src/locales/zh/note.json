@@ -164,6 +164,8 @@
     "openNote": "打开笔记",
     "chooseNote": "选择笔记",
     "chooseNoteTitle": "选择要打开的笔记（{{count}}）",
+    "filterNotes": "按原文件名或保存名筛选",
+    "noMatchingNotes": "没有匹配的笔记",
     "unavailableInPicker": "暂不可打开",
     "noteUnavailable": "当前无法打开这篇笔记",
     "viewAllNotes": "查看全部笔记",

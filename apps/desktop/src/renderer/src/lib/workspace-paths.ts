@@ -22,6 +22,10 @@ export function getWorkspaceRelativePath(workspacePath: string, filePath: string
   return file.startsWith(`${workspace}/`) ? file.slice(workspace.length + 1) : null;
 }
 
+export function getWorkspaceEntryName(relativePath: string): string {
+  return relativePath.slice(relativePath.lastIndexOf("/") + 1);
+}
+
 function isAbsoluteFsPath(filePath: string): boolean {
   const n = normSlashes(filePath);
   return n.startsWith("/") || /^[A-Za-z]:\//.test(n);

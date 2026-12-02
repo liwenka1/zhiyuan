@@ -1,10 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { TFunction } from "i18next";
-import { useRef } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { RenamedMarkdownFile, SkippedMarkdownFile } from "@shared";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { normalizeSearchText } from "./workspace-search-matches";
 
 interface ImportDetails {
   skippedFiles: readonly SkippedMarkdownFile[];
@@ -14,6 +16,8 @@ interface ImportDetails {
 export interface ImportedNoteChoice {
   id: string;
   savedPath: string;
+  savedName: string;
+  originalName?: string;
   available: boolean;
 }
 
@@ -110,34 +114,80 @@ function ImportDetailsContent({ renamedFiles, skippedFiles }: ImportDetails) {
 
 function ImportNotePickerContent({ notes, onChoose }: ImportNotePicker) {
   const { t } = useTranslation("note");
+  const [filter, setFilter] = useState({ notes, text: "" });
+  const composing = useRef(false);
+  // A newer receipt can replace the list during the previous dialog's closing animation.
+  const query = filter.notes === notes ? filter.text : "";
+  const normalizedQuery = normalizeSearchText(query.trim());
+  const matches = normalizedQuery
+    ? notes.filter(
+        ({ savedName, originalName }) =>
+          normalizeSearchText(savedName).includes(normalizedQuery) ||
+          (originalName && normalizeSearchText(originalName).includes(normalizedQuery))
+      )
+    : notes;
+
+  const handleFilterKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === "Enter" && !event.repeat && matches.length === 1 && matches[0].available) {
+      event.preventDefault();
+      onChoose(matches[0]);
+    }
+  };
+
   return (
-    <DialogContent showCloseButton={false} className="gap-4">
+    <>
       <DialogHeader>
-        <DialogTitle>{t("externalDrop.chooseNoteTitle", { count: notes.length })}</DialogTitle>
+        <DialogTitle>{t("externalDrop.chooseNoteTitle", { count: matches.length })}</DialogTitle>
       </DialogHeader>
-      <ul className="max-h-[55vh] min-w-0 space-y-1 overflow-y-auto p-1">
-        {notes.map((note) => (
-          <li key={note.id}>
-            <DialogClose
-              disabled={!note.available}
-              render={<Button variant="ghost" />}
-              className="h-auto w-full justify-start py-2 text-left whitespace-normal"
-              onClick={() => onChoose(note)}
-            >
-              <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">
-                {note.id.slice(note.id.lastIndexOf("/") + 1)}
-              </span>
-              {!note.available && (
-                <span className="text-muted-foreground text-xs">{t("externalDrop.unavailableInPicker")}</span>
-              )}
-            </DialogClose>
-          </li>
-        ))}
-      </ul>
+      <Input
+        type="search"
+        aria-label={t("externalDrop.filterNotes")}
+        placeholder={t("externalDrop.filterNotes")}
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(event) => setFilter({ notes, text: event.target.value })}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={() => {
+          composing.current = false;
+        }}
+        onKeyDownCapture={handleFilterKey}
+      />
+      {matches.length ? (
+        <ul className="max-h-[55vh] min-w-0 space-y-1 overflow-y-auto p-1">
+          {matches.map((note) => (
+            <li key={note.id}>
+              <Button
+                disabled={!note.available}
+                variant="ghost"
+                className="h-auto w-full justify-start py-2 text-left whitespace-normal"
+                onClick={() => onChoose(note)}
+              >
+                <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">
+                  {note.savedName}
+                </span>
+                {!note.available && (
+                  <span className="text-muted-foreground text-xs">{t("externalDrop.unavailableInPicker")}</span>
+                )}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p role="status" className="text-muted-foreground py-3 text-center text-sm">
+          {t("externalDrop.noMatchingNotes")}
+        </p>
+      )}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>{t("ui:dialog.cancel")}</DialogClose>
       </DialogFooter>
-    </DialogContent>
+    </>
   );
 }
 
@@ -160,13 +210,16 @@ export function MarkdownImportDetailsDialog() {
         if (!payload) return null;
         if ("notes" in payload) {
           return (
-            <ImportNotePickerContent
-              notes={payload.notes}
-              onChoose={(note) => {
-                // Let the dialog release keyboard focus before moving it into the opened note.
-                afterClose.current = () => payload.onChoose(note);
-              }}
-            />
+            <DialogContent showCloseButton={false} className="gap-4">
+              <ImportNotePickerContent
+                notes={payload.notes}
+                onChoose={(note) => {
+                  // Let the dialog release keyboard focus before moving it into the opened note.
+                  afterClose.current = () => payload.onChoose(note);
+                  details.close();
+                }}
+              />
+            </DialogContent>
           );
         }
         return <ImportDetailsContent {...payload} />;

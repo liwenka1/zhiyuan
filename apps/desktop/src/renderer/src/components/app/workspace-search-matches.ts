@@ -1,4 +1,5 @@
 import type { Folder, Note } from "@/types";
+import { getWorkspaceEntryName } from "@/lib/workspace-paths";
 
 export interface WorkspaceSearchResult {
   kind: "folder" | "file";
@@ -31,11 +32,7 @@ enum MatchRank {
   None
 }
 
-function basename(relativePath: string): string {
-  return relativePath.slice(relativePath.lastIndexOf("/") + 1);
-}
-
-function normalizeSearchText(text: string): string {
+export function normalizeSearchText(text: string): string {
   return text.normalize("NFC").toLowerCase();
 }
 
@@ -120,11 +117,17 @@ export function findWorkspaceSearchResults(
   const folderMatches = matchEntries(
     folders,
     "folder",
-    (folder) => basename(folder.name),
+    (folder) => getWorkspaceEntryName(folder.name),
     withDirectoryPath(literal),
     windows && withDirectoryPath(windows)
   );
-  const fileMatches = matchEntries(notes, "file", (note) => note.fileName ?? basename(note.id), literal, windows);
+  const fileMatches = matchEntries(
+    notes,
+    "file",
+    (note) => note.fileName ?? getWorkspaceEntryName(note.id),
+    literal,
+    windows
+  );
   // Ordinary name searches keep the existing group order. An exact path should be the first keyboard result.
   const exactPathRank = matchPath || hasBackslash ? MatchRank.WindowsExact : MatchRank.LiteralPath;
   const filesFirst =

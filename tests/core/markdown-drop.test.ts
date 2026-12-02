@@ -377,6 +377,13 @@ async function clickViewButton(button: HTMLButtonElement) {
   });
 }
 
+async function typeNoteFilter(input: HTMLInputElement, text: string) {
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
 it("highlights and imports into the hovered folder or workspace root while leaving the active note and folder selected", async () => {
   const { namedFolder, allNotes } = await renderFolders();
   const selectedFolder = host.querySelector("[data-selected-folder]");
@@ -551,7 +558,64 @@ it("opens the chosen saved copy from the original batch when a middle copy never
   expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
 });
 
-it("cancels the note-list picker without opening a note or losing the active draft", async () => {
+it("matches original and saved filenames and uses Enter only for a single available result after composition", async () => {
+  const { namedFolder } = await renderFolders();
+  const originalName = "Café.md";
+  const savedNames = ["Café (1).md", "missing.md", "Café (2).md", "agenda.md"];
+  const ids = savedNames.map((name) => "__all__/" + name);
+  importFiles.mockResolvedValueOnce({
+    importedCount: ids.length,
+    skippedCount: 0,
+    importedPaths: ids.map((id) => "/workspace/" + id),
+    importedNoteIds: [ids[0], ids[2], ids[3]],
+    renamedFiles: [savedNames[0], savedNames[2]].map((savedName) => ({ originalName, savedName }))
+  });
+  await dropFiles(namedFolder, originalName, "missing.md", originalName, "agenda.md", "cover.png");
+  await clickViewButton(await findViewButton(i18n.t("note:externalDrop.chooseNote")));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const input = dialog.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const visibleNames = () =>
+    Array.from(dialog.querySelectorAll("li button span:first-child"), (span) => span.textContent);
+  const enter = (options: KeyboardEventInit = {}) =>
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...options }));
+    });
+  expect(input.getAttribute("aria-label")).toBe(i18n.t("note:externalDrop.filterNotes"));
+  await typeNoteFilter(input, "  CAFE\u0301.MD  ");
+  expect(visibleNames()).toEqual([savedNames[0], savedNames[2]]);
+  expect(dialog.querySelector("h2")?.textContent).toBe(i18n.t("note:externalDrop.chooseNoteTitle", { count: 2 }));
+  await enter();
+  for (const query of ["cover.png", "__all__"]) {
+    await typeNoteFilter(input, query);
+    expect(visibleNames()).toEqual([]);
+    expect(dialog.querySelector('[role="status"]')?.textContent).toBe(i18n.t("note:externalDrop.noMatchingNotes"));
+    await enter();
+  }
+  await typeNoteFilter(input, "missing");
+  expect(dialog.querySelector<HTMLButtonElement>("li button")?.disabled).toBe(true);
+  await enter();
+  await typeNoteFilter(input, " ");
+  expect(visibleNames()).toEqual(savedNames);
+  await typeNoteFilter(input, "(2).MD");
+  expect(visibleNames()).toEqual([savedNames[2]]);
+  await act(() => {
+    input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  });
+  await enter();
+  await act(() => {
+    input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+  });
+  await enter({ isComposing: true });
+  await enter({ keyCode: 229 });
+  await enter({ repeat: true });
+  expect(dialog.hasAttribute("data-open")).toBe(true);
+  expect(fileIpc.canRead).not.toHaveBeenCalled();
+  await enter();
+  await vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith(ids[2]));
+  expect(fileIpc.canRead).toHaveBeenCalledExactlyOnceWith("/workspace/" + ids[2]);
+});
+
+it("clears a cancelled note-list filter for the next batch and preserves the active draft", async () => {
   const onOpenFromList = vi.fn();
   await act(() =>
     root.render(
@@ -564,12 +628,24 @@ it("cancels the note-list picker without opening a note or losing the active dra
       )
     )
   );
-  await dropFiles(host.querySelector('[data-slot="scroll-area-viewport"]')!, "first.md", "second.md");
-  await clickViewButton(await findViewButton(i18n.t("note:externalDrop.chooseNote")));
+  const list = host.querySelector('[data-slot="scroll-area-viewport"]')!;
+  await dropFiles(list, "first.md", "second.md");
+  const firstAction = await findViewButton(i18n.t("note:externalDrop.chooseNote"));
+  await clickViewButton(firstAction);
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(Array.from(dialog.querySelectorAll("li"), (row) => row.textContent)).toEqual(["first.md", "second.md"]);
+  await typeNoteFilter(dialog.querySelector("input")!, "first");
   await clickViewButton(dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button')!);
-  await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
+  await vi.waitFor(() => {
+    expect(dialog.isConnected).toBe(false);
+    expect(firstAction.isConnected).toBe(false);
+  });
+  await dropFiles(list, "third.md", "fourth.md");
+  await clickViewButton(await findViewButton(i18n.t("note:externalDrop.chooseNote")));
+  const nextDialog = document.querySelector('[role="dialog"]')!;
+  expect(nextDialog.querySelector("input")?.value).toBe("");
+  expect(Array.from(nextDialog.querySelectorAll("li"), (row) => row.textContent)).toEqual(["third.md", "fourth.md"]);
+  await clickViewButton(nextDialog.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button')!);
   expect(onOpenFromList).not.toHaveBeenCalled();
   expect(useNoteStore.getState()).toMatchObject({ selectedNoteId: draft.id, editorContent: draft.content });
 });
