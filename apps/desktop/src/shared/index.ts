@@ -17,7 +17,7 @@ export {
   findShortcutConflicts
 } from "./shortcuts";
 
-export type { IpcError, IpcResultDTO, MarkdownImportResult, WorkspaceFolderInfo } from "./ipc";
+export type { IpcError, IpcResultDTO, MarkdownImportResult, SkippedMarkdownFile, WorkspaceFolderInfo } from "./ipc";
 export type { GitHubConfig, GitHubProjectConfigMap, GitHubIssuePushRequest, GitHubIssuePushResult } from "./github";
 export type { GitHubMetadata } from "./github-metadata";
 export { parseGitHubMetadata, getGitHubIssueNumberForRepository } from "./github-metadata";

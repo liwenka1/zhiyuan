@@ -16,8 +16,12 @@ export function observeNativeMarkdownDrops(target: Window): void {
       const paths = new Set<string>();
       for (const file of Array.from(event.dataTransfer?.files ?? [])) {
         if (!file.name.toLowerCase().endsWith(".md")) continue;
-        const filePath = webUtils.getPathForFile(file);
-        if (filePath) paths.add(filePath);
+        try {
+          const filePath = webUtils.getPathForFile(file);
+          if (filePath) paths.add(filePath);
+        } catch {
+          // An unreadable item can share a drop with other local files.
+        }
       }
       droppedMarkdownPaths = paths;
       setTimeout(() => paths.clear(), 0);

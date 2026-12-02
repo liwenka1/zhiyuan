@@ -21,6 +21,7 @@ import { workspaceIpc } from "@/ipc";
 import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { useWindowClose } from "@/hooks/use-window-close";
 import { SaveConflictDialog } from "@/components/app/save-conflict-dialog";
+import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-details";
 import { SettingsPage, TitleBar } from "@/components/app";
 import { WorkspaceSearch } from "@/components/app/workspace-search";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
@@ -311,6 +312,7 @@ function App(): React.JSX.Element {
   return (
     <>
       <SaveConflictDialog />
+      <MarkdownImportDetailsDialog />
       {/* 工作区：进入演示模式时淡出，退出时淡入 */}
       <motion.div
         animate={{ opacity: isPresentationMode ? 0 : 1 }}

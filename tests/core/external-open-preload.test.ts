@@ -122,6 +122,28 @@ describe("external opening across preload and renderer startup", () => {
 });
 
 describe("native Markdown drop grants in preload", () => {
+  it("keeps readable Markdown files from a drop when one file path cannot be resolved", async () => {
+    const { ipcRenderer } = await import("electron");
+    const { observeNativeMarkdownDrops, workspaceApi } = await import("../../apps/desktop/src/preload/apis/workspace");
+    const invoke = vi.mocked(ipcRenderer.invoke);
+    invoke.mockReset().mockResolvedValue({ ok: true });
+    const target = { addEventListener: vi.fn() };
+    observeNativeMarkdownDrops(target as unknown as Window);
+    const first = { name: "first.md", sourcePath: "/dropped/first.md" };
+    const last = { name: "last.MD", sourcePath: "/dropped/last.MD" };
+    const unreadable = {
+      name: "unavailable.md",
+      get sourcePath(): string {
+        throw new Error("Cannot resolve this file");
+      }
+    };
+    target.addEventListener.mock.lastCall![1]({ isTrusted: true, dataTransfer: { files: [first, unreadable, last] } });
+
+    const readable = [first.sourcePath, last.sourcePath];
+    expect(await workspaceApi.importMarkdownFiles(readable, "/workspace")).toEqual({ ok: true });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("workspace:importMarkdownFiles", readable, "/workspace");
+  });
+
   it("only forwards paths from a current trusted drop and consumes them once", async () => {
     const { ipcRenderer } = await import("electron");
     const { observeNativeMarkdownDrops, workspaceApi } = await import("../../apps/desktop/src/preload/apis/workspace");

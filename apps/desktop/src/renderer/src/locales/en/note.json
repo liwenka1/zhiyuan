@@ -167,7 +167,20 @@
     "importSuccessWithSkipped_folder": "Imported {{count}} into {{folder}}, skipped {{skippedCount}}",
     "viewFolder": "View folder",
     "viewAllNotes": "View all notes",
-    "destinationUnavailable": "This import location is currently unavailable"
+    "destinationUnavailable": "This import location is currently unavailable",
+    "noneImported_one": "No files imported. One file was skipped.",
+    "noneImported_other": "No files imported. {{count}} files were skipped.",
+    "viewSkipped": "View {{count}} skipped files",
+    "skippedTitle": "Skipped files ({{count}})",
+    "unnamedFile": "Unnamed file",
+    "skipReasons": {
+      "unsupportedType": "Only .md files can be imported",
+      "hiddenFile": "The workspace skips hidden files whose names start with a dot",
+      "invalidName": "Rename this file to use a supported workspace filename",
+      "alreadyInWorkspace": "Already in this workspace",
+      "sourceUnavailable": "Could not read this item as a Markdown file",
+      "copyFailed": "Could not copy to the destination folder"
+    }
   },
   "conflict": {
     "title": "External changes conflict with this draft",

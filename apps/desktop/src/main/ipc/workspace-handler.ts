@@ -21,6 +21,8 @@ import {
   getShortcutBindingKey,
   type ExportLayoutConfig,
   type IpcResultDTO,
+  type MarkdownImportResult,
+  type SkippedMarkdownFile,
   type ShortcutBinding,
   type ShortcutConfig,
   type ShortcutId,
@@ -304,15 +306,14 @@ export function registerWorkspaceHandlers(): void {
   // 导入外部 Markdown 文件到工作区内目标目录
   handleAppIpc(
     "workspace:importMarkdownFiles",
-    wrapIpcHandlerWithEvent(async (event, sourcePaths: string[], targetDir: string) => {
+    wrapIpcHandlerWithEvent(async (event, sourcePaths: string[], targetDir: string): Promise<MarkdownImportResult> => {
       const authorizedTargetDir = assertPathInWorkspace(event, targetDir, "workspace:importMarkdownFiles (targetDir)");
       if (!Array.isArray(sourcePaths)) {
         throw new Error("Invalid sourcePaths");
       }
 
       const importedPaths: string[] = [];
-      let skippedCount = 0;
-      let alreadyInWorkspaceCount = 0;
+      const skippedFiles: SkippedMarkdownFile[] = [];
       const workspaceScope = getCallerWorkspaceScope(event);
 
       if (!(await fs.promises.stat(authorizedTargetDir)).isDirectory()) {
@@ -320,22 +321,26 @@ export function registerWorkspaceHandlers(): void {
       }
 
       for (const sourcePath of sourcePaths) {
+        const fileName = typeof sourcePath === "string" ? path.basename(sourcePath) : "";
+        if (!fileName.toLowerCase().endsWith(".md")) {
+          skippedFiles.push({ fileName, reason: "unsupportedType" });
+          continue;
+        }
+
+        if (!isValidWorkspaceEntryName(fileName)) {
+          skippedFiles.push({ fileName, reason: fileName.startsWith(".") ? "hiddenFile" : "invalidName" });
+          continue;
+        }
+
+        const authorizedSource = await resolveDroppedMarkdownPath(sourcePath).catch(() => null);
+        if (!authorizedSource) {
+          skippedFiles.push({ fileName, reason: "sourceUnavailable" });
+          continue;
+        }
+
         try {
-          if (typeof sourcePath !== "string" || !sourcePath.toLowerCase().endsWith(".md")) {
-            skippedCount += 1;
-            continue;
-          }
-
-          const fileName = path.basename(sourcePath);
-          if (!isValidWorkspaceEntryName(fileName)) {
-            skippedCount += 1;
-            continue;
-          }
-
-          const authorizedSource = await resolveDroppedMarkdownPath(sourcePath);
           if (validatePathInWorkspace(workspaceScope, authorizedSource).isValid) {
-            alreadyInWorkspaceCount++;
-            skippedCount++;
+            skippedFiles.push({ fileName, reason: "alreadyInWorkspace" });
             continue;
           }
 
@@ -343,15 +348,16 @@ export function registerWorkspaceHandlers(): void {
           // The renderer derives note IDs from the workspace path used by its scan.
           importedPaths.push(path.join(targetDir, path.basename(targetPath)));
         } catch {
-          skippedCount += 1;
+          skippedFiles.push({ fileName, reason: "copyFailed" });
         }
       }
 
       return {
         importedCount: importedPaths.length,
-        skippedCount,
-        alreadyInWorkspaceCount,
-        importedPaths
+        skippedCount: skippedFiles.length,
+        alreadyInWorkspaceCount: skippedFiles.filter((file) => file.reason === "alreadyInWorkspace").length,
+        importedPaths,
+        skippedFiles
       };
     }, "WORKSPACE_IMPORT_MARKDOWN_FILES_FAILED")
   );

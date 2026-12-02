@@ -161,7 +161,19 @@
     "importSuccessWithSkipped_folder": "已将 {{count}} 个文件导入到「{{folder}}」，跳过 {{skippedCount}} 个",
     "viewFolder": "查看目标文件夹",
     "viewAllNotes": "查看全部笔记",
-    "destinationUnavailable": "当前无法查看这个导入位置"
+    "destinationUnavailable": "当前无法查看这个导入位置",
+    "noneImported": "未导入文件，已跳过 {{count}} 项",
+    "viewSkipped": "查看跳过的 {{count}} 项",
+    "skippedTitle": "跳过的文件（{{count}}）",
+    "unnamedFile": "未命名文件",
+    "skipReasons": {
+      "unsupportedType": "仅支持 .md 文件",
+      "hiddenFile": "工作区会忽略以点开头的隐藏文件",
+      "invalidName": "工作区不支持这个文件名，可改名后重试",
+      "alreadyInWorkspace": "已在当前工作区",
+      "sourceUnavailable": "无法作为 Markdown 文件读取",
+      "copyFailed": "未能复制到目标文件夹"
+    }
   },
   "conflict": {
     "title": "检测到外部修改冲突",

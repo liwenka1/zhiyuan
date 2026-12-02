@@ -8,6 +8,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import { EditorArea } from "@/features/editor/components/editor-area";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { FolderTree } from "@/features/note-workspace/components/folder-tree";
+import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-details";
+import type { MarkdownDropResult } from "@/hooks";
 import { utilsIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
 import { useFolderStore, useNoteStore, useViewStore, useWorkspaceStore } from "@/stores";
@@ -28,12 +30,14 @@ vi.mock("@/features/editor/components/preview-content", () => ({ PreviewContent:
 vi.mock("@/features/terminal/components/terminal-panel", () => ({ TerminalPanel: () => null }));
 
 const draft = { id: "draft.md", title: "draft", content: "An unfinished draft" };
-const importFiles = vi.fn(async (paths: string[], _folderId?: string | null) => ({
-  importedCount: paths.length,
-  skippedCount: 0,
-  alreadyInWorkspaceCount: 0,
-  importedNoteIds: paths.map((path) => path.slice("/external/".length))
-}));
+const importFiles = vi.fn(
+  async (paths: string[], _folderId?: string | null): Promise<MarkdownDropResult> => ({
+    importedCount: paths.length,
+    skippedCount: 0,
+    alreadyInWorkspaceCount: 0,
+    importedNoteIds: paths.map((path) => path.slice("/external/".length))
+  })
+);
 let host: HTMLDivElement;
 let root: Root;
 
@@ -118,7 +122,8 @@ it("imports a mixed Markdown drop once, opens the last imported note and preserv
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("二.MD");
   expect(view.state.doc.toString()).toBe(draft.content);
   expect(toast.success).toHaveBeenCalledWith(
-    i18n.t("note:externalDrop.importSuccessWithSkipped", { count: 2, skippedCount: 1 })
+    i18n.t("note:externalDrop.importSuccessWithSkipped", { count: 2, skippedCount: 1 }),
+    { description: `illustration.png · ${i18n.t("note:externalDrop.skipReasons.unsupportedType")}` }
   );
 });
 
@@ -160,13 +165,18 @@ it("imports into the note list without selecting a note and skips files already 
     importedCount: 0,
     skippedCount: 1,
     alreadyInWorkspaceCount: 1,
+    skippedFiles: [{ fileName: "draft.md", reason: "alreadyInWorkspace" }],
     importedNoteIds: []
   });
   await dropFiles(list, "draft.md");
   expect(importFiles.mock.calls).toEqual([[["/external/new.md"]], [["/workspace/draft.md"]]]);
   expect(onSelectNote).not.toHaveBeenCalled();
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith(i18n.t("note:externalDrop.importSuccess", { count: 1 }));
-  expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.alreadyInWorkspace"));
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith(i18n.t("note:externalDrop.importSuccess", { count: 1 }), {
+    description: undefined
+  });
+  expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.alreadyInWorkspace"), {
+    description: `draft.md · ${i18n.t("note:externalDrop.skipReasons.alreadyInWorkspace")}`
+  });
 });
 
 function WorkspaceFolders() {
@@ -191,7 +201,13 @@ async function renderFolders() {
   });
   await act(() =>
     root.render(
-      createElement(Fragment, null, createElement(WorkspaceFolders), createElement(Toaster, { duration: Infinity }))
+      createElement(
+        Fragment,
+        null,
+        createElement(WorkspaceFolders),
+        createElement(MarkdownImportDetailsDialog),
+        createElement(Toaster, { duration: Infinity })
+      )
     )
   );
   const rows = Array.from(host.querySelectorAll("button"));
@@ -203,7 +219,7 @@ async function renderFolders() {
 async function findViewButton(label: string) {
   return act(() =>
     vi.waitFor(() => {
-      const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button[data-action]"));
+      const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button"));
       const button = buttons.find((candidate) => candidate.textContent === label);
       if (!button) throw new Error(`Missing import action: ${label}`);
       return button;
@@ -272,15 +288,95 @@ it("offers no folder action when the whole drop is skipped or fails", async () =
     importedCount: 0,
     skippedCount: 1,
     alreadyInWorkspaceCount: 1,
+    skippedFiles: [{ fileName: "existing.md", reason: "alreadyInWorkspace" }],
     importedNoteIds: []
   });
   await dropFiles(namedFolder, "existing.md");
-  expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.alreadyInWorkspace"));
+  expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.alreadyInWorkspace"), {
+    description: expect.stringContaining("existing.md")
+  });
   importFiles.mockRejectedValueOnce(new Error("The destination was removed"));
   await dropFiles(namedFolder, "article.md");
-  expect(toast.error).toHaveBeenCalledWith(i18n.t("note:externalDrop.dropFailed"));
+  expect(toast.error).toHaveBeenCalledWith(i18n.t("note:externalDrop.dropFailed"), { description: undefined });
   expect(toast.success).not.toHaveBeenCalled();
   expect(host.querySelector("button[data-action]")).toBeNull();
+});
+
+it("shows every skip from a mixed drop and keeps its report readable after the toast is dismissed", async () => {
+  const { namedFolder, allNotes } = await renderFolders();
+  vi.mocked(utilsIpc.getPathForFile).mockImplementationOnce(() => {
+    throw new Error("Unreadable file");
+  });
+  importFiles.mockResolvedValueOnce({
+    importedCount: 1,
+    skippedCount: 2,
+    alreadyInWorkspaceCount: 1,
+    skippedFiles: [
+      { fileName: "existing.md", reason: "alreadyInWorkspace" },
+      { fileName: ".draft.md", reason: "hiddenFile" }
+    ]
+  });
+  await dropFiles(namedFolder, "unreadable.md", "cover.png", "existing.md", ".draft.md", "valid.MD");
+  expect(importFiles).toHaveBeenCalledExactlyOnceWith(
+    ["/external/existing.md", "/external/.draft.md", "/external/valid.MD"],
+    "__all__"
+  );
+  const details = await findViewButton(i18n.t("note:externalDrop.viewSkipped", { count: 4 }));
+  const originalToast = details.closest("[data-sonner-toast]")!;
+  expect(originalToast.textContent).toContain(i18n.t("note:externalDrop.viewFolder"));
+  await dropFiles(allNotes, "new.md", "other.png");
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+  await clickViewButton(details);
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const report = Array.from(dialog.querySelectorAll("li"), (item) => item.textContent);
+  expect(report).toEqual([
+    "unreadable.md" + i18n.t("note:externalDrop.skipReasons.sourceUnavailable"),
+    "cover.png" + i18n.t("note:externalDrop.skipReasons.unsupportedType"),
+    "existing.md" + i18n.t("note:externalDrop.skipReasons.alreadyInWorkspace"),
+    ".draft.md" + i18n.t("note:externalDrop.skipReasons.hiddenFile")
+  ]);
+  await act(() => {
+    toast.dismiss();
+  });
+  await vi.waitFor(async () => {
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(originalToast.isConnected).toBe(false);
+  });
+  expect(dialog.isConnected).toBe(true);
+  await act(() => dialog.querySelector<HTMLButtonElement>("button")!.click());
+  expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
+  expect(useNoteStore.getState()).toMatchObject({ selectedNoteId: draft.id, editorContent: draft.content });
+});
+
+it("reports both reasons when an existing note is dropped with an unsupported file", async () => {
+  const { allNotes } = await renderFolders();
+  importFiles.mockResolvedValueOnce({
+    importedCount: 0,
+    skippedCount: 1,
+    alreadyInWorkspaceCount: 1,
+    skippedFiles: [{ fileName: "existing.md", reason: "alreadyInWorkspace" }]
+  });
+  await dropFiles(allNotes, "existing.md", "photo.png");
+  expect(toast.error).toHaveBeenCalledWith(i18n.t("note:externalDrop.noneImported", { count: 2 }), expect.any(Object));
+  expect(toast.info).not.toHaveBeenCalled();
+  const details = await findViewButton(i18n.t("note:externalDrop.viewSkipped", { count: 2 }));
+  expect(details.closest("[data-sonner-toast]")!.querySelector("button[data-action]")).toBeNull();
+});
+
+it("names a standalone unsupported file or a Markdown file without a path on the note list", async () => {
+  await act(() => root.render(createElement(NoteList, { onImportExternalMarkdownFiles: importFiles })));
+  const list = host.querySelector('[data-slot="scroll-area-viewport"]')!;
+  await dropFiles(list, "photo.png");
+  expect(toast.error).toHaveBeenLastCalledWith(i18n.t("note:externalDrop.onlyMarkdown"), {
+    description: `photo.png · ${i18n.t("note:externalDrop.skipReasons.unsupportedType")}`
+  });
+  vi.mocked(utilsIpc.getPathForFile).mockReturnValueOnce("");
+  await dropFiles(list, "missing.md");
+  expect(toast.error).toHaveBeenLastCalledWith(i18n.t("note:externalDrop.dropFailed"), {
+    description: `missing.md · ${i18n.t("note:externalDrop.skipReasons.sourceUnavailable")}`
+  });
+  expect(importFiles).not.toHaveBeenCalled();
 });
 
 it("discards an import error that arrives after switching workspaces", async () => {

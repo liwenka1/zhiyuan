@@ -23,11 +23,17 @@ export interface IpcError {
  */
 export type IpcResultDTO<T> = { ok: true; value: T } | { ok: false; error: IpcError };
 
+export interface SkippedMarkdownFile {
+  fileName: string;
+  reason: "unsupportedType" | "hiddenFile" | "invalidName" | "alreadyInWorkspace" | "sourceUnavailable" | "copyFailed";
+}
+
 export interface MarkdownImportResult {
   importedCount: number;
   skippedCount: number;
   alreadyInWorkspaceCount: number;
   importedPaths: string[];
+  skippedFiles: SkippedMarkdownFile[];
 }
 
 export interface WorkspaceFolderInfo {

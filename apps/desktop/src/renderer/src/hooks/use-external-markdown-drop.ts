@@ -1,6 +1,8 @@
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast, type ExternalToast } from "sonner";
+import type { SkippedMarkdownFile } from "@shared";
+import { describeSkippedMarkdownFiles } from "@/components/app/markdown-import-details";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useMarkdownFileDrop } from "./use-markdown-file-drop";
 
@@ -10,6 +12,7 @@ export type MarkdownDropResult = {
   alreadyInWorkspaceCount?: number;
   importedPaths?: string[];
   importedNoteIds?: string[];
+  skippedFiles?: SkippedMarkdownFile[];
 };
 
 interface UseExternalMarkdownDropOptions {
@@ -43,40 +46,42 @@ export function useExternalMarkdownDrop({
         throw error;
       }
       if (!isCurrentWorkspace()) return;
-      if (result.alreadyInWorkspaceCount === sourcePaths.length) {
-        toast.info(t("externalDrop.alreadyInWorkspace"));
-        return;
-      }
-      if (result.importedCount > 0) {
-        const skippedCount = skippedBeforeImport + result.skippedCount;
-        const message = t(skippedCount > 0 ? "externalDrop.importSuccessWithSkipped" : "externalDrop.importSuccess", {
-          count: result.importedCount,
-          skippedCount,
-          context: destination ? "folder" : undefined,
-          folder: destination?.name
-        });
-        const revealFolder = destination?.reveal;
-        if (destination && revealFolder) {
-          toast.success(message, {
-            action: {
-              label: t(destination.id === null ? "externalDrop.viewAllNotes" : "externalDrop.viewFolder"),
-              onClick: (event) => {
-                // Let Sonner restore its previous focus before the folder row takes focus.
-                event.currentTarget.blur();
-                if (!isCurrentWorkspace() || !revealFolder(destination.id)) {
-                  toast.info(t("externalDrop.destinationUnavailable"));
-                }
-              }
-            }
-          });
+      const skippedCount = skippedBeforeImport.length + result.skippedCount;
+      const skippedFiles = [...skippedBeforeImport, ...(result.skippedFiles ?? [])];
+      const options: ExternalToast = { description: describeSkippedMarkdownFiles(skippedFiles, t) };
+      if (!result.importedCount) {
+        if (!skippedBeforeImport.length && result.alreadyInWorkspaceCount === sourcePaths.length) {
+          toast.info(t("externalDrop.alreadyInWorkspace"), options);
         } else {
-          toast.success(message);
+          toast.error(
+            skippedCount ? t("externalDrop.noneImported", { count: skippedCount }) : t("externalDrop.dropFailed"),
+            options
+          );
         }
-        if (dropId === latestDrop.current) onImportCompleted?.({ ...result, skippedCount });
         return;
       }
 
-      throw new Error("No markdown files imported");
+      const message = t(skippedCount > 0 ? "externalDrop.importSuccessWithSkipped" : "externalDrop.importSuccess", {
+        count: result.importedCount,
+        skippedCount,
+        context: destination ? "folder" : undefined,
+        folder: destination?.name
+      });
+      const revealFolder = destination?.reveal;
+      if (destination && revealFolder) {
+        options.action = {
+          label: t(destination.id === null ? "externalDrop.viewAllNotes" : "externalDrop.viewFolder"),
+          onClick: (event) => {
+            // Let Sonner restore its previous focus before the folder row takes focus.
+            event.currentTarget.blur();
+            if (!isCurrentWorkspace() || !revealFolder(destination.id)) {
+              toast.info(t("externalDrop.destinationUnavailable"));
+            }
+          }
+        };
+      }
+      toast.success(message, options);
+      if (dropId === latestDrop.current) onImportCompleted?.({ ...result, skippedCount, skippedFiles });
     },
     onHoverChange: hasImportHandler ? onHoverChange : undefined
   });

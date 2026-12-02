@@ -68,7 +68,13 @@ describe("Markdown file import remains discoverable", () => {
 
     expect(await importFiles([source])).toEqual({
       ok: true,
-      value: { importedCount: 0, skippedCount: 1, alreadyInWorkspaceCount: 0, importedPaths: [] }
+      value: {
+        importedCount: 0,
+        skippedCount: 1,
+        alreadyInWorkspaceCount: 0,
+        importedPaths: [],
+        skippedFiles: [{ fileName: ".draft.md", reason: "hiddenFile" }]
+      }
     });
     expect(await readdir(workspace)).toEqual([]);
     expect((await workspaceManager.scanWorkspace(workspace)).notes).toEqual([]);
@@ -86,7 +92,8 @@ describe("Markdown file import remains discoverable", () => {
         importedCount: 1,
         skippedCount: 1,
         alreadyInWorkspaceCount: 0,
-        importedPaths: [path.join(workspace, "中文笔记.MD")]
+        importedPaths: [path.join(workspace, "中文笔记.MD")],
+        skippedFiles: [{ fileName: ".draft.md", reason: "hiddenFile" }]
       }
     });
     expect((await workspaceManager.scanWorkspace(workspace)).notes).toEqual([
@@ -102,7 +109,13 @@ describe("Markdown file import remains discoverable", () => {
 
     expect(await importFiles([source])).toEqual({
       ok: true,
-      value: { importedCount: 1, skippedCount: 0, alreadyInWorkspaceCount: 0, importedPaths: [imported] }
+      value: {
+        importedCount: 1,
+        skippedCount: 0,
+        alreadyInWorkspaceCount: 0,
+        importedPaths: [imported],
+        skippedFiles: []
+      }
     });
     expect(await readFile(original, "utf8")).toBe("existing body");
     expect(await readFile(imported, "utf8")).toBe("new body");
@@ -154,9 +167,58 @@ describe("Markdown file import remains discoverable", () => {
     await symlink(workspace, alias, process.platform === "win32" ? "junction" : "dir");
     await writeFile(path.join(workspace, "already.md"), "existing note");
     expect(await importFiles([path.join(alias, "already.md")])).toMatchObject({
-      value: { importedCount: 0, skippedCount: 1, alreadyInWorkspaceCount: 1, importedPaths: [] }
+      value: {
+        importedCount: 0,
+        skippedCount: 1,
+        alreadyInWorkspaceCount: 1,
+        importedPaths: [],
+        skippedFiles: [{ fileName: "already.md", reason: "alreadyInWorkspace" }]
+      }
     });
     expect(await readdir(workspace)).toEqual(["already.md"]);
+  });
+
+  it("reports each skip reason and continues after an individual copy fails", async () => {
+    const copy = fs.promises.copyFile;
+    const blocked = path.join(sourceDir, "blocked.md");
+    const valid = path.join(sourceDir, "valid.md");
+    await Promise.all([
+      writeFile(blocked, "blocked"),
+      writeFile(valid, "import me"),
+      mkdir(path.join(sourceDir, "folder.md"))
+    ]);
+    vi.spyOn(fs.promises, "copyFile").mockImplementation((source, target, mode) => {
+      if (source === blocked) return Promise.reject(new Error("Copy failed"));
+      return copy(source, target, mode);
+    });
+    const result = await importFiles([
+      path.join(sourceDir, "photo.png"),
+      path.join(sourceDir, ".hidden.md"),
+      path.join(sourceDir, "CON.md"),
+      path.join(sourceDir, "missing.md"),
+      path.join(sourceDir, "folder.md"),
+      blocked,
+      valid
+    ]);
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        importedCount: 1,
+        skippedCount: 6,
+        alreadyInWorkspaceCount: 0,
+        importedPaths: [path.join(workspace, "valid.md")],
+        skippedFiles: [
+          { fileName: "photo.png", reason: "unsupportedType" },
+          { fileName: ".hidden.md", reason: "hiddenFile" },
+          { fileName: "CON.md", reason: "invalidName" },
+          { fileName: "missing.md", reason: "sourceUnavailable" },
+          { fileName: "folder.md", reason: "sourceUnavailable" },
+          { fileName: "blocked.md", reason: "copyFailed" }
+        ]
+      }
+    });
+    expect(await readFile(path.join(workspace, "valid.md"), "utf8")).toBe("import me");
+    expect(await readdir(workspace)).toEqual(["valid.md"]);
   });
 
   it("does not recreate a drop destination that has been removed", async () => {

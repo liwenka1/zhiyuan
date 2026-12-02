@@ -6,7 +6,7 @@ import { PreviewContent } from "./preview-content";
 import { EmptyEditor } from "./empty-state";
 import { DropHoverMask } from "@/components/app";
 import { useViewStore, useNoteStore } from "@/stores";
-import { useExternalMarkdownDrop } from "@/hooks";
+import { useExternalMarkdownDrop, type MarkdownDropResult } from "@/hooks";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
 import { TerminalPanel } from "@/features/terminal/components/terminal-panel";
 import type { Note } from "@/types";
@@ -32,7 +32,7 @@ interface EditorAreaProps {
   ) => void;
   onDeleteNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onPushToGitHub?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
-  onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<{ importedCount: number; skippedCount: number }>;
+  onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedMarkdownNote?: (noteId: string) => void;
   noteDropTargetId?: string;
   disableNoteDrop?: boolean;

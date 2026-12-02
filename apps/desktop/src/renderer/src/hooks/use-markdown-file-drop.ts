@@ -1,11 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import type { SkippedMarkdownFile } from "@shared";
+import { describeSkippedMarkdownFiles } from "@/components/app/markdown-import-details";
 import { utilsIpc } from "@/ipc/utils";
 
 interface UseMarkdownFileDropOptions {
-  onDropMarkdownFiles: (sourcePaths: string[], skippedCount: number) => Promise<void> | void;
+  onDropMarkdownFiles: (sourcePaths: string[], skippedFiles: SkippedMarkdownFile[]) => Promise<void> | void;
   onHoverChange?: (hovering: boolean) => void;
+}
+
+function isMarkdownFile(file: File) {
+  return file.name.toLowerCase().endsWith(".md");
+}
+
+function getDroppedPath(file: File) {
+  try {
+    return utilsIpc.getPathForFile(file);
+  } catch {
+    return "";
+  }
 }
 
 export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseMarkdownFileDropOptions) {
@@ -53,22 +67,31 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
       setIsFileDropHover(false);
 
       const files = Array.from(event.dataTransfer?.files ?? []);
-      const markdownFiles = files.filter((file) => file.name.toLowerCase().endsWith(".md"));
-      if (markdownFiles.length === 0) return;
+      if (!files.some(isMarkdownFile)) return;
 
       // 拿到 Markdown 后先于正文编辑器处理，避免同一次拖放还向当前笔记插入链接。
       event.preventDefault();
       event.stopPropagation();
       setPendingDrops((count) => count + 1);
+      const skippedFiles: SkippedMarkdownFile[] = [];
       try {
-        const paths = markdownFiles.map((file) => utilsIpc.getPathForFile(file)).filter(Boolean);
+        const paths: string[] = [];
+        for (const file of files) {
+          if (!isMarkdownFile(file)) {
+            skippedFiles.push({ fileName: file.name, reason: "unsupportedType" });
+            continue;
+          }
+          const path = getDroppedPath(file);
+          if (path) paths.push(path);
+          else skippedFiles.push({ fileName: file.name, reason: "sourceUnavailable" });
+        }
         if (!paths.length) {
-          toast.error(t("externalDrop.dropFailed"));
+          toast.error(t("externalDrop.dropFailed"), { description: describeSkippedMarkdownFiles(skippedFiles, t) });
           return;
         }
-        await onDropMarkdownFiles(paths, files.length - paths.length);
+        await onDropMarkdownFiles(paths, skippedFiles);
       } catch {
-        toast.error(t("externalDrop.dropFailed"));
+        toast.error(t("externalDrop.dropFailed"), { description: describeSkippedMarkdownFiles(skippedFiles, t) });
       } finally {
         setPendingDrops((count) => count - 1);
       }
@@ -80,7 +103,11 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
     (event: React.DragEvent<HTMLDivElement>) => {
       if (event.defaultPrevented || !event.dataTransfer?.files.length) return;
       event.preventDefault();
-      toast.error(t("externalDrop.onlyMarkdown"));
+      const skippedFiles = Array.from(event.dataTransfer.files, (file) => ({
+        fileName: file.name,
+        reason: "unsupportedType" as const
+      }));
+      toast.error(t("externalDrop.onlyMarkdown"), { description: describeSkippedMarkdownFiles(skippedFiles, t) });
     },
     [t]
   );

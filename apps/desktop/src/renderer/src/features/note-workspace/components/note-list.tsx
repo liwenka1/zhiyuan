@@ -36,7 +36,7 @@ import { cn, formatDateTime } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
 import { useNoteStore } from "@/stores";
-import { useExternalMarkdownDrop } from "@/hooks";
+import { useExternalMarkdownDrop, type MarkdownDropResult } from "@/hooks";
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 
@@ -148,7 +148,7 @@ interface NoteListProps {
   onExportNote?: (note: Note, format: "html" | "pdf" | "pdf-pages" | "image" | "image-pages") => void;
   onCopyToWechat?: (note: Note) => void;
   onPushToGitHub?: (note: Note) => void;
-  onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<{ importedCount: number; skippedCount: number }>;
+  onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onSelectionChange?: (selection: NoteListSelection) => void;
 }
 
