@@ -73,6 +73,7 @@ describe("Markdown file import remains discoverable", () => {
         skippedCount: 1,
         alreadyInWorkspaceCount: 0,
         importedPaths: [],
+        renamedFiles: [],
         skippedFiles: [{ fileName: ".draft.md", reason: "hiddenFile" }]
       }
     });
@@ -93,6 +94,7 @@ describe("Markdown file import remains discoverable", () => {
         skippedCount: 1,
         alreadyInWorkspaceCount: 0,
         importedPaths: [path.join(workspace, "中文笔记.MD")],
+        renamedFiles: [],
         skippedFiles: [{ fileName: ".draft.md", reason: "hiddenFile" }]
       }
     });
@@ -114,6 +116,7 @@ describe("Markdown file import remains discoverable", () => {
         skippedCount: 0,
         alreadyInWorkspaceCount: 0,
         importedPaths: [imported],
+        renamedFiles: [{ originalName: "笔记.MD", savedName: "笔记 (1).MD" }],
         skippedFiles: []
       }
     });
@@ -140,11 +143,62 @@ describe("Markdown file import remains discoverable", () => {
 
     expect(await importFiles([source])).toMatchObject({
       ok: true,
-      value: { importedCount: 1, skippedCount: 0, importedPaths: [retry] }
+      value: {
+        importedCount: 1,
+        skippedCount: 0,
+        importedPaths: [retry],
+        renamedFiles: [{ originalName: "note.md", savedName: "note (1).md" }]
+      }
     });
     expect(await Promise.all([readFile(original, "utf8"), readFile(retry, "utf8")])).toEqual([
       "concurrent writer",
       "imported body"
+    ]);
+  });
+
+  it("reports the saved name for each collision in a batch from different directories", async () => {
+    const otherSourceDir = path.join(root, "other-source");
+    const destination = path.join(workspace, "Archive");
+    await Promise.all([mkdir(otherSourceDir), mkdir(destination)]);
+    const first = path.join(sourceDir, "周报.MD");
+    const second = path.join(otherSourceDir, "周报.MD");
+    const numbered = path.join(sourceDir, "附录 (1).md");
+    const hidden = path.join(sourceDir, ".draft.md");
+    await Promise.all([
+      writeFile(path.join(destination, "周报.MD"), "original"),
+      writeFile(path.join(destination, "周报 (1).MD"), "earlier copy"),
+      writeFile(first, "first drop"),
+      writeFile(second, "second drop"),
+      writeFile(numbered, "already numbered"),
+      writeFile(hidden, "hidden")
+    ]);
+
+    const result = await handlers.get("workspace:importMarkdownFiles")!(
+      event,
+      [first, hidden, numbered, second],
+      destination
+    );
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        importedCount: 3,
+        skippedCount: 1,
+        alreadyInWorkspaceCount: 0,
+        importedPaths: ["周报 (2).MD", "附录 (1).md", "周报 (3).MD"].map((name) => path.join(destination, name)),
+        renamedFiles: [
+          { originalName: "周报.MD", savedName: "周报 (2).MD" },
+          { originalName: "周报.MD", savedName: "周报 (3).MD" }
+        ],
+        skippedFiles: [{ fileName: ".draft.md", reason: "hiddenFile" }]
+      }
+    });
+    const savedNames = ["周报.MD", "周报 (1).MD", "周报 (2).MD", "周报 (3).MD", "附录 (1).md"];
+    expect(await Promise.all(savedNames.map((name) => readFile(path.join(destination, name), "utf8")))).toEqual([
+      "original",
+      "earlier copy",
+      "first drop",
+      "second drop",
+      "already numbered"
     ]);
   });
 
@@ -172,6 +226,7 @@ describe("Markdown file import remains discoverable", () => {
         skippedCount: 1,
         alreadyInWorkspaceCount: 1,
         importedPaths: [],
+        renamedFiles: [],
         skippedFiles: [{ fileName: "already.md", reason: "alreadyInWorkspace" }]
       }
     });
@@ -207,6 +262,7 @@ describe("Markdown file import remains discoverable", () => {
         skippedCount: 6,
         alreadyInWorkspaceCount: 0,
         importedPaths: [path.join(workspace, "valid.md")],
+        renamedFiles: [],
         skippedFiles: [
           { fileName: "photo.png", reason: "unsupportedType" },
           { fileName: ".hidden.md", reason: "hiddenFile" },

@@ -135,6 +135,28 @@ it("inserts a standalone image into the editor without a Markdown import warning
   expect(toast.error).not.toHaveBeenCalled();
 });
 
+it.each(["周报", "周报-{{savedName}}"])(
+  "shows both literal names for %s and opens the saved copy from an editor drop",
+  async (stem) => {
+    const onOpen = vi.fn();
+    const view = await renderEditor(onOpen);
+    const renamed = { originalName: `${stem}.MD`, savedName: `${stem} (2).MD` };
+    importFiles.mockResolvedValueOnce({
+      importedCount: 1,
+      skippedCount: 0,
+      importedNoteIds: [`Archive/${renamed.savedName}`],
+      renamedFiles: [renamed]
+    });
+
+    await dropFiles(view.contentDOM, renamed.originalName);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(i18n.t("note:externalDrop.importSuccess", { count: 1 }), {
+      description: `${renamed.originalName} · ${i18n.t("note:externalDrop.savedAs", { savedName: renamed.savedName })}`
+    });
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(`Archive/${renamed.savedName}`);
+    expect(view.state.doc.toString()).toBe(draft.content);
+  }
+);
+
 it("accepts another drop during import and opens the most recently dropped note", async () => {
   let finishFirst!: () => void;
   const first = new Promise<void>((resolve) => {
@@ -362,6 +384,65 @@ it("reports both reasons when an existing note is dropped with an unsupported fi
   expect(toast.info).not.toHaveBeenCalled();
   const details = await findViewButton(i18n.t("note:externalDrop.viewSkipped", { count: 2 }));
   expect(details.closest("[data-sonner-toast]")!.querySelector("button[data-action]")).toBeNull();
+});
+
+it("lists each saved name when several files are renamed in the same drop", async () => {
+  const { namedFolder } = await renderFolders();
+  const renamedFiles = [
+    { originalName: "report.md", savedName: "report (1).md" },
+    { originalName: "report.md", savedName: "report (2).md" }
+  ];
+  importFiles.mockResolvedValueOnce({ importedCount: 2, skippedCount: 0, renamedFiles });
+  await dropFiles(namedFolder, "report.md", "report.md");
+  const details = await findViewButton(i18n.t("note:externalDrop.viewRenamed", { count: 2 }));
+  expect(details.closest("[data-sonner-toast]")!.textContent).toContain(i18n.t("note:externalDrop.viewFolder"));
+  await clickViewButton(details);
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.querySelector("h2")?.textContent).toBe(i18n.t("note:externalDrop.renamedTitle", { count: 2 }));
+  expect(Array.from(dialog.querySelectorAll("li"), (el) => el.textContent)).toEqual(
+    renamedFiles.map(({ originalName, savedName }) => originalName + i18n.t("note:externalDrop.savedAs", { savedName }))
+  );
+});
+
+it("keeps rename mappings and skip reasons together for the originating drop", async () => {
+  const { namedFolder, allNotes } = await renderFolders();
+  importFiles.mockResolvedValueOnce({
+    importedCount: 1,
+    skippedCount: 1,
+    renamedFiles: [{ originalName: "memo.md", savedName: "memo (3).md" }],
+    skippedFiles: [{ fileName: ".draft.md", reason: "hiddenFile" }]
+  });
+  await dropFiles(namedFolder, "memo.md", "cover.png", ".draft.md");
+  const details = await findViewButton(i18n.t("note:externalDrop.viewImportDetails"));
+  const receipt = details.closest("[data-sonner-toast]")!;
+  expect(receipt.textContent).toContain(
+    i18n.t("note:externalDrop.importSuccessWithSkipped", {
+      context: "folder",
+      count: 1,
+      skippedCount: 2,
+      folder: "__all__"
+    })
+  );
+  expect(receipt.textContent).toContain(i18n.t("note:externalDrop.viewFolder"));
+  await dropFiles(allNotes, "later.md");
+  await clickViewButton(details);
+
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.querySelector("h2")?.textContent).toBe(i18n.t("note:externalDrop.importDetailsTitle"));
+  const sections = Array.from(dialog.querySelectorAll("section"));
+  expect(sections.map((section) => section.querySelector("h3")?.textContent)).toEqual([
+    i18n.t("note:externalDrop.renamedTitle", { count: 1 }),
+    i18n.t("note:externalDrop.skippedTitle", { count: 2 })
+  ]);
+  expect(Array.from(sections[0].querySelectorAll("li"), (el) => el.textContent)).toEqual([
+    "memo.md" + i18n.t("note:externalDrop.savedAs", { savedName: "memo (3).md" })
+  ]);
+  expect(Array.from(sections[1].querySelectorAll("li"), (el) => el.textContent)).toEqual([
+    "cover.png" + i18n.t("note:externalDrop.skipReasons.unsupportedType"),
+    ".draft.md" + i18n.t("note:externalDrop.skipReasons.hiddenFile")
+  ]);
+  expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
+  expect(useNoteStore.getState()).toMatchObject({ selectedNoteId: draft.id, editorContent: draft.content });
 });
 
 it("names a standalone unsupported file or a Markdown file without a path on the note list", async () => {

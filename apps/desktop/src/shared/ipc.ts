@@ -28,12 +28,18 @@ export interface SkippedMarkdownFile {
   reason: "unsupportedType" | "hiddenFile" | "invalidName" | "alreadyInWorkspace" | "sourceUnavailable" | "copyFailed";
 }
 
+export interface RenamedMarkdownFile {
+  originalName: string;
+  savedName: string;
+}
+
 export interface MarkdownImportResult {
   importedCount: number;
   skippedCount: number;
   alreadyInWorkspaceCount: number;
   importedPaths: string[];
   skippedFiles: SkippedMarkdownFile[];
+  renamedFiles: RenamedMarkdownFile[];
 }
 
 export interface WorkspaceFolderInfo {

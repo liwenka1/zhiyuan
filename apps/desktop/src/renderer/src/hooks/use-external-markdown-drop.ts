@@ -1,19 +1,16 @@
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, type ExternalToast } from "sonner";
-import type { SkippedMarkdownFile } from "@shared";
-import { describeSkippedMarkdownFiles } from "@/components/app/markdown-import-details";
+import type { MarkdownImportResult } from "@shared";
+import { describeMarkdownImport } from "@/components/app/markdown-import-details";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useMarkdownFileDrop } from "./use-markdown-file-drop";
 
-export type MarkdownDropResult = {
+export interface MarkdownDropResult extends Partial<MarkdownImportResult> {
   importedCount: number;
   skippedCount: number;
-  alreadyInWorkspaceCount?: number;
-  importedPaths?: string[];
   importedNoteIds?: string[];
-  skippedFiles?: SkippedMarkdownFile[];
-};
+}
 
 interface UseExternalMarkdownDropOptions {
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
@@ -48,7 +45,7 @@ export function useExternalMarkdownDrop({
       if (!isCurrentWorkspace()) return;
       const skippedCount = skippedBeforeImport.length + result.skippedCount;
       const skippedFiles = [...skippedBeforeImport, ...(result.skippedFiles ?? [])];
-      const options: ExternalToast = { description: describeSkippedMarkdownFiles(skippedFiles, t) };
+      const options: ExternalToast = { description: describeMarkdownImport(t, skippedFiles, result.renamedFiles) };
       if (!result.importedCount) {
         if (!skippedBeforeImport.length && result.alreadyInWorkspaceCount === sourcePaths.length) {
           toast.info(t("externalDrop.alreadyInWorkspace"), options);

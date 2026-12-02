@@ -22,6 +22,7 @@ import {
   type ExportLayoutConfig,
   type IpcResultDTO,
   type MarkdownImportResult,
+  type RenamedMarkdownFile,
   type SkippedMarkdownFile,
   type ShortcutBinding,
   type ShortcutConfig,
@@ -314,6 +315,7 @@ export function registerWorkspaceHandlers(): void {
 
       const importedPaths: string[] = [];
       const skippedFiles: SkippedMarkdownFile[] = [];
+      const renamedFiles: RenamedMarkdownFile[] = [];
       const workspaceScope = getCallerWorkspaceScope(event);
 
       if (!(await fs.promises.stat(authorizedTargetDir)).isDirectory()) {
@@ -345,8 +347,10 @@ export function registerWorkspaceHandlers(): void {
           }
 
           const targetPath = await copyImportedMarkdown(event, authorizedSource, authorizedTargetDir, fileName);
+          const savedName = path.basename(targetPath);
           // The renderer derives note IDs from the workspace path used by its scan.
-          importedPaths.push(path.join(targetDir, path.basename(targetPath)));
+          importedPaths.push(path.join(targetDir, savedName));
+          if (savedName !== fileName) renamedFiles.push({ originalName: fileName, savedName });
         } catch {
           skippedFiles.push({ fileName, reason: "copyFailed" });
         }
@@ -357,7 +361,8 @@ export function registerWorkspaceHandlers(): void {
         skippedCount: skippedFiles.length,
         alreadyInWorkspaceCount: skippedFiles.filter((file) => file.reason === "alreadyInWorkspace").length,
         importedPaths,
-        skippedFiles
+        skippedFiles,
+        renamedFiles
       };
     }, "WORKSPACE_IMPORT_MARKDOWN_FILES_FAILED")
   );

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { SkippedMarkdownFile } from "@shared";
-import { describeSkippedMarkdownFiles } from "@/components/app/markdown-import-details";
+import { describeMarkdownImport } from "@/components/app/markdown-import-details";
 import { utilsIpc } from "@/ipc/utils";
 
 interface UseMarkdownFileDropOptions {
@@ -86,12 +86,12 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
           else skippedFiles.push({ fileName: file.name, reason: "sourceUnavailable" });
         }
         if (!paths.length) {
-          toast.error(t("externalDrop.dropFailed"), { description: describeSkippedMarkdownFiles(skippedFiles, t) });
+          toast.error(t("externalDrop.dropFailed"), { description: describeMarkdownImport(t, skippedFiles) });
           return;
         }
         await onDropMarkdownFiles(paths, skippedFiles);
       } catch {
-        toast.error(t("externalDrop.dropFailed"), { description: describeSkippedMarkdownFiles(skippedFiles, t) });
+        toast.error(t("externalDrop.dropFailed"), { description: describeMarkdownImport(t, skippedFiles) });
       } finally {
         setPendingDrops((count) => count - 1);
       }
@@ -107,7 +107,7 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
         fileName: file.name,
         reason: "unsupportedType" as const
       }));
-      toast.error(t("externalDrop.onlyMarkdown"), { description: describeSkippedMarkdownFiles(skippedFiles, t) });
+      toast.error(t("externalDrop.onlyMarkdown"), { description: describeMarkdownImport(t, skippedFiles) });
     },
     [t]
   );

@@ -165,6 +165,11 @@
     "noneImported": "未导入文件，已跳过 {{count}} 项",
     "viewSkipped": "查看跳过的 {{count}} 项",
     "skippedTitle": "跳过的文件（{{count}}）",
+    "savedAs": "已存为「{{savedName}}」",
+    "viewRenamed": "查看改名的 {{count}} 项",
+    "renamedTitle": "已改名的文件（{{count}}）",
+    "viewImportDetails": "查看改名和跳过的文件",
+    "importDetailsTitle": "导入明细",
     "unnamedFile": "未命名文件",
     "skipReasons": {
       "unsupportedType": "仅支持 .md 文件",

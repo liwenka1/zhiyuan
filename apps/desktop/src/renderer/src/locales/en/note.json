@@ -172,6 +172,11 @@
     "noneImported_other": "No files imported. {{count}} files were skipped.",
     "viewSkipped": "View {{count}} skipped files",
     "skippedTitle": "Skipped files ({{count}})",
+    "savedAs": "Saved as “{{savedName}}”",
+    "viewRenamed": "View {{count}} renamed files",
+    "renamedTitle": "Renamed files ({{count}})",
+    "viewImportDetails": "View renamed and skipped files",
+    "importDetailsTitle": "Import details",
     "unnamedFile": "Unnamed file",
     "skipReasons": {
       "unsupportedType": "Only .md files can be imported",
