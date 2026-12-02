@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import type { TFunction } from "i18next";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { RenamedMarkdownFile, SkippedMarkdownFile } from "@shared";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,22 @@ interface ImportDetails {
   renamedFiles: readonly RenamedMarkdownFile[];
 }
 
-const details = Dialog.createHandle<ImportDetails>();
+export interface ImportedNoteChoice {
+  id: string;
+  savedPath: string;
+  available: boolean;
+}
+
+interface ImportNotePicker {
+  notes: readonly ImportedNoteChoice[];
+  onChoose: (note: ImportedNoteChoice) => void;
+}
+
+const details = Dialog.createHandle<ImportDetails | ImportNotePicker>();
+
+export function chooseImportedNote(notes: readonly ImportedNoteChoice[], onChoose: ImportNotePicker["onChoose"]) {
+  details.openWithPayload({ notes, onChoose });
+}
 
 export function describeMarkdownImport(
   t: TFunction<"note">,
@@ -92,8 +108,69 @@ function ImportDetailsContent({ renamedFiles, skippedFiles }: ImportDetails) {
   );
 }
 
-export function MarkdownImportDetailsDialog() {
+function ImportNotePickerContent({ notes, onChoose }: ImportNotePicker) {
+  const { t } = useTranslation("note");
   return (
-    <Dialog.Root handle={details}>{({ payload }) => payload && <ImportDetailsContent {...payload} />}</Dialog.Root>
+    <DialogContent showCloseButton={false} className="gap-4">
+      <DialogHeader>
+        <DialogTitle>{t("externalDrop.chooseNoteTitle", { count: notes.length })}</DialogTitle>
+      </DialogHeader>
+      <ul className="max-h-[55vh] min-w-0 space-y-1 overflow-y-auto p-1">
+        {notes.map((note) => (
+          <li key={note.id}>
+            <DialogClose
+              disabled={!note.available}
+              render={<Button variant="ghost" />}
+              className="h-auto w-full justify-start py-2 text-left whitespace-normal"
+              onClick={() => onChoose(note)}
+            >
+              <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">
+                {note.id.slice(note.id.lastIndexOf("/") + 1)}
+              </span>
+              {!note.available && (
+                <span className="text-muted-foreground text-xs">{t("externalDrop.unavailableInPicker")}</span>
+              )}
+            </DialogClose>
+          </li>
+        ))}
+      </ul>
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" />}>{t("ui:dialog.cancel")}</DialogClose>
+      </DialogFooter>
+    </DialogContent>
+  );
+}
+
+export function MarkdownImportDetailsDialog() {
+  const afterClose = useRef<(() => void) | null>(null);
+  return (
+    <Dialog.Root
+      handle={details}
+      onOpenChange={(open) => {
+        if (open) afterClose.current = null;
+      }}
+      onOpenChangeComplete={(open) => {
+        if (open) return;
+        const openNote = afterClose.current;
+        afterClose.current = null;
+        openNote?.();
+      }}
+    >
+      {({ payload }) => {
+        if (!payload) return null;
+        if ("notes" in payload) {
+          return (
+            <ImportNotePickerContent
+              notes={payload.notes}
+              onChoose={(note) => {
+                // Let the dialog release keyboard focus before moving it into the opened note.
+                afterClose.current = () => payload.onChoose(note);
+              }}
+            />
+          );
+        }
+        return <ImportDetailsContent {...payload} />;
+      }}
+    </Dialog.Root>
   );
 }

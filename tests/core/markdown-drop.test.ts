@@ -375,24 +375,102 @@ it("opens the saved copy from its own folder receipt even after a later drop", a
   expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
 });
 
-it.each([
-  { importedCount: 2, importedNoteIds: ["one.md", "two.md"] },
-  { importedCount: 2, importedNoteIds: ["one.md"] },
-  { importedCount: 1, importedNoteIds: [] }
-])(
-  "offers folder navigation only when the import has no unambiguous note to open ($importedCount, $importedNoteIds)",
-  async (result) => {
-    const { allNotes } = await renderFolders();
-    importFiles.mockResolvedValueOnce({
-      ...result,
-      skippedCount: 0,
-      importedPaths: ["/workspace/one.md", "/workspace/two.md"].slice(0, result.importedCount)
-    });
-    await dropFiles(allNotes, ...["one.md", "two.md"].slice(0, result.importedCount));
-    const viewAll = await findViewButton(i18n.t("note:externalDrop.viewAllNotes"));
-    expect(viewAll.closest("[data-sonner-toast]")!.textContent).not.toContain(i18n.t("note:externalDrop.openNote"));
-  }
-);
+it.each([1, 2])("offers only folder navigation when none of %i imported notes can open", async (importedCount) => {
+  const { allNotes } = await renderFolders();
+  importFiles.mockResolvedValueOnce({
+    importedCount,
+    importedNoteIds: [],
+    skippedCount: 0,
+    importedPaths: ["/workspace/one.md", "/workspace/two.md"].slice(0, importedCount)
+  });
+  await dropFiles(allNotes, ...["one.md", "two.md"].slice(0, importedCount));
+  const viewAll = await findViewButton(i18n.t("note:externalDrop.viewAllNotes"));
+  expect(Array.from(viewAll.closest("[data-sonner-toast]")!.querySelectorAll("button"))).toEqual([viewAll]);
+});
+
+it("opens the chosen saved copy from the original batch when a middle copy never loaded", async () => {
+  useWorkspaceStore.setState({ workspacePath: "C:\\Notes" });
+  const { namedFolder, allNotes } = await renderFolders();
+  const names = ["周报 (1).MD", "missing.md", "周报 (2).MD"];
+  const paths = names.map((name) => "C:\\Notes\\__all__\\" + name);
+  importFiles.mockResolvedValueOnce({
+    importedCount: 3,
+    skippedCount: 0,
+    importedPaths: paths,
+    importedNoteIds: ["__all__/周报 (1).MD", "__all__/周报 (2).MD"],
+    renamedFiles: [
+      { originalName: "周报.MD", savedName: names[0] },
+      { originalName: "周报.MD", savedName: names[2] }
+    ]
+  });
+  await dropFiles(namedFolder, "周报.MD", "missing.md", "周报.MD", "cover.png");
+  const choose = await findViewButton(i18n.t("note:externalDrop.chooseNote"));
+  const receipt = choose.closest("[data-sonner-toast]")!;
+  expect(receipt.textContent).toContain(i18n.t("note:externalDrop.viewFolder"));
+  expect(receipt.textContent).toContain(i18n.t("note:externalDrop.viewImportDetails"));
+  await dropFiles(allNotes, "later.md");
+  await clickViewButton(choose);
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.querySelector("h2")?.textContent).toBe(i18n.t("note:externalDrop.chooseNoteTitle", { count: 3 }));
+  const rows = Array.from(dialog.querySelectorAll<HTMLButtonElement>("li button"));
+  expect(rows.map((row) => row.querySelector("span")?.textContent)).toEqual(names);
+  expect(rows[1].disabled).toBe(true);
+  expect(rows[1].textContent).toContain(i18n.t("note:externalDrop.unavailableInPicker"));
+  expect(openImportedNote).not.toHaveBeenCalled();
+  await act(() => {
+    toast.dismiss();
+  });
+  const editor = host.appendChild(document.createElement("textarea"));
+  openImportedNote.mockImplementationOnce(() => {
+    editor.focus();
+    return true;
+  });
+  await clickViewButton(rows[2]);
+  await vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith("__all__/周报 (2).MD"));
+  expect(dialog.isConnected).toBe(false);
+  expect(document.activeElement).toBe(editor);
+  expect(fileIpc.canRead).toHaveBeenCalledExactlyOnceWith(paths[2]);
+  expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
+});
+
+it("cancels the note-list picker without opening a note or losing the active draft", async () => {
+  const onOpenFromList = vi.fn();
+  await act(() =>
+    root.render(
+      createElement(
+        Fragment,
+        null,
+        createElement(NoteList, { onImportExternalMarkdownFiles: importFiles, onOpenImportedNote: onOpenFromList }),
+        createElement(MarkdownImportDetailsDialog),
+        createElement(Toaster, { duration: Infinity })
+      )
+    )
+  );
+  await dropFiles(host.querySelector('[data-slot="scroll-area-viewport"]')!, "first.md", "second.md");
+  await clickViewButton(await findViewButton(i18n.t("note:externalDrop.chooseNote")));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(Array.from(dialog.querySelectorAll("li"), (row) => row.textContent)).toEqual(["first.md", "second.md"]);
+  await clickViewButton(dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button')!);
+  await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
+  expect(onOpenFromList).not.toHaveBeenCalled();
+  expect(useNoteStore.getState()).toMatchObject({ selectedNoteId: draft.id, editorContent: draft.content });
+});
+
+it("rejects a picker selection after closing and reopening the same workspace", async () => {
+  const { allNotes } = await renderFolders();
+  await dropFiles(allNotes, "first.md", "second.md");
+  await clickViewButton(await findViewButton(i18n.t("note:externalDrop.chooseNote")));
+  const pick = document.querySelector<HTMLButtonElement>('[role="dialog"] li button')!;
+  await act(async () => {
+    await useWorkspaceStore.getState().setWorkspacePath(null);
+    await useWorkspaceStore.getState().setWorkspacePath("/workspace");
+    useWorkspaceStore.getState().setLoading(false);
+  });
+  await clickViewButton(pick);
+  await vi.waitFor(() => expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.noteUnavailable")));
+  expect(fileIpc.canRead).not.toHaveBeenCalled();
+  expect(openImportedNote).not.toHaveBeenCalled();
+});
 
 it("does not open a note from an earlier workspace session or navigate when the note is unavailable", async () => {
   const { allNotes, namedFolder } = await renderFolders();

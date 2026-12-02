@@ -2,7 +2,12 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, type ExternalToast } from "sonner";
 import type { MarkdownImportResult } from "@shared";
-import { describeMarkdownImport } from "@/components/app/markdown-import-details";
+import {
+  chooseImportedNote,
+  describeMarkdownImport,
+  type ImportedNoteChoice
+} from "@/components/app/markdown-import-details";
+import { getWorkspaceRelativePath } from "@/lib/workspace-paths";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useMarkdownFileDrop } from "./use-markdown-file-drop";
 
@@ -22,6 +27,17 @@ interface UseExternalMarkdownDropOptions {
   onImportCompleted?: (result: MarkdownDropResult) => void;
 }
 
+function getImportedNoteChoices(workspacePath: string | null, result: MarkdownDropResult) {
+  const choices: ImportedNoteChoice[] = [];
+  if (!workspacePath || !result.importedNoteIds?.length) return choices;
+  const availableIds = new Set(result.importedNoteIds);
+  for (const savedPath of result.importedPaths ?? []) {
+    const id = getWorkspaceRelativePath(workspacePath, savedPath);
+    if (id) choices.push({ id, savedPath, available: availableIds.has(id) });
+  }
+  return choices;
+}
+
 export function useExternalMarkdownDrop({
   onImportExternalMarkdownFiles,
   onOpenImportedNote,
@@ -37,7 +53,7 @@ export function useExternalMarkdownDrop({
       if (!onImportExternalMarkdownFiles) return;
 
       const dropId = ++latestDrop.current;
-      const { revision } = useWorkspaceStore.getState();
+      const { revision, workspacePath } = useWorkspaceStore.getState();
       const isCurrentWorkspace = () => useWorkspaceStore.getState().revision === revision;
       let result: MarkdownDropResult;
       try {
@@ -81,17 +97,29 @@ export function useExternalMarkdownDrop({
           }
         };
       }
-      const savedPath = result.importedPaths?.[0];
-      if (onOpenImportedNote && savedPath && result.importedCount === 1 && result.importedNoteIds?.length === 1) {
-        const [noteId] = result.importedNoteIds;
+      const choices = onOpenImportedNote ? getImportedNoteChoices(workspacePath, result) : [];
+      const firstAvailable = choices.find((note) => note.available);
+      if (onOpenImportedNote && firstAvailable) {
+        const canOpen = () => {
+          if (isCurrentWorkspace()) return true;
+          toast.info(t("externalDrop.noteUnavailable"));
+          return false;
+        };
+        const choose = result.importedCount > 1;
         // Sonner renders cancel as the secondary button when both actions are available.
         if (options.action) options.cancel = options.action;
         options.action = {
-          label: t("externalDrop.openNote"),
+          label: t(choose ? "externalDrop.chooseNote" : "externalDrop.openNote"),
           onClick: (event) => {
             event.currentTarget.blur();
-            if (isCurrentWorkspace()) onOpenImportedNote(noteId, savedPath);
-            else toast.info(t("externalDrop.noteUnavailable"));
+            if (!canOpen()) return;
+            if (choose) {
+              chooseImportedNote(choices, (note) => {
+                if (canOpen()) onOpenImportedNote(note.id, note.savedPath);
+              });
+            } else {
+              onOpenImportedNote(firstAvailable.id, firstAvailable.savedPath);
+            }
           }
         };
       }

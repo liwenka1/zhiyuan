@@ -1,4 +1,4 @@
-import { joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
+import { getWorkspaceRelativePath, joinWorkspacePath } from "@/lib/workspace-paths";
 import {
   DndContext,
   DragOverlay,
@@ -227,13 +227,11 @@ export function NoteWorkspace({
       }
 
       const result = await workspaceIpc.importMarkdownFiles(sourcePaths, targetDir);
-      const prefix = `${normalizeWorkspacePath(workspacePath)}/`;
       const importedNoteIds: string[] = [];
       for (const filePath of result.importedPaths) {
         if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
-        const normalized = normalizeWorkspacePath(filePath);
-        if (!normalized.startsWith(prefix)) continue;
-        const id = normalized.slice(prefix.length);
+        const id = getWorkspaceRelativePath(workspacePath, filePath);
+        if (!id) continue;
         await useNoteStore.getState().handleFileAddedEvent(id, filePath);
         importedNoteIds.push(id);
       }

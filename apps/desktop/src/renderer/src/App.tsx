@@ -114,12 +114,16 @@ function App(): React.JSX.Element {
 
   const openAndFocusNote = useCallback(
     (noteId: string) => {
+      const previousNote = document.activeElement?.closest("[data-active-note]");
       if (useViewStore.getState().isPresentationMode || !openNote(noteId, activeSettingsSession.current)) return false;
       window.dispatchEvent(new Event("app:clear-note-selection"));
       const previousFocus = document.activeElement;
       requestAnimationFrame(() => {
-        if (useNoteStore.getState().selectedNoteId !== noteId || document.activeElement !== previousFocus) return;
+        if (useNoteStore.getState().selectedNoteId !== noteId) return;
         const note = document.querySelector("[data-active-note]");
+        // Hiding the previously focused note returns focus to the document body.
+        const focusLeftPreviousNote = document.activeElement === document.body && previousNote && previousNote !== note;
+        if (document.activeElement !== previousFocus && !focusLeftPreviousNote) return;
         const editor = note?.querySelector<HTMLElement>(".cm-content");
         const view = useViewStore.getState();
         const editorCollapsed =

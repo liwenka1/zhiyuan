@@ -15,6 +15,13 @@ export function joinWorkspacePath(directory: string, relativePath: string): stri
   return WINDOWS_PATH.test(directory) ? filePath.replaceAll("/", "\\") : filePath;
 }
 
+export function getWorkspaceRelativePath(workspacePath: string, filePath: string): string | null {
+  const workspace = normalizeWorkspacePath(workspacePath);
+  const file = normalizeWorkspacePath(filePath);
+  if (file === workspace) return "";
+  return file.startsWith(`${workspace}/`) ? file.slice(workspace.length + 1) : null;
+}
+
 function isAbsoluteFsPath(filePath: string): boolean {
   const n = normSlashes(filePath);
   return n.startsWith("/") || /^[A-Za-z]:\//.test(n);
@@ -52,10 +59,7 @@ export function resolveNoteRelativePath(
 ): string | null {
   if (!note.id) return null;
   if (workspacePath && note.filePath) {
-    const workspace = normalizeWorkspacePath(workspacePath);
-    const file = normalizeWorkspacePath(note.filePath);
-    if (file.startsWith(`${workspace}/`)) return file.slice(workspace.length + 1);
-    if (file === workspace) return "";
+    return getWorkspaceRelativePath(workspacePath, note.filePath) ?? note.id;
   }
   return note.id;
 }
