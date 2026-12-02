@@ -26,6 +26,7 @@ import { useWorkspaceInit, useNoteHandlers, useFolderHandlers, useNoteData, useD
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import type { OpenImportedNote } from "@/hooks";
 
 const NOTE_DRAG_PREFIX = "note-";
 const FOLDER_DROP_PREFIX = "folder-";
@@ -41,10 +42,12 @@ const EMPTY_NOTE_SELECTION: NoteListSelection = { noteIds: [], anchorId: null };
 export function NoteWorkspace({
   mainOverlay,
   onOpenNote,
+  onOpenImportedNote,
   settingsButton
 }: {
   mainOverlay?: ReactNode;
   onOpenNote: (id: string) => void;
+  onOpenImportedNote?: OpenImportedNote;
   settingsButton: ReactNode;
 }) {
   // 初始化工作区和文件监听
@@ -359,6 +362,7 @@ export function NoteWorkspace({
             settingsButton={settingsButton}
             onSelectFolder={selectFolder}
             onRevealFolder={revealFolder}
+            onOpenImportedNote={onOpenImportedNote}
             onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
             onCreateFolder={folderHandlers.handleCreateFolder}
             onImportRss={folderHandlers.handleImportRss}
@@ -379,6 +383,7 @@ export function NoteWorkspace({
             selectedNoteIds={effectiveSelectedNoteIds}
             selectionAnchorId={selectionAnchorId}
             onSelectNote={onOpenNote}
+            onOpenImportedNote={onOpenImportedNote}
             onCreateNote={noteHandlers.handleCreateNote}
             onCreateFromUrl={dialogState.openUrlCreateDialog}
             onShowNoteInExplorer={noteHandlers.handleShowNoteInExplorer}

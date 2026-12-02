@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 type WriteHandler = (
   event: Electron.IpcMainInvokeEvent,
   filePath: string,
-  content: string,
+  content?: string,
   expectedContent?: string,
   existingFileMessage?: string
 ) => Promise<IpcResultDTO<{ mtime: number }>>;
@@ -150,11 +150,15 @@ describe("editor writes against a shared on-disk baseline", () => {
   });
 
   it("reports an editor note as missing after a directory replaces it", async () => {
+    const canRead = handlers.get("file:canRead")!;
+    expect(await canRead(event, filePath)).toEqual({ ok: true, value: true });
     await fs.unlink(filePath);
+    expect(await canRead(event, filePath)).toEqual({ ok: true, value: false });
     await fs.mkdir(filePath);
     const otherFile = path.join(filePath, "keep.md");
     await fs.writeFile(otherFile, "independent contents");
 
+    expect(await canRead(event, filePath)).toEqual({ ok: true, value: false });
     expect(await handlers.get("file:read")!(event, filePath, "")).toMatchObject({
       ok: false,
       error: { code: "FILE_NOT_FOUND" }

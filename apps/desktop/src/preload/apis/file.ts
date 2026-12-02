@@ -2,6 +2,8 @@ import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
 
 export const fileApi = {
+  canRead: (filePath: string): Promise<IpcResultDTO<boolean>> => ipcRenderer.invoke("file:canRead", filePath),
+
   /**
    * 读取文件
    */

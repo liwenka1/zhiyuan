@@ -5,6 +5,8 @@
 import { unwrapIpcResult } from "@/lib/ipc-utils";
 
 export const fileIpc = {
+  canRead: async (filePath: string) => unwrapIpcResult(await window.api.file.canRead(filePath)),
+
   read: async (filePath: string) => unwrapIpcResult(await window.api.file.read(filePath)),
 
   write: async (filePath: string, content: string, expectedContent?: string) =>

@@ -36,7 +36,7 @@ import { cn, formatDateTime } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
 import { useNoteStore } from "@/stores";
-import { useExternalMarkdownDrop, type MarkdownDropResult } from "@/hooks";
+import { useExternalMarkdownDrop, type MarkdownDropResult, type OpenImportedNote } from "@/hooks";
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 
@@ -149,6 +149,7 @@ interface NoteListProps {
   onCopyToWechat?: (note: Note) => void;
   onPushToGitHub?: (note: Note) => void;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
+  onOpenImportedNote?: OpenImportedNote;
   onSelectionChange?: (selection: NoteListSelection) => void;
 }
 
@@ -176,6 +177,7 @@ export function NoteList({
   onCopyToWechat,
   onPushToGitHub,
   onImportExternalMarkdownFiles,
+  onOpenImportedNote,
   onSelectionChange
 }: NoteListProps) {
   const { t } = useTranslation("note");
@@ -190,7 +192,8 @@ export function NoteList({
     dragOutStarted: false
   });
   const { isFileDropHover, isImportingExternal, dragHandlers } = useExternalMarkdownDrop({
-    onImportExternalMarkdownFiles
+    onImportExternalMarkdownFiles,
+    onOpenImportedNote
   });
 
   useEffect(() => {

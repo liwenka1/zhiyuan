@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NoteWorkspace } from "@/features/note-workspace";
+import { useOpenImportedNote } from "@/features/note-workspace/hooks/use-open-imported-note";
 import { WelcomePage } from "@/features/welcome";
 import {
   useThemeStore,
@@ -96,13 +97,14 @@ function App(): React.JSX.Element {
   };
 
   const openNote = useCallback(
-    (noteId: string) => {
+    (noteId: string, sessionToDismiss = settingsSession) => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return false;
       const noteStore = useNoteStore.getState();
+      if (!noteStore.notes.some((note) => note.id === noteId)) return false;
       if (noteStore.selectedNoteId !== noteId) noteStore.selectNote(noteId);
       if (useNoteStore.getState().selectedNoteId !== noteId) return false;
-      // Imports retain the callback from when they started.
-      if (settingsSession && activeSettingsSession.current === settingsSession) {
+      // Automatic opens retain the settings session in which the import started.
+      if (sessionToDismiss && activeSettingsSession.current === sessionToDismiss) {
         dismissSettings();
       }
       return true;
@@ -110,9 +112,9 @@ function App(): React.JSX.Element {
     [dismissSettings, settingsSession]
   );
 
-  const openSearchNote = useCallback(
+  const openAndFocusNote = useCallback(
     (noteId: string) => {
-      if (!openNote(noteId)) return;
+      if (useViewStore.getState().isPresentationMode || !openNote(noteId, activeSettingsSession.current)) return false;
       window.dispatchEvent(new Event("app:clear-note-selection"));
       const previousFocus = document.activeElement;
       requestAnimationFrame(() => {
@@ -126,9 +128,11 @@ function App(): React.JSX.Element {
           view.isPreviewMode() || editorCollapsed ? note?.querySelector<HTMLElement>("[data-note-preview]") : editor;
         destination?.focus({ preventScroll: true });
       });
+      return true;
     },
     [openNote]
   );
+  const openImportedNote = useOpenImportedNote(openAndFocusNote);
 
   // 打开文件夹（菜单触发）
   const handleMenuOpenFolder = useCallback(async () => {
@@ -332,13 +336,18 @@ function App(): React.JSX.Element {
               focusRequest={searchFocusRequest}
               disabled={isOperationPending || isPresentationMode}
               onSelectFolder={revealFolder}
-              onSelectNote={openSearchNote}
+              onSelectNote={openAndFocusNote}
             />
           )}
         </TitleBar>
         <div className="min-h-0 flex-1">
           {workspacePath ? (
-            <NoteWorkspace mainOverlay={settings} onOpenNote={openNote} settingsButton={settingsButton} />
+            <NoteWorkspace
+              mainOverlay={settings}
+              onOpenNote={openNote}
+              onOpenImportedNote={openImportedNote}
+              settingsButton={settingsButton}
+            />
           ) : settings ? (
             <main className="h-full">{settings}</main>
           ) : (

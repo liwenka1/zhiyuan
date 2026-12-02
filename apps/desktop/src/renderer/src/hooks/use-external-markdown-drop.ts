@@ -12,8 +12,11 @@ export interface MarkdownDropResult extends Partial<MarkdownImportResult> {
   importedNoteIds?: string[];
 }
 
+export type OpenImportedNote = (noteId: string, savedPath: string) => void;
+
 interface UseExternalMarkdownDropOptions {
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
+  onOpenImportedNote?: OpenImportedNote;
   destination?: { id: string | null; name: string; reveal?: (folderId: string | null) => boolean };
   onHoverChange?: (hovering: boolean) => void;
   onImportCompleted?: (result: MarkdownDropResult) => void;
@@ -21,6 +24,7 @@ interface UseExternalMarkdownDropOptions {
 
 export function useExternalMarkdownDrop({
   onImportExternalMarkdownFiles,
+  onOpenImportedNote,
   destination,
   onHoverChange,
   onImportCompleted
@@ -74,6 +78,20 @@ export function useExternalMarkdownDrop({
             if (!isCurrentWorkspace() || !revealFolder(destination.id)) {
               toast.info(t("externalDrop.destinationUnavailable"));
             }
+          }
+        };
+      }
+      const savedPath = result.importedPaths?.[0];
+      if (onOpenImportedNote && savedPath && result.importedCount === 1 && result.importedNoteIds?.length === 1) {
+        const [noteId] = result.importedNoteIds;
+        // Sonner renders cancel as the secondary button when both actions are available.
+        if (options.action) options.cancel = options.action;
+        options.action = {
+          label: t("externalDrop.openNote"),
+          onClick: (event) => {
+            event.currentTarget.blur();
+            if (isCurrentWorkspace()) onOpenImportedNote(noteId, savedPath);
+            else toast.info(t("externalDrop.noteUnavailable"));
           }
         };
       }

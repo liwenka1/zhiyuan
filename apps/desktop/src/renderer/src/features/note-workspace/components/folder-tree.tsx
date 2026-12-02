@@ -16,7 +16,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { ListRow } from "@/components/app/list-row";
-import { useExternalMarkdownDrop, type MarkdownDropResult } from "@/hooks";
+import { useExternalMarkdownDrop, type MarkdownDropResult, type OpenImportedNote } from "@/hooks";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -54,6 +54,7 @@ function DroppableFolderRow({
   isSelected,
   onSelectFolder,
   onRevealFolder,
+  onOpenImportedNote,
   onImportExternalMarkdownFiles,
   leading,
   label,
@@ -65,6 +66,7 @@ function DroppableFolderRow({
   isSelected: boolean;
   onSelectFolder: () => void;
   onRevealFolder?: FolderTreeProps["onRevealFolder"];
+  onOpenImportedNote?: FolderTreeProps["onOpenImportedNote"];
   onImportExternalMarkdownFiles?: FolderTreeProps["onImportExternalMarkdownFiles"];
   leading: React.ReactNode;
   label: string;
@@ -80,6 +82,7 @@ function DroppableFolderRow({
     disabled: folderId === null
   });
   const { isFileDropHover, dragHandlers } = useExternalMarkdownDrop({
+    onOpenImportedNote,
     onImportExternalMarkdownFiles:
       onImportExternalMarkdownFiles && ((paths) => onImportExternalMarkdownFiles(paths, folderId)),
     destination: { id: folderId, name: destinationName, reveal: onRevealFolder }
@@ -123,6 +126,7 @@ interface FolderTreeProps {
   settingsButton: ReactNode;
   onSelectFolder?: (folderId: string | null) => void;
   onRevealFolder?: (folderId: string | null) => boolean;
+  onOpenImportedNote?: OpenImportedNote;
   onImportExternalMarkdownFiles?: (paths: string[], folderId: string | null) => Promise<MarkdownDropResult>;
   onCreateFolder?: () => void;
   onImportRss?: () => void;
@@ -142,6 +146,7 @@ export function FolderTree({
   settingsButton,
   onSelectFolder,
   onRevealFolder,
+  onOpenImportedNote,
   onImportExternalMarkdownFiles,
   onCreateFolder,
   onImportRss,
@@ -233,6 +238,7 @@ export function FolderTree({
             label={t("allNotes")}
             destinationName={t("workspaceRoot")}
             onRevealFolder={onRevealFolder}
+            onOpenImportedNote={onOpenImportedNote}
             onImportExternalMarkdownFiles={onImportExternalMarkdownFiles}
             trailing={<span className="text-tertiary-foreground text-xs tabular-nums">{totalNoteCount}</span>}
             onSelectFolder={() => onSelectFolder?.(null)}
@@ -250,6 +256,7 @@ export function FolderTree({
                       isSelected={isSelected}
                       onSelectFolder={() => onSelectFolder?.(folder.id)}
                       onRevealFolder={onRevealFolder}
+                      onOpenImportedNote={onOpenImportedNote}
                       onImportExternalMarkdownFiles={onImportExternalMarkdownFiles}
                       leading={
                         folder.isRss ? <Rss className="h-4 w-4 shrink-0" /> : <Folder className="h-4 w-4 shrink-0" />

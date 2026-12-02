@@ -388,6 +388,20 @@ export function registerWorkspaceHandlers(): void {
     }, "WORKSPACE_START_DRAG_OUT_FAILED")
   );
 
+  handleAppIpc(
+    "file:canRead",
+    wrapIpcHandlerWithEvent(async (event, filePath: string) => {
+      const entryPath = getWorkspaceEntryPath(event, filePath, "file:canRead");
+      try {
+        assertRegularFilePath(entryPath, "file:canRead");
+        await fs.promises.access(entryPath, fs.constants.R_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    }, "FILE_READ_CHECK_FAILED")
+  );
+
   // 读取文件（校验路径在工作区内）
   handleAppIpc("file:read", async (event, filePath: string) => {
     try {
