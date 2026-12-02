@@ -23,10 +23,9 @@ export interface IpcError {
  */
 export type IpcResultDTO<T> = { ok: true; value: T } | { ok: false; error: IpcError };
 
-export interface SkippedMarkdownFile {
-  fileName: string;
-  reason: "unsupportedType" | "hiddenFile" | "invalidName" | "alreadyInWorkspace" | "sourceUnavailable" | "copyFailed";
-}
+export type SkippedMarkdownFile =
+  | { fileName: string; reason: "alreadyInWorkspace"; existingNoteId?: string }
+  | { fileName: string; reason: "unsupportedType" | "hiddenFile" | "invalidName" | "sourceUnavailable" | "copyFailed" };
 
 export interface RenamedMarkdownFile {
   originalName: string;

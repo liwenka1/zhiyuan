@@ -26,7 +26,7 @@ import { useWorkspaceInit, useNoteHandlers, useFolderHandlers, useNoteData, useD
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import type { OpenImportedNote } from "@/hooks";
+import { getIndexedExistingNoteId, type OpenImportedNote } from "@/hooks";
 
 const NOTE_DRAG_PREFIX = "note-";
 const FOLDER_DROP_PREFIX = "folder-";
@@ -241,7 +241,11 @@ export function NoteWorkspace({
       }
       if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
       const availableIds = new Set(useNoteStore.getState().notes.map((note) => note.id));
-      return { ...result, importedNoteIds: importedNoteIds.filter((id) => availableIds.has(id)) };
+      return {
+        ...result,
+        importedNoteIds: importedNoteIds.filter((id) => availableIds.has(id)),
+        existingNoteId: getIndexedExistingNoteId(result.skippedFiles, availableIds)
+      };
     },
     [isCurrentWorkspace, selectedFolderId, workspacePath]
   );
@@ -432,6 +436,7 @@ export function NoteWorkspace({
             onDeleteNote={noteHandlers.handleDeleteNote}
             onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
             onOpenImportedMarkdownNote={onOpenNote}
+            onOpenExistingNote={onOpenImportedNote}
             noteDropTargetId={EDITOR_DROP_OPEN_ID}
             disableNoteDrop={!!mainOverlay}
           />

@@ -16,7 +16,12 @@ const { handlers, caller, saveDialog, showMessageBox } = vi.hoisted(() => ({
   handlers: new Map<string, WriteHandler>(),
   saveDialog: vi.fn(),
   showMessageBox: vi.fn(),
-  caller: { workspacePath: "", rendererUrl: "file:///index.html", window: { webContents: {} as object } }
+  caller: {
+    workspacePath: "",
+    scannedWorkspacePath: "",
+    rendererUrl: "file:///index.html",
+    window: { webContents: {} as object }
+  }
 }));
 
 vi.mock("electron", () => ({
@@ -56,7 +61,8 @@ describe("editor writes against a shared on-disk baseline", () => {
     await fs.mkdir(workspace);
     filePath = path.join(workspace, "note.md");
     await fs.writeFile(filePath, "original");
-    caller.workspacePath = workspace;
+    caller.workspacePath = await fs.realpath(workspace);
+    caller.scannedWorkspacePath = workspace;
     saveDialog.mockReset();
     showMessageBox.mockReset();
   });
@@ -169,6 +175,65 @@ describe("editor writes against a shared on-disk baseline", () => {
     });
     expect(await fs.readFile(otherFile, "utf8")).toBe("independent contents");
   });
+
+  it("rejects a receipt after its workspace alias is redirected to a same-named note inside the workspace", async () => {
+    const alias = path.join(root, "alias");
+    const alternate = path.join(workspace, "Alternate");
+    const linkType = process.platform === "win32" ? "junction" : "dir";
+    await fs.mkdir(alternate);
+    await fs.writeFile(path.join(alternate, "note.md"), "other note");
+    await fs.symlink(workspace, alias, linkType);
+    caller.scannedWorkspacePath = alias;
+
+    const canRead = handlers.get("file:canRead")!;
+    const note = path.join(alias, "note.md");
+    expect(await canRead(event, note)).toEqual({ ok: true, value: true });
+    await fs.rm(alias, { recursive: true, force: true });
+    await fs.symlink(alternate, alias, linkType);
+    expect(await fs.readFile(note, "utf8")).toBe("other note");
+    expect(await canRead(event, note)).toEqual({ ok: true, value: false });
+  });
+
+  it("rejects a receipt after its note folder becomes a link to another folder in the workspace", async () => {
+    const folder = path.join(workspace, "Archive");
+    const alternate = path.join(workspace, "Alternate");
+    const note = path.join(folder, "note.md");
+    await Promise.all([fs.mkdir(folder), fs.mkdir(alternate)]);
+    await Promise.all([
+      fs.writeFile(note, "archived note"),
+      fs.writeFile(path.join(alternate, "note.md"), "other note")
+    ]);
+    const canRead = handlers.get("file:canRead")!;
+    expect(await canRead(event, note)).toEqual({ ok: true, value: true });
+
+    await fs.rename(folder, path.join(workspace, "Moved"));
+    await fs.symlink(alternate, folder, process.platform === "win32" ? "junction" : "dir");
+    expect(await fs.readFile(note, "utf8")).toBe("other note");
+    expect(await canRead(event, note)).toEqual({ ok: true, value: false });
+  });
+
+  it("rejects an old receipt when a different note occupies its case-insensitive spelling", async () => {
+    const canRead = handlers.get("file:canRead")!;
+    expect(await canRead(event, filePath)).toEqual({ ok: true, value: true });
+    await fs.rename(filePath, path.join(workspace, "archived.md"));
+    const replacement = path.join(workspace, "NOTE.MD");
+    await fs.writeFile(replacement, "different note");
+    expect(await fs.readdir(workspace)).not.toContain("note.md");
+
+    expect(await canRead(event, filePath)).toEqual({ ok: true, value: false });
+    expect(await canRead(event, replacement)).toEqual({ ok: true, value: true });
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "treats a backslash in a POSIX folder name as part of its note ID",
+    async () => {
+      const folder = path.join(workspace, "Archive\\2026");
+      await fs.mkdir(folder);
+      const note = path.join(folder, "note.md");
+      await fs.writeFile(note, "archived note");
+      expect(await handlers.get("file:canRead")!(event, note)).toEqual({ ok: true, value: true });
+    }
+  );
 
   it("recovers a missing workspace's draft only through the approved destination", async () => {
     await fs.rename(workspace, path.join(root, "moved"));

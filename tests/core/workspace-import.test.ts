@@ -14,7 +14,7 @@ type ImportHandler = (
 
 const { handlers, caller } = vi.hoisted(() => ({
   handlers: new Map<string, ImportHandler>(),
-  caller: { workspacePath: "" }
+  caller: { workspacePath: "", scannedWorkspacePath: "" }
 }));
 
 vi.mock("electron", () => ({
@@ -51,6 +51,7 @@ describe("Markdown file import remains discoverable", () => {
     workspace = path.join(root, "workspace");
     await Promise.all([mkdir(sourceDir), mkdir(workspace)]);
     caller.workspacePath = workspace;
+    caller.scannedWorkspacePath = workspace;
   });
 
   afterEach(async () => {
@@ -207,7 +208,7 @@ describe("Markdown file import remains discoverable", () => {
     await symlink(workspace, alias, process.platform === "win32" ? "junction" : "dir");
     const source = path.join(sourceDir, "note.md");
     await writeFile(source, "imported body");
-    caller.workspacePath = alias;
+    caller.scannedWorkspacePath = alias;
 
     expect(await handlers.get("workspace:importMarkdownFiles")!(event, [source], alias)).toMatchObject({
       ok: true,
@@ -216,21 +217,39 @@ describe("Markdown file import remains discoverable", () => {
     expect(await readFile(path.join(workspace, "note.md"), "utf8")).toBe("imported body");
   });
 
-  it("skips an existing workspace note dropped through a different directory alias", async () => {
+  it("returns the scanned IDs of same-named existing notes dropped on a different folder through a workspace alias", async () => {
     const alias = path.join(root, "workspace-alias");
     await symlink(workspace, alias, process.platform === "win32" ? "junction" : "dir");
-    await writeFile(path.join(workspace, "already.md"), "existing note");
-    expect(await importFiles([path.join(alias, "already.md")])).toMatchObject({
+    caller.scannedWorkspacePath = alias;
+    const destination = path.join(alias, "Inbox");
+    const nested = path.join(workspace, "Archive", "2026");
+    await Promise.all([mkdir(destination), mkdir(nested, { recursive: true })]);
+    const rootNote = path.join(alias, "already.md");
+    const nestedNote = path.join(nested, "already.md");
+    await Promise.all([writeFile(rootNote, "root note"), writeFile(nestedNote, "archived note")]);
+
+    expect(await handlers.get("workspace:importMarkdownFiles")!(event, [rootNote, nestedNote], destination)).toEqual({
+      ok: true,
       value: {
         importedCount: 0,
-        skippedCount: 1,
-        alreadyInWorkspaceCount: 1,
+        skippedCount: 2,
+        alreadyInWorkspaceCount: 2,
         importedPaths: [],
         renamedFiles: [],
-        skippedFiles: [{ fileName: "already.md", reason: "alreadyInWorkspace" }]
+        skippedFiles: [
+          { fileName: "already.md", reason: "alreadyInWorkspace", existingNoteId: "already.md" },
+          { fileName: "already.md", reason: "alreadyInWorkspace", existingNoteId: "Archive/2026/already.md" }
+        ]
       }
     });
-    expect(await readdir(workspace)).toEqual(["already.md"]);
+    expect(await readdir(destination)).toEqual([]);
+    const { notes } = await workspaceManager.scanWorkspace(alias);
+    expect(notes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "already.md", content: "root note" }),
+        expect.objectContaining({ id: "Archive/2026/already.md", content: "archived note" })
+      ])
+    );
   });
 
   it("reports each skip reason and continues after an individual copy fails", async () => {

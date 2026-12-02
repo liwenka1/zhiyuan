@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs";
 import { setImmediate } from "node:timers/promises";
 import { isIgnoredWorkspaceDirectory, MAX_WORKSPACE_DEPTH } from "../workspace/policy";
+import { hasExactEntryPath, type DirectoryEntries } from "../workspace/exact-entry-path";
 
 interface WorkspaceEvent {
   channel: "file:changed" | "file:added" | "file:deleted" | "folder:added" | "folder:deleted";
@@ -23,31 +24,6 @@ interface WatcherEntry {
 }
 
 const REPLAY_BATCH_SIZE = 16;
-type DirectoryEntries = Map<string, Promise<Map<string, fs.Dirent>>>;
-
-async function hasExactEntryPath(
-  workspacePath: string,
-  relativePath: string,
-  isDirectory: boolean,
-  entriesByParent: DirectoryEntries
-): Promise<boolean> {
-  let parent = workspacePath;
-  const parts = relativePath.split("/");
-  for (const [index, name] of parts.entries()) {
-    let entries = entriesByParent.get(parent);
-    if (!entries) {
-      entries = fs.promises
-        .readdir(parent, { withFileTypes: true })
-        .then((items) => new Map(items.map((entry) => [entry.name, entry])));
-      entriesByParent.set(parent, entries);
-    }
-    const entry = (await entries).get(name);
-    const expectDirectory = index < parts.length - 1 || isDirectory;
-    if (expectDirectory ? !entry?.isDirectory() : !entry?.isFile()) return false;
-    parent = path.join(parent, name);
-  }
-  return true;
-}
 
 async function reconcileEvent(
   workspacePath: string,

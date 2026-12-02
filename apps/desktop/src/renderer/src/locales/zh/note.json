@@ -162,6 +162,7 @@
     "importSuccessWithSkipped_folder": "已将 {{count}} 个文件导入到「{{folder}}」，跳过 {{skippedCount}} 个",
     "viewFolder": "查看目标文件夹",
     "openNote": "打开笔记",
+    "openExistingNote": "打开已有笔记",
     "chooseNote": "选择笔记",
     "chooseNoteTitle": "选择要打开的笔记（{{count}}）",
     "filterNotes": "按原文件名或保存名筛选",

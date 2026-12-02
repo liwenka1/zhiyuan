@@ -1,13 +1,13 @@
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, type ExternalToast } from "sonner";
-import type { MarkdownImportResult } from "@shared";
+import type { MarkdownImportResult, SkippedMarkdownFile } from "@shared";
 import {
   chooseImportedNote,
   describeMarkdownImport,
   type ImportedNoteChoice
 } from "@/components/app/markdown-import-details";
-import { getWorkspaceEntryName, getWorkspaceRelativePath } from "@/lib/workspace-paths";
+import { getWorkspaceEntryName, getWorkspaceRelativePath, joinWorkspacePath } from "@/lib/workspace-paths";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useMarkdownFileDrop } from "./use-markdown-file-drop";
 
@@ -15,6 +15,13 @@ export interface MarkdownDropResult extends Partial<MarkdownImportResult> {
   importedCount: number;
   skippedCount: number;
   importedNoteIds?: string[];
+  existingNoteId?: string;
+}
+
+export function getIndexedExistingNoteId(skippedFiles: readonly SkippedMarkdownFile[], noteIds: ReadonlySet<string>) {
+  const skipped = skippedFiles.length === 1 ? skippedFiles[0] : undefined;
+  const id = skipped?.reason === "alreadyInWorkspace" ? skipped.existingNoteId : undefined;
+  return id && noteIds.has(id) ? id : undefined;
 }
 
 export type OpenImportedNote = (noteId: string, savedPath: string) => void;
@@ -28,6 +35,7 @@ export interface MarkdownDropDestination {
 interface UseExternalMarkdownDropOptions {
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedNote?: OpenImportedNote;
+  onOpenExistingNote?: OpenImportedNote;
   destination?: MarkdownDropDestination;
   onHoverChange?: (hovering: boolean) => void;
   onImportCompleted?: (result: MarkdownDropResult) => void;
@@ -56,6 +64,7 @@ function getImportedNoteChoices(workspacePath: string | null, result: MarkdownDr
 export function useExternalMarkdownDrop({
   onImportExternalMarkdownFiles,
   onOpenImportedNote,
+  onOpenExistingNote = onOpenImportedNote,
   destination,
   onHoverChange,
   onImportCompleted
@@ -70,6 +79,11 @@ export function useExternalMarkdownDrop({
       const dropId = ++latestDrop.current;
       const { revision, workspacePath } = useWorkspaceStore.getState();
       const isCurrentWorkspace = () => useWorkspaceStore.getState().revision === revision;
+      const canOpen = () => {
+        if (isCurrentWorkspace()) return true;
+        toast.info(t("externalDrop.noteUnavailable"));
+        return false;
+      };
       let result: MarkdownDropResult;
       try {
         result = await onImportExternalMarkdownFiles(sourcePaths);
@@ -83,6 +97,16 @@ export function useExternalMarkdownDrop({
       const options: ExternalToast = { description: describeMarkdownImport(t, skippedFiles, result.renamedFiles) };
       if (!result.importedCount) {
         if (!skippedBeforeImport.length && result.alreadyInWorkspaceCount === sourcePaths.length) {
+          const id = result.existingNoteId;
+          if (sourcePaths.length === 1 && id && workspacePath && onOpenExistingNote) {
+            options.action = {
+              label: t("externalDrop.openExistingNote"),
+              onClick: (event) => {
+                event.currentTarget.blur();
+                if (canOpen()) onOpenExistingNote(id, joinWorkspacePath(workspacePath, id));
+              }
+            };
+          }
           toast.info(t("externalDrop.alreadyInWorkspace"), options);
         } else {
           toast.error(
@@ -115,11 +139,6 @@ export function useExternalMarkdownDrop({
       const choices = onOpenImportedNote ? getImportedNoteChoices(workspacePath, result) : [];
       const firstAvailable = choices.find((note) => note.available);
       if (onOpenImportedNote && firstAvailable) {
-        const canOpen = () => {
-          if (isCurrentWorkspace()) return true;
-          toast.info(t("externalDrop.noteUnavailable"));
-          return false;
-        };
         const choose = result.importedCount > 1;
         // Sonner renders cancel as the secondary button when both actions are available.
         if (options.action) options.cancel = options.action;

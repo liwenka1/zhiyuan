@@ -168,6 +168,7 @@
     "importSuccessWithSkipped_folder": "Imported {{count}} into {{folder}}, skipped {{skippedCount}}",
     "viewFolder": "View folder",
     "openNote": "Open note",
+    "openExistingNote": "Open existing note",
     "chooseNote": "Choose note",
     "chooseNoteTitle": "Choose a note to open ({{count}})",
     "filterNotes": "Filter by original or saved filename",

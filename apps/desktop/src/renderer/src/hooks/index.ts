@@ -1,6 +1,7 @@
 export { usePlatform } from "./use-platform";
 export { useMarkdownFileDrop } from "./use-markdown-file-drop";
 export {
+  getIndexedExistingNoteId,
   useExternalMarkdownDrop,
   type MarkdownDropDestination,
   type MarkdownDropResult,

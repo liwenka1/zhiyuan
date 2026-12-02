@@ -10,7 +10,8 @@ import { NoteList } from "@/features/note-workspace/components/note-list";
 import { FolderTree } from "@/features/note-workspace/components/folder-tree";
 import { useOpenImportedNote } from "@/features/note-workspace/hooks/use-open-imported-note";
 import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-details";
-import type { MarkdownDropDestination, MarkdownDropResult } from "@/hooks";
+import { getIndexedExistingNoteId, type MarkdownDropDestination, type MarkdownDropResult } from "@/hooks";
+import type { SkippedMarkdownFile } from "@shared";
 import { fileIpc, utilsIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
 import { useFolderStore, useNoteStore, useViewStore, useWorkspaceStore } from "@/stores";
@@ -31,6 +32,7 @@ vi.mock("@/features/editor/components/preview-content", () => ({ PreviewContent:
 vi.mock("@/features/terminal/components/terminal-panel", () => ({ TerminalPanel: () => null }));
 
 const draft = { id: "draft.md", title: "draft", content: "An unfinished draft" };
+const archivedDraft = { ...draft, id: "Archive/draft.md", filePath: "/workspace/Archive/draft.md" };
 const openImportedNote = vi.fn((_noteId: string) => true);
 const importFiles = vi.fn(async (paths: string[], folderId?: string | null): Promise<MarkdownDropResult> => {
   const importedNoteIds = paths.map((path) => [folderId, path.slice("/external/".length)].filter(Boolean).join("/"));
@@ -113,18 +115,45 @@ async function hoverFiles(target: Element, ...mimeTypes: string[]) {
   return dataTransfer;
 }
 
-async function renderEditor(onOpen = vi.fn(), importDestination?: MarkdownDropDestination) {
+function mockArchivedDraftDrop() {
+  vi.mocked(utilsIpc.getPathForFile).mockReturnValueOnce("/workspace-alias/Archive/draft.md");
+  const skippedFiles: SkippedMarkdownFile[] = [
+    { fileName: "draft.md", reason: "alreadyInWorkspace", existingNoteId: archivedDraft.id }
+  ];
+  importFiles.mockResolvedValueOnce({
+    importedCount: 0,
+    skippedCount: 1,
+    alreadyInWorkspaceCount: 1,
+    skippedFiles,
+    existingNoteId: getIndexedExistingNoteId(
+      skippedFiles,
+      new Set(useNoteStore.getState().notes.map((note) => note.id))
+    )
+  });
+}
+
+async function renderEditor(
+  onOpen = vi.fn(),
+  importDestination?: MarkdownDropDestination,
+  onOpenExistingNote?: (noteId: string, path: string) => void
+) {
   await act(() =>
     root.render(
-      createElement(EditorArea, {
-        hasNote: true,
-        noteId: draft.id,
-        notes: [draft],
-        openNoteIds: [draft.id],
-        importDestination,
-        onImportExternalMarkdownFiles: importFiles,
-        onOpenImportedMarkdownNote: onOpen
-      })
+      createElement(
+        Fragment,
+        null,
+        createElement(EditorArea, {
+          hasNote: true,
+          noteId: draft.id,
+          notes: [draft],
+          openNoteIds: [draft.id],
+          importDestination,
+          onImportExternalMarkdownFiles: importFiles,
+          onOpenImportedMarkdownNote: onOpen,
+          onOpenExistingNote
+        }),
+        onOpenExistingNote && createElement(Toaster, { duration: Infinity })
+      )
     )
   );
   const view = EditorView.findFromDOM(host.querySelector<HTMLElement>(".cm-editor")!)!;
@@ -143,6 +172,28 @@ it("imports a mixed Markdown drop once, opens the last imported note and preserv
     i18n.t("note:externalDrop.importSuccessWithSkipped", { count: 2, skippedCount: 1 }),
     { description: `illustration.png · ${i18n.t("note:externalDrop.skipReasons.unsupportedType")}` }
   );
+});
+
+it("opens the indexed workspace note only on request from an editor drop and still opens fresh imports automatically", async () => {
+  const onOpenImported = vi.fn();
+  const onOpenExisting = vi.fn();
+  useNoteStore.setState({ notes: [draft, archivedDraft] });
+  const view = await renderEditor(onOpenImported, undefined, onOpenExisting);
+  mockArchivedDraftDrop();
+  await dropFiles(view.contentDOM, "draft.md");
+  const open = await findViewButton(i18n.t("note:externalDrop.openExistingNote"));
+  expect(onOpenImported).not.toHaveBeenCalled();
+  expect(onOpenExisting).not.toHaveBeenCalled();
+  expect(view.state.doc.toString()).toBe(draft.content);
+  await clickViewButton(open);
+  expect(onOpenExisting).toHaveBeenCalledExactlyOnceWith(archivedDraft.id, archivedDraft.filePath);
+
+  await dropFiles(view.contentDOM, "new.md");
+  expect(onOpenImported).toHaveBeenCalledExactlyOnceWith("new.md");
+  expect(onOpenExisting).toHaveBeenCalledTimes(1);
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith(i18n.t("note:externalDrop.importSuccess", { count: 1 }), {
+    description: undefined
+  });
 });
 
 it("inserts a standalone image into the editor without a Markdown import warning", async () => {
@@ -240,9 +291,10 @@ it("accepts another drop during import and opens the most recently dropped note"
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("second.md");
 });
 
-it("imports into the note list without selecting a note and skips files already in the workspace", async () => {
+it("opens new and already-indexed note-list drops from their respective receipts", async () => {
   const onSelectNote = vi.fn();
   const onOpenFromList = vi.fn();
+  useNoteStore.setState({ notes: [draft, archivedDraft] });
   await act(() =>
     root.render(
       createElement(
@@ -260,16 +312,10 @@ it("imports into the note list without selecting a note and skips files already 
   const list = host.querySelector('[data-slot="scroll-area-viewport"]')!;
   await dropFiles(list, "new.md");
   const openButton = await findViewButton(i18n.t("note:externalDrop.openNote"));
-  vi.mocked(utilsIpc.getPathForFile).mockReturnValueOnce("/workspace/draft.md");
-  importFiles.mockResolvedValueOnce({
-    importedCount: 0,
-    skippedCount: 1,
-    alreadyInWorkspaceCount: 1,
-    skippedFiles: [{ fileName: "draft.md", reason: "alreadyInWorkspace" }],
-    importedNoteIds: []
-  });
+  mockArchivedDraftDrop();
   await dropFiles(list, "draft.md");
-  expect(importFiles.mock.calls).toEqual([[["/external/new.md"]], [["/workspace/draft.md"]]]);
+  const existing = await findViewButton(i18n.t("note:externalDrop.openExistingNote"));
+  expect(importFiles.mock.calls).toEqual([[["/external/new.md"]], [["/workspace-alias/Archive/draft.md"]]]);
   expect(onSelectNote).not.toHaveBeenCalled();
   expect(onOpenFromList).not.toHaveBeenCalled();
   expect(toast.success).toHaveBeenCalledExactlyOnceWith(i18n.t("note:externalDrop.importSuccess", { count: 1 }), {
@@ -277,10 +323,15 @@ it("imports into the note list without selecting a note and skips files already 
     action: { label: i18n.t("note:externalDrop.openNote"), onClick: expect.any(Function) }
   });
   expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.alreadyInWorkspace"), {
-    description: `draft.md · ${i18n.t("note:externalDrop.skipReasons.alreadyInWorkspace")}`
+    description: `draft.md · ${i18n.t("note:externalDrop.skipReasons.alreadyInWorkspace")}`,
+    action: { label: i18n.t("note:externalDrop.openExistingNote"), onClick: expect.any(Function) }
   });
   await clickViewButton(openButton);
-  expect(onOpenFromList).toHaveBeenCalledExactlyOnceWith("new.md", "/workspace/new.md");
+  await clickViewButton(existing);
+  expect(onOpenFromList.mock.calls).toEqual([
+    ["new.md", "/workspace/new.md"],
+    [archivedDraft.id, archivedDraft.filePath]
+  ]);
 });
 
 it("keeps the original destination on the note-list receipt after the selected folder changes", async () => {
@@ -430,6 +481,44 @@ it("moves the highlight when the previous folder's hovered count is removed befo
   await dropFiles(label, "new.md");
   expect(importFiles).toHaveBeenCalledExactlyOnceWith(["/external/new.md"], "__all__");
   expect(host.querySelector("[data-file-drop-hover]")).toBeNull();
+});
+
+it.each(["current", "changed"])(
+  "checks the %s workspace before opening an existing note from a folder receipt",
+  async (workspace) => {
+    useNoteStore.setState({ notes: [draft, archivedDraft] });
+    const { namedFolder } = await renderFolders();
+    mockArchivedDraftDrop();
+    await dropFiles(namedFolder, "draft.md");
+    const open = await findViewButton(i18n.t("note:externalDrop.openExistingNote"));
+    expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
+    expect(fileIpc.canRead).not.toHaveBeenCalled();
+    if (workspace === "changed") {
+      await act(async () => {
+        await useWorkspaceStore.getState().setWorkspacePath("/other-workspace");
+      });
+      await clickViewButton(open);
+      expect(fileIpc.canRead).not.toHaveBeenCalled();
+      expect(openImportedNote).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenLastCalledWith(i18n.t("note:externalDrop.noteUnavailable"));
+    } else {
+      await clickViewButton(open);
+      expect(fileIpc.canRead).toHaveBeenCalledExactlyOnceWith(archivedDraft.filePath);
+      expect(openImportedNote).toHaveBeenCalledExactlyOnceWith(archivedDraft.id);
+      expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
+    }
+  }
+);
+
+it("omits the open action for an unindexed workspace note even when another note has the same filename", async () => {
+  useNoteStore.setState({ notes: [draft] });
+  const { namedFolder } = await renderFolders();
+  mockArchivedDraftDrop();
+  await dropFiles(namedFolder, "draft.md");
+  expect(toast.info).toHaveBeenCalledExactlyOnceWith(i18n.t("note:externalDrop.alreadyInWorkspace"), {
+    description: `draft.md · ${i18n.t("note:externalDrop.skipReasons.alreadyInWorkspace")}`
+  });
+  expect(openImportedNote).not.toHaveBeenCalled();
 });
 
 it("reveals each import's destination on request, including All Notes for a root drop", async () => {
@@ -793,18 +882,36 @@ it("shows every skip from a mixed drop and keeps its report readable after the t
 });
 
 it("reports both reasons when an existing note is dropped with an unsupported file", async () => {
+  useNoteStore.setState({ notes: [draft, archivedDraft] });
   const { allNotes } = await renderFolders();
-  importFiles.mockResolvedValueOnce({
-    importedCount: 0,
-    skippedCount: 1,
-    alreadyInWorkspaceCount: 1,
-    skippedFiles: [{ fileName: "existing.md", reason: "alreadyInWorkspace" }]
-  });
-  await dropFiles(allNotes, "existing.md", "photo.png");
+  mockArchivedDraftDrop();
+  await dropFiles(allNotes, "draft.md", "photo.png");
   expect(toast.error).toHaveBeenCalledWith(i18n.t("note:externalDrop.noneImported", { count: 2 }), expect.any(Object));
   expect(toast.info).not.toHaveBeenCalled();
   const details = await findViewButton(i18n.t("note:externalDrop.viewSkipped", { count: 2 }));
   expect(details.closest("[data-sonner-toast]")!.querySelector("button[data-action]")).toBeNull();
+});
+
+it("keeps a batch of workspace notes in the skipped-files report without choosing one to open", async () => {
+  useNoteStore.setState({ notes: [draft, archivedDraft] });
+  const { allNotes } = await renderFolders();
+  vi.mocked(utilsIpc.getPathForFile)
+    .mockReturnValueOnce("/workspace/draft.md")
+    .mockReturnValueOnce(archivedDraft.filePath);
+  importFiles.mockResolvedValueOnce({
+    importedCount: 0,
+    skippedCount: 2,
+    alreadyInWorkspaceCount: 2,
+    skippedFiles: [draft, archivedDraft].map(({ id }) => ({
+      fileName: "draft.md",
+      reason: "alreadyInWorkspace",
+      existingNoteId: id
+    }))
+  });
+  await dropFiles(allNotes, "draft.md", "draft.md");
+  const details = await findViewButton(i18n.t("note:externalDrop.viewSkipped", { count: 2 }));
+  expect(details.closest("[data-sonner-toast]")!.querySelector("button[data-action]")).toBeNull();
+  expect(openImportedNote).not.toHaveBeenCalled();
 });
 
 it("lists each saved name when several files are renamed in the same drop", async () => {

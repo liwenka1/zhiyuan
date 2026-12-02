@@ -6,7 +6,12 @@ import { PreviewContent } from "./preview-content";
 import { EmptyEditor } from "./empty-state";
 import { DropHoverMask } from "@/components/app";
 import { useViewStore, useNoteStore } from "@/stores";
-import { useExternalMarkdownDrop, type MarkdownDropDestination, type MarkdownDropResult } from "@/hooks";
+import {
+  useExternalMarkdownDrop,
+  type MarkdownDropDestination,
+  type MarkdownDropResult,
+  type OpenImportedNote
+} from "@/hooks";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
 import { TerminalPanel } from "@/features/terminal/components/terminal-panel";
 import type { Note } from "@/types";
@@ -35,6 +40,7 @@ interface EditorAreaProps {
   importDestination?: MarkdownDropDestination;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedMarkdownNote?: (noteId: string) => void;
+  onOpenExistingNote?: OpenImportedNote;
   noteDropTargetId?: string;
   disableNoteDrop?: boolean;
 }
@@ -56,6 +62,7 @@ export function EditorArea({
   importDestination,
   onImportExternalMarkdownFiles,
   onOpenImportedMarkdownNote,
+  onOpenExistingNote,
   noteDropTargetId,
   disableNoteDrop = false
 }: EditorAreaProps) {
@@ -84,6 +91,7 @@ export function EditorArea({
   const { isFileDropHover, destinationHint, dragHandlers } = useExternalMarkdownDrop({
     destination: importDestination,
     onImportExternalMarkdownFiles,
+    onOpenExistingNote,
     onImportCompleted: (result) => {
       const importedNoteIds = result.importedNoteIds ?? [];
       if (importedNoteIds.length === 0) return;

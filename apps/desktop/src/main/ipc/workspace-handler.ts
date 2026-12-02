@@ -34,6 +34,7 @@ import {
   isValidWorkspaceEntryName
 } from "@shared";
 import { isIgnoredWorkspaceDirectory } from "../workspace/policy";
+import { hasExactEntryPath } from "../workspace/exact-entry-path";
 import { registerWatcherHandlers } from "./watcher-handler";
 import { publicationLeases } from "../github/publication-leases";
 import { findOpenTargetWindow, focusAndSendExternalOpen } from "../external-open";
@@ -317,6 +318,7 @@ export function registerWorkspaceHandlers(): void {
       const skippedFiles: SkippedMarkdownFile[] = [];
       const renamedFiles: RenamedMarkdownFile[] = [];
       const workspaceScope = getCallerWorkspaceScope(event);
+      const workspaceRoot = getCallerWorkspaceRoot(event);
 
       if (!(await fs.promises.stat(authorizedTargetDir)).isDirectory()) {
         throw new Error("The import destination is not a directory");
@@ -341,8 +343,10 @@ export function registerWorkspaceHandlers(): void {
         }
 
         try {
-          if (validatePathInWorkspace(workspaceScope, authorizedSource).isValid) {
-            skippedFiles.push({ fileName, reason: "alreadyInWorkspace" });
+          const existing = validatePathInWorkspace(workspaceScope, authorizedSource);
+          if (existing.isValid) {
+            const existingNoteId = path.relative(workspaceRoot, existing.normalizedPath).split(path.sep).join("/");
+            skippedFiles.push({ fileName, reason: "alreadyInWorkspace", existingNoteId });
             continue;
           }
 
@@ -392,10 +396,14 @@ export function registerWorkspaceHandlers(): void {
     "file:canRead",
     wrapIpcHandlerWithEvent(async (event, filePath: string) => {
       const entryPath = getWorkspaceEntryPath(event, filePath, "file:canRead");
+      const { workspacePath, scannedWorkspacePath } = getCallerWorkspaceScope(event);
+      // A redirected folder can lead to a readable file with a different scanned note ID.
+      const requestedId = path.relative(scannedWorkspacePath ?? workspacePath, filePath);
+      if (path.relative(workspacePath, entryPath) !== requestedId) return false;
       try {
         assertRegularFilePath(entryPath, "file:canRead");
         await fs.promises.access(entryPath, fs.constants.R_OK);
-        return true;
+        return await hasExactEntryPath(workspacePath, requestedId.split(path.sep).join("/"), false);
       } catch {
         return false;
       }
