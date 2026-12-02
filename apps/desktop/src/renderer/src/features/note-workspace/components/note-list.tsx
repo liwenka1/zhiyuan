@@ -36,7 +36,12 @@ import { cn, formatDateTime } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
 import { useNoteStore } from "@/stores";
-import { useExternalMarkdownDrop, type MarkdownDropResult, type OpenImportedNote } from "@/hooks";
+import {
+  useExternalMarkdownDrop,
+  type MarkdownDropDestination,
+  type MarkdownDropResult,
+  type OpenImportedNote
+} from "@/hooks";
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 
@@ -148,6 +153,7 @@ interface NoteListProps {
   onExportNote?: (note: Note, format: "html" | "pdf" | "pdf-pages" | "image" | "image-pages") => void;
   onCopyToWechat?: (note: Note) => void;
   onPushToGitHub?: (note: Note) => void;
+  importDestination?: MarkdownDropDestination;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedNote?: OpenImportedNote;
   onSelectionChange?: (selection: NoteListSelection) => void;
@@ -176,6 +182,7 @@ export function NoteList({
   onExportNote,
   onCopyToWechat,
   onPushToGitHub,
+  importDestination,
   onImportExternalMarkdownFiles,
   onOpenImportedNote,
   onSelectionChange
@@ -191,7 +198,8 @@ export function NoteList({
     activeNote: null,
     dragOutStarted: false
   });
-  const { isFileDropHover, isImportingExternal, dragHandlers } = useExternalMarkdownDrop({
+  const { isFileDropHover, destinationHint, isImportingExternal, dragHandlers } = useExternalMarkdownDrop({
+    destination: importDestination,
     onImportExternalMarkdownFiles,
     onOpenImportedNote
   });
@@ -363,7 +371,7 @@ export function NoteList({
     <div ref={rootRef} className="relative flex h-full flex-col" {...dragHandlers}>
       {/* 外部文件拖入时的提示遮罩：作为面板内部子元素，
           会自动跟随面板的位置 / 尺寸变化，无需手动同步坐标 */}
-      <DropHoverMask visible={isFileDropHover} bottomGapPx={8} />
+      <DropHoverMask visible={isFileDropHover} hint={destinationHint} bottomGapPx={8} />
 
       <div className="flex h-12 shrink-0 items-center justify-end gap-2 px-3">
         <Button

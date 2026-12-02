@@ -19,10 +19,16 @@ export interface MarkdownDropResult extends Partial<MarkdownImportResult> {
 
 export type OpenImportedNote = (noteId: string, savedPath: string) => void;
 
+export interface MarkdownDropDestination {
+  id: string | null;
+  name: string;
+  reveal?: (folderId: string | null) => boolean;
+}
+
 interface UseExternalMarkdownDropOptions {
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedNote?: OpenImportedNote;
-  destination?: { id: string | null; name: string; reveal?: (folderId: string | null) => boolean };
+  destination?: MarkdownDropDestination;
   onHoverChange?: (hovering: boolean) => void;
   onImportCompleted?: (result: MarkdownDropResult) => void;
 }
@@ -48,7 +54,7 @@ export function useExternalMarkdownDrop({
   const { t } = useTranslation("note");
   const latestDrop = useRef(0);
   const hasImportHandler = typeof onImportExternalMarkdownFiles === "function";
-  const { isFileDropHover, isDropping, dragHandlers } = useMarkdownFileDrop({
+  const { isFileDropHover, isMarkdownDropHover, isDropping, dragHandlers } = useMarkdownFileDrop({
     onDropMarkdownFiles: async (sourcePaths, skippedBeforeImport) => {
       if (!onImportExternalMarkdownFiles) return;
 
@@ -131,6 +137,10 @@ export function useExternalMarkdownDrop({
 
   return {
     isFileDropHover: hasImportHandler ? isFileDropHover : false,
+    destinationHint:
+      hasImportHandler && isMarkdownDropHover && destination
+        ? t("externalDrop.hoverDestination", { folder: destination.name })
+        : undefined,
     isImportingExternal: hasImportHandler ? isDropping : false,
     dragHandlers: hasImportHandler ? dragHandlers : undefined
   };

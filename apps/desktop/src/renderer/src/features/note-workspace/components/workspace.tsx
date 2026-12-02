@@ -86,6 +86,10 @@ export function NoteWorkspace({
 
   // 数据派生
   const { formattedNotes, foldersWithCount } = useNoteData();
+  const importDestination =
+    selectedFolderId === null
+      ? { id: null, name: t("sidebar:workspaceRoot") }
+      : foldersWithCount.find((folder) => folder.id === selectedFolderId);
   const [draggingNoteId, setDraggingNoteId] = useState<string | null>(null);
   const [draggingNoteIds, setDraggingNoteIds] = useState<string[]>([]);
   const [noteSelection, setNoteSelection] = useState(EMPTY_NOTE_SELECTION);
@@ -376,6 +380,7 @@ export function NoteWorkspace({
         rightSidebar={
           <NoteList
             key={selectedFolderId ?? ""}
+            importDestination={importDestination}
             notes={formattedNotes}
             selectedNoteId={selectedNoteId ?? undefined}
             selectedNoteIds={effectiveSelectedNoteIds}
@@ -411,6 +416,7 @@ export function NoteWorkspace({
         }
         mainContent={
           <EditorArea
+            importDestination={importDestination}
             content={editorContent}
             onChange={updateNoteContent}
             hasNote={!!selectedNoteId}

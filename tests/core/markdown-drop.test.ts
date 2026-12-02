@@ -10,7 +10,7 @@ import { NoteList } from "@/features/note-workspace/components/note-list";
 import { FolderTree } from "@/features/note-workspace/components/folder-tree";
 import { useOpenImportedNote } from "@/features/note-workspace/hooks/use-open-imported-note";
 import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-details";
-import type { MarkdownDropResult } from "@/hooks";
+import type { MarkdownDropDestination, MarkdownDropResult } from "@/hooks";
 import { fileIpc, utilsIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
 import { useFolderStore, useNoteStore, useViewStore, useWorkspaceStore } from "@/stores";
@@ -100,7 +100,20 @@ async function dropFiles(target: Element, ...names: string[]) {
   });
 }
 
-async function renderEditor(onOpen = vi.fn()) {
+async function hoverFiles(target: Element, ...mimeTypes: string[]) {
+  const dataTransfer = {
+    types: ["Files"],
+    files: [],
+    items: mimeTypes.map((type) => ({ kind: "file", type })),
+    dropEffect: "none"
+  };
+  await act(() => {
+    target.dispatchEvent(Object.assign(new Event("dragover", { bubbles: true, cancelable: true }), { dataTransfer }));
+  });
+  return dataTransfer;
+}
+
+async function renderEditor(onOpen = vi.fn(), importDestination?: MarkdownDropDestination) {
   await act(() =>
     root.render(
       createElement(EditorArea, {
@@ -108,6 +121,7 @@ async function renderEditor(onOpen = vi.fn()) {
         noteId: draft.id,
         notes: [draft],
         openNoteIds: [draft.id],
+        importDestination,
         onImportExternalMarkdownFiles: importFiles,
         onOpenImportedMarkdownNote: onOpen
       })
@@ -132,11 +146,56 @@ it("imports a mixed Markdown drop once, opens the last imported note and preserv
 });
 
 it("inserts a standalone image into the editor without a Markdown import warning", async () => {
-  const view = await renderEditor();
+  const view = await renderEditor(undefined, { id: "Writing", name: "Writing" });
+  await hoverFiles(view.contentDOM, "image/png");
+  expect(host.textContent).not.toContain(i18n.t("note:externalDrop.hoverDestination", { folder: "Writing" }));
   await dropFiles(view.contentDOM, "image.png");
   expect(view.state.doc.toString()).toBe(draft.content + "![image](/external/image.png)");
   expect(importFiles).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("previews the editor import folder for a mixed native drag and clears it on leave or drop", async () => {
+  const destination = { id: "Writing", name: "写作 {{count}}" };
+  const onOpen = vi.fn();
+  const view = await renderEditor(onOpen, destination);
+  const hint = i18n.t("note:externalDrop.hoverDestination", { folder: destination.name });
+  await hoverFiles(view.contentDOM, "image/png", "text/markdown");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(hint);
+  expect(utilsIpc.getPathForFile).not.toHaveBeenCalled();
+  await act(() => {
+    view.contentDOM.dispatchEvent(new Event("dragleave", { bubbles: true }));
+  });
+  expect(host.textContent).not.toContain(hint);
+  await hoverFiles(view.contentDOM, "application/octet-stream");
+  expect(host.textContent).toContain(hint);
+  await dropFiles(view.contentDOM, "fresh.MD", "cover.png");
+  expect(host.textContent).not.toContain(hint);
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith("fresh.MD");
+  expect(toast.success).toHaveBeenCalledWith(
+    i18n.t("note:externalDrop.importSuccessWithSkipped", {
+      context: "folder",
+      count: 1,
+      skippedCount: 1,
+      folder: destination.name
+    }),
+    expect.any(Object)
+  );
+});
+
+it("clears the import hint on Escape or resumed pointer movement when a native drag ends without a leave event", async () => {
+  const view = await renderEditor(undefined, { id: "Archive", name: "Archive" });
+  const hint = i18n.t("note:externalDrop.hoverDestination", { folder: "Archive" });
+  for (const event of [new KeyboardEvent("keydown", { key: "Escape" }), new Event("pointermove")]) {
+    await hoverFiles(view.contentDOM, "text/markdown");
+    expect(host.textContent).toContain(hint);
+    await act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(host.textContent).not.toContain(hint);
+  }
+  expect(importFiles).not.toHaveBeenCalled();
+  expect(view.state.doc.toString()).toBe(draft.content);
 });
 
 it.each(["周报", "周报-{{savedName}}"])(
@@ -224,6 +283,43 @@ it("imports into the note list without selecting a note and skips files already 
   expect(onOpenFromList).toHaveBeenCalledExactlyOnceWith("new.md", "/workspace/new.md");
 });
 
+it("keeps the original destination on the note-list receipt after the selected folder changes", async () => {
+  const renderList = (importDestination: MarkdownDropDestination) =>
+    act(() => root.render(createElement(NoteList, { importDestination, onImportExternalMarkdownFiles: importFiles })));
+  const writing = { id: "Writing", name: "Writing" };
+  const workspaceRoot = { id: null, name: i18n.t("sidebar:workspaceRoot") };
+  let finishImport!: (result: MarkdownDropResult) => void;
+  importFiles.mockReturnValueOnce(
+    new Promise<MarkdownDropResult>((resolve) => {
+      finishImport = resolve;
+    })
+  );
+  await renderList(writing);
+  const list = host.querySelector('[data-slot="scroll-area-viewport"]')!;
+  await hoverFiles(list, "text/plain");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(
+    i18n.t("note:externalDrop.hoverDestination", { folder: writing.name })
+  );
+  await dropFiles(list, "first.md");
+  await renderList(workspaceRoot);
+  await act(() => finishImport({ importedCount: 1, skippedCount: 0 }));
+  expect(toast.success).toHaveBeenCalledWith(
+    i18n.t("note:externalDrop.importSuccess", { context: "folder", count: 1, folder: writing.name }),
+    expect.any(Object)
+  );
+  await hoverFiles(list, "application/pdf");
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  await hoverFiles(list);
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(
+    i18n.t("note:externalDrop.hoverDestination", { folder: workspaceRoot.name })
+  );
+  await dropFiles(list, "second.md");
+  expect(toast.success).toHaveBeenLastCalledWith(
+    i18n.t("note:externalDrop.importSuccess", { context: "folder", count: 1, folder: workspaceRoot.name }),
+    expect.any(Object)
+  );
+});
+
 function WorkspaceFolders() {
   const { folders, selectedFolderId, selectFolder, revealFolder } = useFolderStore();
   const onOpenImportedNote = useOpenImportedNote(openImportedNote);
@@ -289,22 +385,44 @@ it("highlights and imports into the hovered folder or workspace root while leavi
     [namedFolder, "__all__", "__all__"],
     [allNotes, null, i18n.t("sidebar:workspaceRoot")]
   ] as const) {
-    const dragOver = Object.assign(new Event("dragover", { bubbles: true, cancelable: true }), {
-      dataTransfer: { types: ["Files"], files: [], dropEffect: "none" }
-    });
-    await act(() => {
-      row.dispatchEvent(dragOver);
-    });
-    expect(dragOver.dataTransfer.dropEffect).toBe("copy");
+    const originalLabel = row.textContent;
+    const transfer = await hoverFiles(row, "text/markdown");
+    expect(transfer.dropEffect).toBe("copy");
     expect(host.querySelector("[data-file-drop-hover]")).toBe(row);
+    expect(row.textContent).toBe(name);
+    expect(row.getAttribute("aria-label")).toBe(i18n.t("note:externalDrop.hoverDestination", { folder: name }));
     await dropFiles(row, "article.md", "photo.png");
     expect(importFiles).toHaveBeenLastCalledWith(["/external/article.md"], id);
     expect(toast.success).toHaveBeenLastCalledWith(expect.stringContaining(name), expect.any(Object));
     expect(host.querySelector("[data-file-drop-hover]")).toBeNull();
+    expect(row.textContent).toBe(originalLabel);
     expect(host.querySelector("[data-selected-folder]")).toBe(selectedFolder);
   }
   expect(importFiles).toHaveBeenCalledTimes(2);
   expect(useNoteStore.getState().selectedNoteId).toBe(draft.id);
+});
+
+it("moves the highlight when the previous folder's hovered count is removed before dragleave", async () => {
+  const { allNotes, namedFolder } = await renderFolders();
+  const count = allNotes.querySelector(".tabular-nums")!;
+  const label = namedFolder.querySelector(".truncate")!;
+  const dataTransfer = { types: ["Files"], files: [], items: [{ kind: "file", type: "text/markdown" }] };
+  const drag = (type: string, target: Element, relatedTarget: Element | null) =>
+    act(() => {
+      target.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer, relatedTarget })
+      );
+    });
+  await drag("dragenter", count, null);
+  expect(count.isConnected).toBe(false);
+  await drag("dragenter", namedFolder, count);
+  expect(Array.from(host.querySelectorAll("[data-file-drop-hover]"))).toEqual([namedFolder]);
+  await drag("dragenter", label, namedFolder);
+  await drag("dragleave", namedFolder, label);
+  expect(host.querySelector("[data-file-drop-hover]")).toBe(namedFolder);
+  await dropFiles(label, "new.md");
+  expect(importFiles).toHaveBeenCalledExactlyOnceWith(["/external/new.md"], "__all__");
+  expect(host.querySelector("[data-file-drop-hover]")).toBeNull();
 });
 
 it("reveals each import's destination on request, including All Notes for a root drop", async () => {

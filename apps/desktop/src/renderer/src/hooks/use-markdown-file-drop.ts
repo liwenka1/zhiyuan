@@ -14,6 +14,18 @@ function isMarkdownFile(file: File) {
   return file.name.toLowerCase().endsWith(".md");
 }
 
+function getFileHover(transfer: DataTransfer | null) {
+  if (!transfer?.types.includes("Files")) return null;
+  if (transfer.files?.length) return Array.from(transfer.files).some(isMarkdownFile) ? "maybeMarkdown" : "other";
+
+  // Native drags usually expose only MIME types until drop. Some systems give .md a generic type.
+  const items = Array.from(transfer.items ?? []).filter((item) => item.kind === "file");
+  const mayBeMarkdown = items.some(
+    ({ type }) => !type || type === "text/plain" || type === "application/octet-stream" || type.endsWith("markdown")
+  );
+  return !items.length || mayBeMarkdown ? "maybeMarkdown" : "other";
+}
+
 function getDroppedPath(file: File) {
   try {
     return utilsIpc.getPathForFile(file);
@@ -24,47 +36,58 @@ function getDroppedPath(file: File) {
 
 export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseMarkdownFileDropOptions) {
   const { t } = useTranslation("note");
-  const [isFileDropHover, setIsFileDropHover] = useState(false);
+  const [fileHover, setFileHover] = useState<ReturnType<typeof getFileHover>>(null);
+  const isFileDropHover = fileHover !== null;
   const [pendingDrops, setPendingDrops] = useState(0);
-  const fileDragDepthRef = useRef(0);
+  const hoveredZone = useRef<HTMLDivElement | null>(null);
 
-  const isFileDragEvent = useCallback((event: DragEvent): boolean => {
-    return event.dataTransfer?.types?.includes("Files") ?? false;
+  const clearHover = useCallback(() => {
+    hoveredZone.current = null;
+    setFileHover(null);
   }, []);
 
-  const handleDragEnter = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
-      if (!isFileDragEvent(event.nativeEvent)) return;
-      event.preventDefault();
-      fileDragDepthRef.current += 1;
-      setIsFileDropHover(true);
-    },
-    [isFileDragEvent]
-  );
+  useEffect(() => {
+    if (!isFileDropHover) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") clearHover();
+    };
+    // A hovered child can disappear before its dragleave bubbles to the drop zone.
+    const onDragEnter = (event: DragEvent) => {
+      if (hoveredZone.current && !event.composedPath().includes(hoveredZone.current)) clearHover();
+    };
+    window.addEventListener("dragenter", onDragEnter, true);
+    // Native drags suppress pointer movement until they end, even when cancellation omits dragleave.
+    window.addEventListener("pointermove", clearHover, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", clearHover);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter, true);
+      window.removeEventListener("pointermove", clearHover, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", clearHover);
+    };
+  }, [isFileDropHover, clearHover]);
 
-  const handleDragOver = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
-      if (!isFileDragEvent(event.nativeEvent)) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-      if (!isFileDropHover) {
-        setIsFileDropHover(true);
-      }
-    },
-    [isFileDragEvent, isFileDropHover]
-  );
-
-  const handleDragLeave = useCallback((_event: React.DragEvent<HTMLDivElement>) => {
-    fileDragDepthRef.current = Math.max(0, fileDragDepthRef.current - 1);
-    if (fileDragDepthRef.current === 0) {
-      setIsFileDropHover(false);
-    }
+  const handleDragHover = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    const hover = getFileHover(event.dataTransfer);
+    if (!hover) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    hoveredZone.current = event.currentTarget;
+    setFileHover(hover);
   }, []);
+
+  const handleDragLeave = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+      clearHover();
+    },
+    [clearHover]
+  );
 
   const handleDropCapture = useCallback(
     async (event: React.DragEvent<HTMLDivElement>) => {
-      fileDragDepthRef.current = 0;
-      setIsFileDropHover(false);
+      clearHover();
 
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (!files.some(isMarkdownFile)) return;
@@ -96,7 +119,7 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
         setPendingDrops((count) => count - 1);
       }
     },
-    [onDropMarkdownFiles, t]
+    [clearHover, onDropMarkdownFiles, t]
   );
 
   const handleDrop = useCallback(
@@ -122,10 +145,11 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
 
   return {
     isFileDropHover,
+    isMarkdownDropHover: fileHover === "maybeMarkdown",
     isDropping: pendingDrops > 0,
     dragHandlers: {
-      onDragEnter: handleDragEnter,
-      onDragOver: handleDragOver,
+      onDragEnter: handleDragHover,
+      onDragOver: handleDragHover,
       onDragLeave: handleDragLeave,
       onDropCapture: handleDropCapture,
       onDrop: handleDrop

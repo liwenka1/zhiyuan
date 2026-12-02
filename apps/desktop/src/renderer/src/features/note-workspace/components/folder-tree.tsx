@@ -1,5 +1,6 @@
 import {
   Folder,
+  FolderInput,
   FolderPlus,
   FileStack,
   FolderOpen,
@@ -81,7 +82,7 @@ function DroppableFolderRow({
     id: folderId === null ? "workspace-root" : FOLDER_DROP_PREFIX + folderId,
     disabled: folderId === null
   });
-  const { isFileDropHover, dragHandlers } = useExternalMarkdownDrop({
+  const { isFileDropHover, destinationHint, dragHandlers } = useExternalMarkdownDrop({
     onOpenImportedNote,
     onImportExternalMarkdownFiles:
       onImportExternalMarkdownFiles && ((paths) => onImportExternalMarkdownFiles(paths, folderId)),
@@ -100,6 +101,7 @@ function DroppableFolderRow({
       <ListRow
         data-selected-folder={isSelected || undefined}
         data-file-drop-hover={isFileDropHover || undefined}
+        aria-label={destinationHint}
         layoutId="hover-bg"
         hovered={isHovered || isOver || isFileDropHover}
         selected={isSelected}
@@ -108,9 +110,9 @@ function DroppableFolderRow({
           "focus-visible:ring-ring data-file-drop-hover:outline-primary focus-visible:ring-1 focus-visible:ring-inset data-file-drop-hover:outline-2 data-file-drop-hover:-outline-offset-2 data-file-drop-hover:outline-solid",
           isOver && "bg-accent"
         )}
-        leading={leading}
-        label={label}
-        trailing={trailing}
+        leading={destinationHint ? <FolderInput aria-hidden className="h-4 w-4 shrink-0" /> : leading}
+        label={destinationHint ? destinationName : label}
+        trailing={destinationHint ? null : trailing}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onClick={onSelectFolder}

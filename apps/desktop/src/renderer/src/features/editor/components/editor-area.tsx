@@ -6,7 +6,7 @@ import { PreviewContent } from "./preview-content";
 import { EmptyEditor } from "./empty-state";
 import { DropHoverMask } from "@/components/app";
 import { useViewStore, useNoteStore } from "@/stores";
-import { useExternalMarkdownDrop, type MarkdownDropResult } from "@/hooks";
+import { useExternalMarkdownDrop, type MarkdownDropDestination, type MarkdownDropResult } from "@/hooks";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
 import { TerminalPanel } from "@/features/terminal/components/terminal-panel";
 import type { Note } from "@/types";
@@ -32,6 +32,7 @@ interface EditorAreaProps {
   ) => void;
   onDeleteNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onPushToGitHub?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
+  importDestination?: MarkdownDropDestination;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedMarkdownNote?: (noteId: string) => void;
   noteDropTargetId?: string;
@@ -52,6 +53,7 @@ export function EditorArea({
   onExportNote,
   onDeleteNote,
   onPushToGitHub,
+  importDestination,
   onImportExternalMarkdownFiles,
   onOpenImportedMarkdownNote,
   noteDropTargetId,
@@ -79,7 +81,8 @@ export function EditorArea({
     id: noteDropTargetId ?? "editor-drop-open",
     disabled: disableNoteDrop
   });
-  const { isFileDropHover, dragHandlers } = useExternalMarkdownDrop({
+  const { isFileDropHover, destinationHint, dragHandlers } = useExternalMarkdownDrop({
+    destination: importDestination,
     onImportExternalMarkdownFiles,
     onImportCompleted: (result) => {
       const importedNoteIds = result.importedNoteIds ?? [];
@@ -185,7 +188,7 @@ export function EditorArea({
     <div ref={setEditorDropNodeRef} className="relative flex h-full flex-col" {...dragHandlers}>
       {/* 外部文件 / 内部笔记拖到编辑区时的提示遮罩：
           作为编辑区根节点的子元素，自动跟随面板位置和尺寸。 */}
-      <DropHoverMask visible={isDropMaskVisible} bottomGapPx={0} />
+      <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
       <EditorToolbar
         content={content}

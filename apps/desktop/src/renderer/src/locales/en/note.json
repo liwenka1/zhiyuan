@@ -156,6 +156,7 @@
     "selectedCount": "{{count}} notes"
   },
   "externalDrop": {
+    "hoverDestination": "Drop .md files into {{folder}}",
     "importingHint": "Importing...",
     "onlyMarkdown": "Only .md files are supported",
     "alreadyInWorkspace": "These notes are already in this workspace",
