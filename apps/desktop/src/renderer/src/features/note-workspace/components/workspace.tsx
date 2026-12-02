@@ -26,7 +26,7 @@ import { useWorkspaceInit, useNoteHandlers, useFolderHandlers, useNoteData, useD
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { getIndexedExistingNoteId, type OpenImportedNote } from "@/hooks";
+import { getIndexedExistingNoteIds, type OpenImportedNote } from "@/hooks";
 
 const NOTE_DRAG_PREFIX = "note-";
 const FOLDER_DROP_PREFIX = "folder-";
@@ -244,7 +244,7 @@ export function NoteWorkspace({
       return {
         ...result,
         importedNoteIds: importedNoteIds.filter((id) => availableIds.has(id)),
-        existingNoteId: getIndexedExistingNoteId(result.skippedFiles, availableIds)
+        existingNoteIds: getIndexedExistingNoteIds(result.skippedFiles, availableIds)
       };
     },
     [isCurrentWorkspace, selectedFolderId, workspacePath]

@@ -24,12 +24,17 @@ export interface ImportedNoteChoice {
 interface ImportNotePicker {
   notes: readonly ImportedNoteChoice[];
   onChoose: (note: ImportedNoteChoice) => void;
+  mode: "imported" | "existing";
 }
 
 const details = Dialog.createHandle<ImportDetails | ImportNotePicker>();
 
-export function chooseImportedNote(notes: readonly ImportedNoteChoice[], onChoose: ImportNotePicker["onChoose"]) {
-  details.openWithPayload({ notes, onChoose });
+export function chooseImportedNote(
+  notes: readonly ImportedNoteChoice[],
+  onChoose: ImportNotePicker["onChoose"],
+  mode: ImportNotePicker["mode"] = "imported"
+) {
+  details.openWithPayload({ notes, onChoose, mode });
 }
 
 export function describeMarkdownImport(
@@ -112,19 +117,29 @@ function ImportDetailsContent({ renamedFiles, skippedFiles }: ImportDetails) {
   );
 }
 
-function ImportNotePickerContent({ notes, onChoose }: ImportNotePicker) {
+function ImportNotePickerContent({ notes, onChoose, mode }: ImportNotePicker) {
   const { t } = useTranslation("note");
   const [filter, setFilter] = useState({ notes, text: "" });
   const composing = useRef(false);
   // A newer receipt can replace the list during the previous dialog's closing animation.
   const query = filter.notes === notes ? filter.text : "";
   const normalizedQuery = normalizeSearchText(query.trim());
+  const pathQuery = normalizedQuery.replaceAll("\\", "/");
+  const filterLabel = t(mode === "existing" ? "externalDrop.filterExistingNotes" : "externalDrop.filterNotes");
   const matches = normalizedQuery
-    ? notes.filter(
-        ({ savedName, originalName }) =>
+    ? notes.filter(({ id, savedName, originalName }) => {
+        if (mode === "existing") {
+          const relativePath = normalizeSearchText(id);
+          return (
+            relativePath.includes(normalizedQuery) ||
+            (pathQuery !== normalizedQuery && relativePath.includes(pathQuery))
+          );
+        }
+        return (
           normalizeSearchText(savedName).includes(normalizedQuery) ||
           (originalName && normalizeSearchText(originalName).includes(normalizedQuery))
-      )
+        );
+      })
     : notes;
 
   const handleFilterKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -145,8 +160,8 @@ function ImportNotePickerContent({ notes, onChoose }: ImportNotePicker) {
       </DialogHeader>
       <Input
         type="search"
-        aria-label={t("externalDrop.filterNotes")}
-        placeholder={t("externalDrop.filterNotes")}
+        aria-label={filterLabel}
+        placeholder={filterLabel}
         autoComplete="off"
         spellCheck={false}
         value={query}
@@ -170,7 +185,7 @@ function ImportNotePickerContent({ notes, onChoose }: ImportNotePicker) {
                 onClick={() => onChoose(note)}
               >
                 <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">
-                  {note.savedName}
+                  {mode === "existing" ? note.id : note.savedName}
                 </span>
                 {!note.available && (
                   <span className="text-muted-foreground text-xs">{t("externalDrop.unavailableInPicker")}</span>
@@ -212,6 +227,8 @@ export function MarkdownImportDetailsDialog() {
           return (
             <DialogContent showCloseButton={false} className="gap-4">
               <ImportNotePickerContent
+                key={payload.mode}
+                mode={payload.mode}
                 notes={payload.notes}
                 onChoose={(note) => {
                   // Let the dialog release keyboard focus before moving it into the opened note.

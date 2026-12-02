@@ -15,13 +15,17 @@ export interface MarkdownDropResult extends Partial<MarkdownImportResult> {
   importedCount: number;
   skippedCount: number;
   importedNoteIds?: string[];
-  existingNoteId?: string;
+  existingNoteIds?: string[];
 }
 
-export function getIndexedExistingNoteId(skippedFiles: readonly SkippedMarkdownFile[], noteIds: ReadonlySet<string>) {
-  const skipped = skippedFiles.length === 1 ? skippedFiles[0] : undefined;
-  const id = skipped?.reason === "alreadyInWorkspace" ? skipped.existingNoteId : undefined;
-  return id && noteIds.has(id) ? id : undefined;
+export function getIndexedExistingNoteIds(skippedFiles: readonly SkippedMarkdownFile[], noteIds: ReadonlySet<string>) {
+  const existing = new Set<string>();
+  for (const file of skippedFiles) {
+    if (file.reason === "alreadyInWorkspace" && file.existingNoteId && noteIds.has(file.existingNoteId)) {
+      existing.add(file.existingNoteId);
+    }
+  }
+  return [...existing];
 }
 
 export type OpenImportedNote = (noteId: string, savedPath: string) => void;
@@ -41,9 +45,18 @@ interface UseExternalMarkdownDropOptions {
   onImportCompleted?: (result: MarkdownDropResult) => void;
 }
 
-function getImportedNoteChoices(workspacePath: string | null, result: MarkdownDropResult) {
+function getNoteChoices(workspacePath: string | null, result: MarkdownDropResult, existing: boolean) {
   const choices: ImportedNoteChoice[] = [];
-  if (!workspacePath || !result.importedNoteIds?.length) return choices;
+  if (!workspacePath) return choices;
+  if (existing) {
+    return (result.existingNoteIds ?? []).map((id) => ({
+      id,
+      savedPath: joinWorkspacePath(workspacePath, id),
+      savedName: getWorkspaceEntryName(id),
+      available: true
+    }));
+  }
+  if (!result.importedNoteIds?.length) return choices;
   const availableIds = new Set(result.importedNoteIds);
   const originalNames = new Map(result.renamedFiles?.map(({ savedName, originalName }) => [savedName, originalName]));
   for (const savedPath of result.importedPaths ?? []) {
@@ -95,36 +108,18 @@ export function useExternalMarkdownDrop({
       const skippedCount = skippedBeforeImport.length + result.skippedCount;
       const skippedFiles = [...skippedBeforeImport, ...(result.skippedFiles ?? [])];
       const options: ExternalToast = { description: describeMarkdownImport(t, skippedFiles, result.renamedFiles) };
-      if (!result.importedCount) {
-        if (!skippedBeforeImport.length && result.alreadyInWorkspaceCount === sourcePaths.length) {
-          const id = result.existingNoteId;
-          if (sourcePaths.length === 1 && id && workspacePath && onOpenExistingNote) {
-            options.action = {
-              label: t("externalDrop.openExistingNote"),
-              onClick: (event) => {
-                event.currentTarget.blur();
-                if (canOpen()) onOpenExistingNote(id, joinWorkspacePath(workspacePath, id));
-              }
-            };
-          }
-          toast.info(t("externalDrop.alreadyInWorkspace"), options);
-        } else {
-          toast.error(
-            skippedCount ? t("externalDrop.noneImported", { count: skippedCount }) : t("externalDrop.dropFailed"),
-            options
-          );
-        }
+      const allExisting =
+        !result.importedCount && !skippedBeforeImport.length && result.alreadyInWorkspaceCount === sourcePaths.length;
+      if (!result.importedCount && !allExisting) {
+        toast.error(
+          skippedCount ? t("externalDrop.noneImported", { count: skippedCount }) : t("externalDrop.dropFailed"),
+          options
+        );
         return;
       }
 
-      const message = t(skippedCount > 0 ? "externalDrop.importSuccessWithSkipped" : "externalDrop.importSuccess", {
-        count: result.importedCount,
-        skippedCount,
-        context: destination ? "folder" : undefined,
-        folder: destination?.name
-      });
       const revealFolder = destination?.reveal;
-      if (destination && revealFolder) {
+      if (result.importedCount && destination && revealFolder) {
         options.action = {
           label: t(destination.id === null ? "externalDrop.viewAllNotes" : "externalDrop.viewFolder"),
           onClick: (event) => {
@@ -136,27 +131,44 @@ export function useExternalMarkdownDrop({
           }
         };
       }
-      const choices = onOpenImportedNote ? getImportedNoteChoices(workspacePath, result) : [];
+      const openNote = allExisting ? onOpenExistingNote : onOpenImportedNote;
+      const choices = openNote ? getNoteChoices(workspacePath, result, allExisting) : [];
       const firstAvailable = choices.find((note) => note.available);
-      if (onOpenImportedNote && firstAvailable) {
-        const choose = result.importedCount > 1;
+      if (openNote && firstAvailable) {
+        const choose = (allExisting ? sourcePaths.length : result.importedCount) > 1;
+        const chooseLabel = allExisting ? "externalDrop.chooseExistingNote" : "externalDrop.chooseNote";
+        const openLabel = allExisting ? "externalDrop.openExistingNote" : "externalDrop.openNote";
         // Sonner renders cancel as the secondary button when both actions are available.
         if (options.action) options.cancel = options.action;
         options.action = {
-          label: t(choose ? "externalDrop.chooseNote" : "externalDrop.openNote"),
+          label: t(choose ? chooseLabel : openLabel),
           onClick: (event) => {
             event.currentTarget.blur();
             if (!canOpen()) return;
             if (choose) {
-              chooseImportedNote(choices, (note) => {
-                if (canOpen()) onOpenImportedNote(note.id, note.savedPath);
-              });
+              chooseImportedNote(
+                choices,
+                (note) => {
+                  if (canOpen()) openNote(note.id, note.savedPath);
+                },
+                allExisting ? "existing" : "imported"
+              );
             } else {
-              onOpenImportedNote(firstAvailable.id, firstAvailable.savedPath);
+              openNote(firstAvailable.id, firstAvailable.savedPath);
             }
           }
         };
       }
+      if (allExisting) {
+        toast.info(t("externalDrop.alreadyInWorkspace"), options);
+        return;
+      }
+      const message = t(skippedCount > 0 ? "externalDrop.importSuccessWithSkipped" : "externalDrop.importSuccess", {
+        count: result.importedCount,
+        skippedCount,
+        context: destination ? "folder" : undefined,
+        folder: destination?.name
+      });
       toast.success(message, options);
       if (dropId === latestDrop.current) onImportCompleted?.({ ...result, skippedCount, skippedFiles });
     },
