@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, type ExternalToast } from "sonner";
 import type { MarkdownImportResult, SkippedMarkdownFile } from "@shared";
@@ -39,10 +39,9 @@ export interface MarkdownDropDestination {
 interface UseExternalMarkdownDropOptions {
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedNote?: OpenImportedNote;
-  onOpenExistingNote?: OpenImportedNote;
+  tryAutoOpenImportedNote?: (noteId: string) => boolean;
   destination?: MarkdownDropDestination;
   onHoverChange?: (hovering: boolean) => void;
-  onImportCompleted?: (result: MarkdownDropResult) => void;
 }
 
 function getNoteChoices(workspacePath: string | null, result: MarkdownDropResult, existing: boolean) {
@@ -77,13 +76,15 @@ function getNoteChoices(workspacePath: string | null, result: MarkdownDropResult
 export function useExternalMarkdownDrop({
   onImportExternalMarkdownFiles,
   onOpenImportedNote,
-  onOpenExistingNote = onOpenImportedNote,
+  tryAutoOpenImportedNote,
   destination,
-  onHoverChange,
-  onImportCompleted
+  onHoverChange
 }: UseExternalMarkdownDropOptions) {
   const { t } = useTranslation("note");
   const latestDrop = useRef(0);
+  const cancelPendingAutoOpen = useCallback(() => {
+    latestDrop.current += 1;
+  }, []);
   const hasImportHandler = typeof onImportExternalMarkdownFiles === "function";
   const { isFileDropHover, isMarkdownDropHover, isDropping, dragHandlers } = useMarkdownFileDrop({
     onDropMarkdownFiles: async (sourcePaths, skippedBeforeImport) => {
@@ -131,10 +132,15 @@ export function useExternalMarkdownDrop({
           }
         };
       }
-      const openNote = allExisting ? onOpenExistingNote : onOpenImportedNote;
-      const choices = openNote ? getNoteChoices(workspacePath, result, allExisting) : [];
+      const lastImportedId = result.importedNoteIds?.at(-1);
+      const autoOpened =
+        result.importedCount > 0 &&
+        lastImportedId &&
+        dropId === latestDrop.current &&
+        tryAutoOpenImportedNote?.(lastImportedId);
+      const choices = onOpenImportedNote && !autoOpened ? getNoteChoices(workspacePath, result, allExisting) : [];
       const firstAvailable = choices.find((note) => note.available);
-      if (openNote && firstAvailable) {
+      if (onOpenImportedNote && firstAvailable) {
         const choose = (allExisting ? sourcePaths.length : result.importedCount) > 1;
         const chooseLabel = allExisting ? "externalDrop.chooseExistingNote" : "externalDrop.chooseNote";
         const openLabel = allExisting ? "externalDrop.openExistingNote" : "externalDrop.openNote";
@@ -149,12 +155,12 @@ export function useExternalMarkdownDrop({
               chooseImportedNote(
                 choices,
                 (note) => {
-                  if (canOpen()) openNote(note.id, note.savedPath);
+                  if (canOpen()) onOpenImportedNote(note.id, note.savedPath);
                 },
                 allExisting ? "existing" : "imported"
               );
             } else {
-              openNote(firstAvailable.id, firstAvailable.savedPath);
+              onOpenImportedNote(firstAvailable.id, firstAvailable.savedPath);
             }
           }
         };
@@ -170,12 +176,12 @@ export function useExternalMarkdownDrop({
         folder: destination?.name
       });
       toast.success(message, options);
-      if (dropId === latestDrop.current) onImportCompleted?.({ ...result, skippedCount, skippedFiles });
     },
     onHoverChange: hasImportHandler ? onHoverChange : undefined
   });
 
   return {
+    cancelPendingAutoOpen,
     isFileDropHover: hasImportHandler ? isFileDropHover : false,
     destinationHint:
       hasImportHandler && isMarkdownDropHover && destination

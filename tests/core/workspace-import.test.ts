@@ -14,7 +14,7 @@ type ImportHandler = (
 
 const { handlers, caller } = vi.hoisted(() => ({
   handlers: new Map<string, ImportHandler>(),
-  caller: { workspacePath: "", scannedWorkspacePath: "" }
+  caller: { workspacePath: "", scannedWorkspacePath: "", workspaceRevision: 0 }
 }));
 
 vi.mock("electron", () => ({
@@ -52,6 +52,7 @@ describe("Markdown file import remains discoverable", () => {
     await Promise.all([mkdir(sourceDir), mkdir(workspace)]);
     caller.workspacePath = workspace;
     caller.scannedWorkspacePath = workspace;
+    caller.workspaceRevision = 1;
   });
 
   afterEach(async () => {
@@ -155,6 +156,56 @@ describe("Markdown file import remains discoverable", () => {
       "concurrent writer",
       "imported body"
     ]);
+  });
+
+  it("keeps the completed copy and stops the batch when a switch starts with the old workspace still bound", async () => {
+    const first = path.join(sourceDir, "first.md");
+    const second = path.join(sourceDir, "second.md");
+    await Promise.all([writeFile(first, "first"), writeFile(second, "second")]);
+    const copy = fs.promises.copyFile;
+    const writes = vi.spyOn(fs.promises, "copyFile").mockImplementationOnce(async (source, target, mode) => {
+      await copy(source, target, mode);
+      caller.workspaceRevision += 1;
+    });
+
+    const result = await importFiles([first, second]);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(result.ok).toBe(false);
+    expect(await readdir(workspace)).toEqual(["first.md"]);
+    expect(await readFile(path.join(workspace, "first.md"), "utf8")).toBe("first");
+  });
+
+  it("stops before the first write when the workspace changes during source lookup", async () => {
+    const source = path.join(sourceDir, "note.md");
+    await writeFile(source, "new note");
+    const resolvePath = fs.promises.realpath;
+    vi.spyOn(fs.promises, "realpath").mockImplementationOnce(async (filePath) => {
+      const resolved = await resolvePath(filePath);
+      caller.workspaceRevision += 1;
+      return resolved;
+    });
+    const writes = vi.spyOn(fs.promises, "copyFile");
+
+    expect((await importFiles([source])).ok).toBe(false);
+    expect(writes).not.toHaveBeenCalled();
+    expect(await readdir(workspace)).toEqual([]);
+  });
+
+  it("stops before retrying a colliding name if the workspace changes during the copy attempt", async () => {
+    const source = path.join(sourceDir, "note.md");
+    const original = path.join(workspace, "note.md");
+    await Promise.all([writeFile(source, "new note"), writeFile(original, "original")]);
+    const copy = fs.promises.copyFile;
+    const writes = vi.spyOn(fs.promises, "copyFile").mockImplementationOnce((sourcePath, target, mode) => {
+      caller.workspaceRevision += 1;
+      return copy(sourcePath, target, mode);
+    });
+
+    const result = await importFiles([source]);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(result.ok).toBe(false);
+    expect(await readdir(workspace)).toEqual(["note.md"]);
+    expect(await readFile(original, "utf8")).toBe("original");
   });
 
   it("reports the saved name for each collision in a batch from different directories", async () => {

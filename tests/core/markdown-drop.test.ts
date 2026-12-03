@@ -136,7 +136,7 @@ function mockExistingNoteDrop(...ids: string[]) {
 async function renderEditor(
   onOpen = vi.fn(),
   importDestination?: MarkdownDropDestination,
-  onOpenExistingNote?: (noteId: string, path: string) => void
+  onOpenImportedNote?: (noteId: string, path: string) => void
 ) {
   await act(() =>
     root.render(
@@ -150,10 +150,10 @@ async function renderEditor(
           openNoteIds: [draft.id],
           importDestination,
           onImportExternalMarkdownFiles: importFiles,
-          onOpenImportedMarkdownNote: onOpen,
-          onOpenExistingNote
+          onAutoOpenImportedNote: onOpen,
+          onOpenImportedNote
         }),
-        onOpenExistingNote && createElement(Toaster, { duration: Infinity })
+        onOpenImportedNote && createElement(Toaster, { duration: Infinity })
       )
     )
   );
@@ -195,6 +195,18 @@ it("opens the indexed workspace note only on request from an editor drop and sti
   expect(toast.success).toHaveBeenCalledExactlyOnceWith(i18n.t("note:externalDrop.importSuccess", { count: 1 }), {
     description: undefined
   });
+});
+
+it("still opens a fresh import when the editor had no active note", async () => {
+  useNoteStore.setState({ selectedNoteId: null, editorContent: "" });
+  const onOpen = vi.fn();
+  await act(() =>
+    root.render(
+      createElement(EditorArea, { onAutoOpenImportedNote: onOpen, onImportExternalMarkdownFiles: importFiles })
+    )
+  );
+  await dropFiles(host.firstElementChild!, "first.md");
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith("first.md");
 });
 
 it("inserts a standalone image into the editor without a Markdown import warning", async () => {
@@ -291,6 +303,48 @@ it("accepts another drop during import and opens the most recently dropped note"
   expect(importFiles.mock.calls).toEqual([[["/external/first.md"]], [["/external/second.md"]]]);
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("second.md");
 });
+
+it.each(["switch notes", "start presenting", "finish presenting"] as const)(
+  "leaves the editor alone when I %s during an import and offers to open the saved copy",
+  async (action) => {
+    let finish!: (result: MarkdownDropResult) => void;
+    importFiles.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    useNoteStore.setState({ notes: [draft, archivedDraft] });
+    const onAutoOpen = vi.fn();
+    const onOpenFromReceipt = vi.fn();
+    const view = await renderEditor(onAutoOpen, undefined, onOpenFromReceipt);
+    await dropFiles(view.contentDOM, "article.md");
+    await act(() => {
+      if (action === "switch notes") useNoteStore.getState().selectNote(archivedDraft.id);
+      else useViewStore.getState().enterPresentationMode();
+    });
+    if (action === "finish presenting") await act(() => useViewStore.getState().exitPresentationMode());
+    await act(() => {
+      finish({
+        importedCount: 1,
+        skippedCount: 0,
+        importedNoteIds: ["article.md"],
+        importedPaths: ["/workspace/article.md"]
+      });
+    });
+    expect(onAutoOpen).not.toHaveBeenCalled();
+    expect(onOpenFromReceipt).not.toHaveBeenCalled();
+    expect(useNoteStore.getState().selectedNoteId).toBe(action === "switch notes" ? archivedDraft.id : draft.id);
+    expect(useViewStore.getState().isPresentationMode).toBe(action === "start presenting");
+    expect(toast.success).toHaveBeenCalledWith(
+      i18n.t("note:externalDrop.importSuccess", { count: 1 }),
+      expect.anything()
+    );
+
+    if (action === "start presenting") await act(() => useViewStore.getState().exitPresentationMode());
+    await clickViewButton(await findViewButton(i18n.t("note:externalDrop.openNote")));
+    expect(onOpenFromReceipt).toHaveBeenCalledExactlyOnceWith("article.md", "/workspace/article.md");
+  }
+);
 
 it("opens new and already-indexed note-list drops from their respective receipts", async () => {
   const onSelectNote = vi.fn();

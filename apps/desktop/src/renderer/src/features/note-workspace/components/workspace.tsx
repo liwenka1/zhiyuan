@@ -46,7 +46,7 @@ export function NoteWorkspace({
   settingsButton
 }: {
   mainOverlay?: ReactNode;
-  onOpenNote: (id: string) => void;
+  onOpenNote: (id: string) => boolean | void;
   onOpenImportedNote?: OpenImportedNote;
   settingsButton: ReactNode;
 }) {
@@ -435,8 +435,8 @@ export function NoteWorkspace({
             onPushToGitHub={noteHandlers.handlePushToGitHub}
             onDeleteNote={noteHandlers.handleDeleteNote}
             onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
-            onOpenImportedMarkdownNote={onOpenNote}
-            onOpenExistingNote={onOpenImportedNote}
+            onAutoOpenImportedNote={onOpenNote}
+            onOpenImportedNote={onOpenImportedNote}
             noteDropTargetId={EDITOR_DROP_OPEN_ID}
             disableNoteDrop={!!mainOverlay}
           />

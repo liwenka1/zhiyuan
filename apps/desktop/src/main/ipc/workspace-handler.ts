@@ -186,11 +186,13 @@ async function copyImportedMarkdown(
   event: Electron.IpcMainInvokeEvent,
   sourcePath: string,
   targetDir: string,
-  fileName: string
+  fileName: string,
+  assertWorkspaceCurrent: () => void
 ): Promise<string> {
   const { name, ext } = path.parse(fileName);
   for (let index = 0; index < 10_000; index++) {
     const candidate = path.join(targetDir, index === 0 ? fileName : `${name} (${index})${ext}`);
+    assertWorkspaceCurrent();
     assertPathInWorkspace(event, candidate, "workspace:importMarkdownFiles (candidate)");
     try {
       await fs.promises.copyFile(sourcePath, candidate, fs.constants.COPYFILE_EXCL);
@@ -319,12 +321,22 @@ export function registerWorkspaceHandlers(): void {
       const renamedFiles: RenamedMarkdownFile[] = [];
       const workspaceScope = getCallerWorkspaceScope(event);
       const workspaceRoot = getCallerWorkspaceRoot(event);
+      const assertWorkspaceCurrent = () => {
+        const current = getCallerWorkspaceScope(event);
+        if (
+          current.workspaceRevision !== workspaceScope.workspaceRevision ||
+          current.workspacePath !== workspaceScope.workspacePath
+        ) {
+          throw new Error("The workspace changed while importing Markdown files");
+        }
+      };
 
       if (!(await fs.promises.stat(authorizedTargetDir)).isDirectory()) {
         throw new Error("The import destination is not a directory");
       }
 
       for (const sourcePath of sourcePaths) {
+        assertWorkspaceCurrent();
         const fileName = typeof sourcePath === "string" ? path.basename(sourcePath) : "";
         if (!fileName.toLowerCase().endsWith(".md")) {
           skippedFiles.push({ fileName, reason: "unsupportedType" });
@@ -350,12 +362,20 @@ export function registerWorkspaceHandlers(): void {
             continue;
           }
 
-          const targetPath = await copyImportedMarkdown(event, authorizedSource, authorizedTargetDir, fileName);
+          const targetPath = await copyImportedMarkdown(
+            event,
+            authorizedSource,
+            authorizedTargetDir,
+            fileName,
+            assertWorkspaceCurrent
+          );
           const savedName = path.basename(targetPath);
           // The renderer derives note IDs from the workspace path used by its scan.
           importedPaths.push(path.join(targetDir, savedName));
           if (savedName !== fileName) renamedFiles.push({ originalName: fileName, savedName });
         } catch {
+          // A workspace switch ends the batch. A failure copying one file only skips that file.
+          assertWorkspaceCurrent();
           skippedFiles.push({ fileName, reason: "copyFailed" });
         }
       }

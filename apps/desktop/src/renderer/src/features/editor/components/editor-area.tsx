@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useCallback, memo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useCallback, memo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { EditorToolbar } from "./editor-toolbar";
 import { EditorContent } from "./editor-content";
@@ -39,8 +39,8 @@ interface EditorAreaProps {
   onPushToGitHub?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   importDestination?: MarkdownDropDestination;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
-  onOpenImportedMarkdownNote?: (noteId: string) => void;
-  onOpenExistingNote?: OpenImportedNote;
+  onAutoOpenImportedNote?: (noteId: string) => boolean | void;
+  onOpenImportedNote?: OpenImportedNote;
   noteDropTargetId?: string;
   disableNoteDrop?: boolean;
 }
@@ -61,12 +61,13 @@ export function EditorArea({
   onPushToGitHub,
   importDestination,
   onImportExternalMarkdownFiles,
-  onOpenImportedMarkdownNote,
-  onOpenExistingNote,
+  onAutoOpenImportedNote,
+  onOpenImportedNote,
   noteDropTargetId,
   disableNoteDrop = false
 }: EditorAreaProps) {
   const editorMode = useViewStore((state) => state.editorMode);
+  const isPresentationMode = useViewStore((state) => state.isPresentationMode);
   const splitLayout = useViewStore((state) => state.splitLayout);
   const setSplitLayout = useViewStore((state) => state.setSplitLayout);
   const isTerminalOpen = useViewStore((state) => state.isTerminalOpen);
@@ -88,19 +89,24 @@ export function EditorArea({
     id: noteDropTargetId ?? "editor-drop-open",
     disabled: disableNoteDrop
   });
-  const { isFileDropHover, destinationHint, dragHandlers } = useExternalMarkdownDrop({
+  const { isFileDropHover, destinationHint, dragHandlers, cancelPendingAutoOpen } = useExternalMarkdownDrop({
     destination: importDestination,
     onImportExternalMarkdownFiles,
-    onOpenExistingNote,
-    onImportCompleted: (result) => {
-      const importedNoteIds = result.importedNoteIds ?? [];
-      if (importedNoteIds.length === 0) return;
-      const latestImportedNoteId = importedNoteIds[importedNoteIds.length - 1];
-      if (latestImportedNoteId) {
-        onOpenImportedMarkdownNote?.(latestImportedNoteId);
+    onOpenImportedNote,
+    tryAutoOpenImportedNote: (importedId) => {
+      // noteId belongs to the editor that received this drop.
+      if (
+        !onAutoOpenImportedNote ||
+        useNoteStore.getState().selectedNoteId !== (noteId ?? null) ||
+        useViewStore.getState().isPresentationMode
+      ) {
+        return false;
       }
+      return onAutoOpenImportedNote(importedId) !== false;
     }
   });
+  // Leaving the original editor also invalidates its drop if the user comes back before the copy finishes.
+  useLayoutEffect(() => cancelPendingAutoOpen, [noteId, isPresentationMode, cancelPendingAutoOpen]);
 
   // 内部 note 被拖到编辑区上方时，也要显示遮罩；
   // 直接消费 dnd-kit 的 isOver + active.id，避免把"hover 状态"在组件外维护。
