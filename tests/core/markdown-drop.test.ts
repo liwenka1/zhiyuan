@@ -1028,6 +1028,29 @@ it("lets a user cancel a multi-file drop with just one indexed existing note", a
   expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
 });
 
+it("identifies each unavailable image by note while preserving the imported note count and actions", async () => {
+  const { namedFolder } = await renderFolders();
+  const unavailableImages = [
+    { noteName: "first.md", imagePath: "images/cover.png" },
+    { noteName: "second (1).md", imagePath: "other/cover.png" }
+  ];
+  importFiles.mockResolvedValueOnce({ importedCount: 1, skippedCount: 0, unavailableImages: [unavailableImages[0]] });
+  await dropFiles(namedFolder, "first.md");
+  expect(toast.success).toHaveBeenLastCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: i18n.t("note:externalDrop.imageUnavailable", { ...unavailableImages[0] }) })
+  );
+  importFiles.mockResolvedValueOnce({ importedCount: 2, skippedCount: 0, unavailableImages });
+  await dropFiles(namedFolder, "first.md", "second.md");
+  const details = await findViewButton(i18n.t("note:externalDrop.viewUnavailableImages", { count: 2 }));
+  expect(details.closest("[data-sonner-toast]")!.textContent).toContain(i18n.t("note:externalDrop.viewFolder"));
+  await clickViewButton(details);
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(Array.from(dialog.querySelectorAll("li"), (row) => row.textContent)).toEqual(
+    unavailableImages.map(({ imagePath, noteName }) => imagePath + noteName)
+  );
+});
+
 it("lists each saved name when several files are renamed in the same drop", async () => {
   const { namedFolder } = await renderFolders();
   const renamedFiles = [

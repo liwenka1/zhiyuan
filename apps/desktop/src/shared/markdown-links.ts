@@ -1,4 +1,4 @@
-import type { Image, Link, Root } from "mdast";
+import type { Definition, Image, Link, Root } from "mdast";
 import { decodeString } from "micromark-util-decode-string";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -13,7 +13,7 @@ import {
   isWorkspaceUncPath,
   localResourceUrl,
   splitResourceReference
-} from "@shared/resource-path";
+} from "./resource-path";
 
 export const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath).freeze();
 
@@ -27,11 +27,12 @@ interface PathEdit extends DestinationRange {
 }
 
 interface ParsedDestination extends DestinationRange {
+  type: "link" | "image" | "definition";
   linkEnd: number;
   url: string;
 }
 
-const destinationRanges = new WeakMap<Image | Link, DestinationRange>();
+const destinationRanges = new WeakMap<Image | Link | Definition, DestinationRange>();
 
 const destinationParser = markdownParser()
   .use(function (this: Processor) {
@@ -42,6 +43,12 @@ const destinationParser = markdownParser()
           resourceDestination(token) {
             const node = this.stack.at(-1);
             if (node?.type === "link" || node?.type === "image") {
+              destinationRanges.set(node, { start: token.start.offset, end: token.end.offset });
+            }
+          },
+          definitionDestination(token) {
+            const node = this.stack.at(-1);
+            if (node?.type === "definition") {
               destinationRanges.set(node, { start: token.start.offset, end: token.end.offset });
             }
           }
@@ -153,10 +160,16 @@ function scanPathEdits(
 
 function readDestinations(tree: Root): ParsedDestination[] {
   const links: ParsedDestination[] = [];
-  visit(tree, ["link", "image"] as const, (node) => {
+  const referencedImages = new Set<string>();
+  visit(tree, "imageReference", (node) => {
+    referencedImages.add(node.identifier);
+  });
+  visit(tree, ["link", "image", "definition"] as const, (node) => {
+    // CommonMark resolves each image reference to its first matching definition.
+    if (node.type === "definition" && !referencedImages.delete(node.identifier)) return;
     const range = destinationRanges.get(node);
     const linkEnd = node.position?.end.offset;
-    if (range && linkEnd !== undefined) links.push({ ...range, linkEnd, url: node.url });
+    if (range && linkEnd !== undefined) links.push({ ...range, type: node.type, linkEnd, url: node.url });
   });
   return links.sort((first, second) => first.start - second.start);
 }
@@ -214,8 +227,8 @@ function repairMarkdownPaths(markdown: string, workspacePath?: string | null) {
   return { markdown, links: original?.links, edits: [] };
 }
 
-export function getInlineMarkdownDestinations(markdown: string, workspacePath?: string | null) {
-  if (!markdown.includes("](")) return [];
+function getMarkdownDestinations(markdown: string, imagesOnly: boolean, workspacePath?: string | null) {
+  if (!markdown.includes(imagesOnly ? "![" : "](")) return [];
   const { links = readDestinations(destinationParser.parse(markdown)), edits } = repairMarkdownPaths(
     markdown,
     workspacePath
@@ -223,17 +236,27 @@ export function getInlineMarkdownDestinations(markdown: string, workspacePath?: 
   let shift = 0;
   let nextEdit = 0;
 
-  return links.map(({ start, end, url }) => {
-    // Nested labels can contain other links. Only destination offsets participate in the rewrite.
-    while (nextEdit < edits.length && edits[nextEdit].normalizedEnd <= start) {
-      const edit = edits[nextEdit++];
-      shift = edit.normalizedEnd - edit.end;
-    }
-    const sourceStart = start - shift;
-    const edit = edits[nextEdit];
-    const sourceEnd = edit?.normalizedStart === start ? edit.end : end - shift;
-    return { start: sourceStart, end: sourceEnd, originalUrl: markdown.slice(sourceStart, sourceEnd), url };
-  });
+  return links
+    .filter(({ type }) => (imagesOnly ? type !== "link" : type !== "definition"))
+    .map(({ start, end, url }) => {
+      // Nested labels can contain other links. Only destination offsets participate in the rewrite.
+      while (nextEdit < edits.length && edits[nextEdit].normalizedEnd <= start) {
+        const edit = edits[nextEdit++];
+        shift = edit.normalizedEnd - edit.end;
+      }
+      const sourceStart = start - shift;
+      const edit = edits[nextEdit];
+      const sourceEnd = edit?.normalizedStart === start ? edit.end : end - shift;
+      return { start: sourceStart, end: sourceEnd, originalUrl: markdown.slice(sourceStart, sourceEnd), url };
+    });
+}
+
+export function getInlineMarkdownDestinations(markdown: string, workspacePath?: string | null) {
+  return getMarkdownDestinations(markdown, false, workspacePath);
+}
+
+export function getMarkdownImageDestinations(markdown: string) {
+  return getMarkdownDestinations(markdown, true);
 }
 
 export function rewriteMarkdownDestinations<T extends DestinationRange>(

@@ -1,5 +1,5 @@
 import { markdownToHTML } from "@/lib/markdown-processor";
-import { normalizeMarkdownPaths } from "@/lib/markdown-links";
+import { normalizeMarkdownPaths } from "@shared/markdown-links";
 import { generateHTMLDocument } from "@/lib/markdown-to-html";
 import { splitMarkdownByHr } from "@/lib/markdown-splitter";
 import { generateWechatHTMLDocument } from "@/lib/wechat-html";

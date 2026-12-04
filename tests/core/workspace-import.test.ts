@@ -359,6 +359,167 @@ describe("Markdown file import remains discoverable", () => {
     expect(await readdir(workspace)).toEqual([]);
   });
 
+  it("keeps images portable after removing the source, preserves Markdown formatting and reports missing images", async () => {
+    const source = path.join(sourceDir, "guide.md");
+    const destination = path.join(workspace, "Archive");
+    const assets = path.join(destination, "assets");
+    await Promise.all([mkdir(path.join(sourceDir, "images")), mkdir(assets, { recursive: true })]);
+    const body = [
+      "\uFEFF# Guide",
+      '![cover](<images/封面 图.png?size=2#detail> "title")',
+      "![again][COVER]",
+      "",
+      "[cover]: images/%E5%B0%81%E9%9D%A2%20%E5%9B%BE.png 'reference title'",
+      "",
+      "![missing](missing.png)",
+      "[ordinary link](other.png)",
+      "~~~markdown",
+      "![example](example.png)",
+      "~~~",
+      "![online](https://example.org/remote.png)",
+      ""
+    ].join("\r\n");
+    await Promise.all([
+      writeFile(source, body),
+      writeFile(path.join(sourceDir, "images", "封面 图.png"), "external image"),
+      writeFile(path.join(assets, "封面 图.png"), "original image"),
+      writeFile(path.join(destination, "guide.md"), "original note")
+    ]);
+    const result = await handlers.get("workspace:importMarkdownFiles")!(event, [source], destination);
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        importedCount: 1,
+        skippedCount: 0,
+        unavailableImages: [{ noteName: "guide (1).md", imagePath: "missing.png" }]
+      }
+    });
+    expect(await readFile(source, "utf8")).toBe(body);
+    await rm(sourceDir, { recursive: true });
+    const savedUrl = "./assets/%E5%B0%81%E9%9D%A2%20%E5%9B%BE%20%281%29.png";
+    expect(await readFile(path.join(destination, "guide (1).md"), "utf8")).toBe(
+      body
+        .replace("<images/封面 图.png?size=2#detail>", savedUrl + "?size=2#detail")
+        .replace("images/%E5%B0%81%E9%9D%A2%20%E5%9B%BE.png", savedUrl)
+    );
+    expect(await readFile(path.join(assets, "封面 图 (1).png"), "utf8")).toBe("external image");
+    expect(await readFile(path.join(assets, "封面 图.png"), "utf8")).toBe("original image");
+    expect(await readdir(assets)).toHaveLength(2);
+    expect(await readFile(path.join(destination, "guide.md"), "utf8")).toBe("original note");
+  });
+
+  it("copies images from HTML src attributes and preserves example code and other attributes", async () => {
+    const note = path.join(sourceDir, "gallery.md");
+    const original = [
+      "<div>\r\n  <IMG alt='Cover' SRC = 'A&amp;B.png?x=1&amp;y=2#top'>\r\n</div>",
+      "",
+      '> <div>\r\n>   <img alt="nested"\r\n>     src="A&amp;B.png">\r\n> </div>',
+      "",
+      "- Gallery\r\n\r\n  <div>\r\n    <img src=A&amp;B.png>\r\n  </div>",
+      "",
+      "~~~html",
+      '<img src="example.png">',
+      "~~~"
+    ].join("\r\n");
+    await writeFile(note, original);
+    await writeFile(path.join(sourceDir, "A&B.png"), "image");
+    const result = await importFiles([note]);
+    expect(result).toMatchObject({ ok: true, value: { importedCount: 1, skippedCount: 0 } });
+    if (result.ok) expect(result.value.unavailableImages).toBeUndefined();
+    expect(await readFile(path.join(workspace, "gallery.md"), "utf8")).toBe(
+      original.replaceAll("A&amp;B.png", "./assets/A%26B.png")
+    );
+    expect(await readFile(path.join(workspace, "assets", "A&B.png"), "utf8")).toBe("image");
+  });
+
+  it("keeps different same-named pictures distinct across concurrent drops", async () => {
+    const other = path.join(root, "other");
+    await mkdir(other);
+    const sources = [sourceDir, other].map((dir) => path.join(dir, "note.md"));
+    for (const source of sources) {
+      await writeFile(source, "![cover](cover.png)");
+      await writeFile(path.join(path.dirname(source), "cover.png"), source);
+    }
+    const results = await Promise.all(sources.map((source) => importFiles([source])));
+    for (const [index, result] of results.entries()) {
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error.message);
+      const note = await readFile(result.value.importedPaths[0], "utf8");
+      const url = note.match(/^!\[cover\]\((.*)\)$/)![1];
+      expect(await readFile(path.resolve(workspace, decodeURIComponent(url)), "utf8")).toBe(sources[index]);
+    }
+  });
+
+  it("fits the collision suffix when a picture already uses the maximum filename length", async () => {
+    const fileName = "x".repeat(251) + ".png";
+    await mkdir(path.join(workspace, "assets"));
+    await writeFile(path.join(workspace, "assets", fileName), "original");
+    await writeFile(path.join(sourceDir, fileName), "new");
+    const source = path.join(sourceDir, "long.md");
+    await writeFile(source, "![cover](" + fileName + ")");
+    expect(await importFiles([source])).toMatchObject({ ok: true, value: { importedCount: 1 } });
+    const url = (await readFile(path.join(workspace, "long.md"), "utf8")).match(/^!\[cover\]\((.*)\)$/)![1];
+    expect(await readFile(path.resolve(workspace, decodeURIComponent(url)), "utf8")).toBe("new");
+    expect(await readFile(path.join(workspace, "assets", fileName), "utf8")).toBe("original");
+  });
+
+  it("includes only images inside the source directory and leaves a linked destination alone", async () => {
+    const note = path.join(sourceDir, "notes.md");
+    await writeFile(path.join(root, "outside.png"), "outside");
+    await symlink(path.join(root, "outside.png"), path.join(sourceDir, "alias.png"));
+    await symlink(root, path.join(workspace, "assets"));
+    await writeFile(path.join(sourceDir, "valid.png"), "inside");
+    await writeFile(note, "![up](../outside.png) ![alias](alias.png) ![valid](valid.png)");
+    const result = await importFiles([note]);
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        importedCount: 1,
+        unavailableImages: [
+          { noteName: "notes.md", imagePath: "../outside.png" },
+          { noteName: "notes.md", imagePath: "alias.png" }
+        ]
+      }
+    });
+    expect(await readdir(root)).not.toContain("valid.png");
+    expect(await readFile(path.join(workspace, "assets (1)", "valid.png"), "utf8")).toBe("inside");
+  });
+
+  it("stops during image copying and removes only the attachments of the unfinished note", async () => {
+    const note = path.join(sourceDir, "notes.md");
+    await writeFile(note, "![first](first.png) ![second](second.png)");
+    await Promise.all(["first.png", "second.png"].map((name) => writeFile(path.join(sourceDir, name), name)));
+    const copy = fs.promises.copyFile;
+    vi.spyOn(fs.promises, "copyFile").mockImplementation(async (source, target, mode) => {
+      await copy(source, target, mode);
+      if (source === path.join(sourceDir, "first.png")) caller.workspaceRevision += 1;
+    });
+    expect((await importFiles([note])).ok).toBe(false);
+    expect(await readdir(workspace)).toEqual([]);
+  });
+
+  it("rolls back private and published copies when the note cannot be saved, preserving other writers' files", async () => {
+    const note = path.join(sourceDir, "story.md");
+    const assets = path.join(workspace, "assets");
+    await mkdir(assets);
+    await writeFile(path.join(assets, "existing.png"), "original");
+    await writeFile(note, "![one](one.png) ![two](two.png)");
+    await Promise.all(["one.png", "two.png"].map((name) => writeFile(path.join(sourceDir, name), name)));
+    const link = fs.promises.link;
+    vi.spyOn(fs.promises, "link").mockImplementation(async (staged, target) => {
+      if (target !== path.join(workspace, "story.md")) return link(staged, target);
+      await writeFile(path.join(assets, "two.png"), "edited by another writer");
+      throw Object.assign(new Error("Disk full"), { code: "ENOSPC" });
+    });
+    expect(await importFiles([note])).toMatchObject({
+      ok: true,
+      value: { importedCount: 0, skippedFiles: [{ fileName: "story.md", reason: "copyFailed" }] }
+    });
+    expect(await readdir(workspace)).toEqual(["assets"]);
+    expect((await readdir(assets)).sort()).toEqual(["existing.png", "two.png"]);
+    expect(await readFile(path.join(assets, "two.png"), "utf8")).toBe("edited by another writer");
+  });
+
   it("allows note titles that only have a special meaning as directory names", async () => {
     const source = path.join(sourceDir, "dist.md");
     await writeFile(source, "a normal note");

@@ -108,7 +108,9 @@ export function useExternalMarkdownDrop({
       if (!isCurrentWorkspace()) return;
       const skippedCount = skippedBeforeImport.length + result.skippedCount;
       const skippedFiles = [...skippedBeforeImport, ...(result.skippedFiles ?? [])];
-      const options: ExternalToast = { description: describeMarkdownImport(t, skippedFiles, result.renamedFiles) };
+      const options: ExternalToast = {
+        description: describeMarkdownImport(t, skippedFiles, result.renamedFiles, result.unavailableImages)
+      };
       const allExisting =
         !result.importedCount && !skippedBeforeImport.length && result.alreadyInWorkspaceCount === sourcePaths.length;
       if (!result.importedCount && !allExisting) {

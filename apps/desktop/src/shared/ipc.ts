@@ -32,6 +32,11 @@ export interface RenamedMarkdownFile {
   savedName: string;
 }
 
+export interface UnavailableImportImage {
+  noteName: string;
+  imagePath: string;
+}
+
 export interface MarkdownImportResult {
   importedCount: number;
   skippedCount: number;
@@ -39,6 +44,7 @@ export interface MarkdownImportResult {
   importedPaths: string[];
   skippedFiles: SkippedMarkdownFile[];
   renamedFiles: RenamedMarkdownFile[];
+  unavailableImages?: UnavailableImportImage[];
 }
 
 export interface WorkspaceFolderInfo {

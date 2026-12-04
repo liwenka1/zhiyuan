@@ -24,6 +24,7 @@ import {
   type MarkdownImportResult,
   type RenamedMarkdownFile,
   type SkippedMarkdownFile,
+  type UnavailableImportImage,
   type ShortcutBinding,
   type ShortcutConfig,
   type ShortcutId,
@@ -39,6 +40,7 @@ import { registerWatcherHandlers } from "./watcher-handler";
 import { publicationLeases } from "../github/publication-leases";
 import { findOpenTargetWindow, focusAndSendExternalOpen } from "../external-open";
 import { resolveMarkdownOpenTarget, type MarkdownOpenTarget } from "../workspace/open-target";
+import { importMarkdownFile } from "../workspace/import-markdown";
 
 const pendingWorkspaceScans = new Map<number, symbol>();
 
@@ -182,28 +184,6 @@ function isApprovedWorkspacePath(workspacePath: string): boolean {
     .some((entry) => entry.workspacePath && normalize(entry.workspacePath) === normalized);
 }
 
-async function copyImportedMarkdown(
-  event: Electron.IpcMainInvokeEvent,
-  sourcePath: string,
-  targetDir: string,
-  fileName: string,
-  assertWorkspaceCurrent: () => void
-): Promise<string> {
-  const { name, ext } = path.parse(fileName);
-  for (let index = 0; index < 10_000; index++) {
-    const candidate = path.join(targetDir, index === 0 ? fileName : `${name} (${index})${ext}`);
-    assertWorkspaceCurrent();
-    assertPathInWorkspace(event, candidate, "workspace:importMarkdownFiles (candidate)");
-    try {
-      await fs.promises.copyFile(sourcePath, candidate, fs.constants.COPYFILE_EXCL);
-      return candidate;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-  }
-  throw new Error("Cannot resolve unique target file name");
-}
-
 /**
  * 注册工作区和文件系统相关的 IPC 处理器
  */
@@ -319,6 +299,7 @@ export function registerWorkspaceHandlers(): void {
       const importedPaths: string[] = [];
       const skippedFiles: SkippedMarkdownFile[] = [];
       const renamedFiles: RenamedMarkdownFile[] = [];
+      const unavailableImages: UnavailableImportImage[] = [];
       const workspaceScope = getCallerWorkspaceScope(event);
       const workspaceRoot = getCallerWorkspaceRoot(event);
       const assertWorkspaceCurrent = () => {
@@ -334,6 +315,10 @@ export function registerWorkspaceHandlers(): void {
       if (!(await fs.promises.stat(authorizedTargetDir)).isDirectory()) {
         throw new Error("The import destination is not a directory");
       }
+      const verifyTarget = (target: string) => {
+        assertWorkspaceCurrent();
+        assertPathInWorkspace(event, target, "workspace:importMarkdownFiles (candidate)");
+      };
 
       for (const sourcePath of sourcePaths) {
         assertWorkspaceCurrent();
@@ -362,14 +347,14 @@ export function registerWorkspaceHandlers(): void {
             continue;
           }
 
-          const targetPath = await copyImportedMarkdown(
-            event,
+          const { targetPath, unavailable } = await importMarkdownFile(
             authorizedSource,
             authorizedTargetDir,
             fileName,
-            assertWorkspaceCurrent
+            verifyTarget
           );
           const savedName = path.basename(targetPath);
+          for (const imagePath of unavailable) unavailableImages.push({ noteName: savedName, imagePath });
           // The renderer derives note IDs from the workspace path used by its scan.
           importedPaths.push(path.join(targetDir, savedName));
           if (savedName !== fileName) renamedFiles.push({ originalName: fileName, savedName });
@@ -386,7 +371,8 @@ export function registerWorkspaceHandlers(): void {
         alreadyInWorkspaceCount: skippedFiles.filter((file) => file.reason === "alreadyInWorkspace").length,
         importedPaths,
         skippedFiles,
-        renamedFiles
+        renamedFiles,
+        ...(unavailableImages.length ? { unavailableImages } : {})
       };
     }, "WORKSPACE_IMPORT_MARKDOWN_FILES_FAILED")
   );

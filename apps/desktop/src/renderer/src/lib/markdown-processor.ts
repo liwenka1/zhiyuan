@@ -18,7 +18,7 @@ import { iconButtonVariants } from "@/components/ui/button";
 import { markdownSanitizeSchema } from "./markdown-sanitize-config";
 import { createUrlTransformer } from "@shared";
 import { authorizeLocalResourcesInHtml } from "./local-resource";
-import { markdownParser, normalizeMarkdownPaths } from "./markdown-links";
+import { markdownParser, normalizeMarkdownPaths } from "@shared/markdown-links";
 
 type MermaidApi = typeof import("mermaid").default;
 let mermaidPromise: Promise<MermaidApi> | null = null;

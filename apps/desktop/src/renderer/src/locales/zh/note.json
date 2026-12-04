@@ -181,9 +181,12 @@
     "renamedTitle": "已改名的文件（{{count}}）",
     "viewImportDetails": "查看改名和跳过的文件",
     "importDetailsTitle": "导入明细",
+    "imageUnavailable": "「{{noteName}}」的图片未导入：{{imagePath}}",
+    "viewUnavailableImages": "查看 {{count}} 张未导入的图片",
+    "unavailableImagesTitle": "未导入的图片（{{count}}）",
     "unnamedFile": "未命名文件",
     "skipReasons": {
-      "unsupportedType": "仅支持 .md 文件",
+      "unsupportedType": "仅 .md 文件可作为笔记导入",
       "hiddenFile": "工作区会忽略以点开头的隐藏文件",
       "invalidName": "工作区不支持这个文件名，可改名后重试",
       "alreadyInWorkspace": "已在当前工作区",

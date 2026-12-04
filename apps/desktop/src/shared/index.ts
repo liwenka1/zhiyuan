@@ -23,6 +23,7 @@ export type {
   MarkdownImportResult,
   RenamedMarkdownFile,
   SkippedMarkdownFile,
+  UnavailableImportImage,
   WorkspaceFolderInfo
 } from "./ipc";
 export type { GitHubConfig, GitHubProjectConfigMap, GitHubIssuePushRequest, GitHubIssuePushResult } from "./github";

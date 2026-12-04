@@ -1,5 +1,5 @@
 import { createUrlTransformer, decodeLocalResourceUrl } from "@shared";
-import { getInlineMarkdownDestinations, rewriteMarkdownDestinations } from "./markdown-links";
+import { getInlineMarkdownDestinations, rewriteMarkdownDestinations } from "@shared/markdown-links";
 
 export interface MarkdownAsset {
   originalUrl: string;
