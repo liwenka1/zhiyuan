@@ -374,6 +374,11 @@ export function NoteList({
       <DropHoverMask visible={isFileDropHover} hint={destinationHint} bottomGapPx={8} />
 
       <div className="flex h-12 shrink-0 items-center justify-end gap-2 px-3">
+        {isImportingExternal && (
+          <span role="status" className="text-muted-foreground mr-auto truncate text-xs">
+            {t("externalDrop.importingHint")}
+          </span>
+        )}
         <Button
           variant="ghost"
           size="sm"
@@ -395,17 +400,7 @@ export function NoteList({
       </div>
 
       {/* 笔记列表 */}
-      <div
-        className={cn(
-          "relative flex-1 overflow-hidden transition-colors duration-200",
-          isImportingExternal && "pointer-events-none opacity-80"
-        )}
-      >
-        {isImportingExternal && (
-          <div className="border-divider bg-background/80 text-muted-foreground absolute top-2 right-2 left-2 z-10 rounded-md border px-2 py-1 text-center text-xs backdrop-blur-sm">
-            {t("externalDrop.importingHint")}
-          </div>
-        )}
+      <div className="relative flex-1 overflow-hidden">
         <ScrollArea className="h-full overflow-hidden" viewportRef={parentRef}>
           {notes.length === 0 ? (
             <motion.div
