@@ -18,19 +18,22 @@ function isSameEntry(current: BigIntStats, expected: BigIntStats): boolean {
   return expected.ino !== 0n && current.dev === expected.dev && current.ino === expected.ino;
 }
 
+export function isUnchangedFile(filePath: string, expected: BigIntStats): boolean {
+  const current = lstatSync(filePath, { bigint: true, throwIfNoEntry: false });
+  return (
+    !!current &&
+    isSameEntry(current, expected) &&
+    current.isFile() &&
+    expected.isFile() &&
+    current.size === expected.size &&
+    current.mtimeNs === expected.mtimeNs &&
+    current.ctimeNs === expected.ctimeNs
+  );
+}
+
 export function removePublishedFile(outputPath: string, expected: BigIntStats): void {
   try {
-    const current = lstatSync(outputPath, { bigint: true });
-    if (
-      isSameEntry(current, expected) &&
-      current.isFile() &&
-      expected.isFile() &&
-      current.size === expected.size &&
-      current.mtimeNs === expected.mtimeNs &&
-      current.ctimeNs === expected.ctimeNs
-    ) {
-      unlinkSync(outputPath);
-    }
+    if (isUnchangedFile(outputPath, expected)) unlinkSync(outputPath);
   } catch {
     // Leave files that have been moved, replaced, or edited by another writer.
   }
@@ -75,15 +78,28 @@ export async function publishStagedFile(
     : null;
 }
 
-export async function writeStagedFile(outputPath: string, content: string | Uint8Array): Promise<void> {
+export async function writeStagedFile(
+  outputPath: string,
+  content: string | Uint8Array,
+  options: { mode?: number; verifyDestination?: () => void; afterPublish?: () => void } = {}
+): Promise<void> {
   // A sibling file works in directories where the caller can create files but cannot create subdirectories.
   const stagedPath = path.join(path.dirname(outputPath), `.zhiyuan-${randomBytes(12).toString("hex")}.tmp`);
   const staged = await fs.open(stagedPath, "wx", 0o600);
   try {
     await fs.writeFile(staged, content);
-    if (process.platform !== "win32") await staged.chmod(0o666 & ~process.umask());
+    if (process.platform !== "win32") await staged.chmod(options.mode ?? 0o666 & ~process.umask());
     await staged.sync();
-    await publishStagedFile(stagedPath, outputPath);
+    const published = await publishStagedFile(stagedPath, outputPath, options.verifyDestination);
+    if (options.afterPublish) {
+      if (!published || !isUnchangedFile(outputPath, published)) throw new Error("The destination file changed");
+      try {
+        options.afterPublish();
+      } catch (error) {
+        removePublishedFile(outputPath, published);
+        throw error;
+      }
+    }
   } finally {
     const identity = await staged.stat({ bigint: true }).catch(() => null);
     if (identity) removePublishedFile(stagedPath, identity);

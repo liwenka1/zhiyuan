@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { constants, type Stats } from "node:fs";
 import * as path from "node:path";
-import { renameExclusive } from "../file-system/exclusive-rename";
+import { isExclusiveRenameUnsupported, renameExclusive } from "../file-system/exclusive-rename";
 import { writeStagedFile } from "../file-system/staged-output";
 import { publishDirectoryContents } from "./publish-directory";
 
@@ -13,7 +13,6 @@ export interface ExportDestination {
 const activeOverwrites = new Set<string>();
 const DESTINATION_CHANGED = "Export destination changed. Select it again to continue.";
 const DIRECTORY_EXISTS = "Export folder already exists. Choose a new folder name.";
-const UNSUPPORTED_RENAME_ERRORS = new Set(["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"]);
 
 async function getExistingOutput(outputPath: string): Promise<Stats | null> {
   try {
@@ -41,8 +40,7 @@ export async function writeExportDirectory<T>(
     const result = await prepare(stagingDirectory);
     try {
       await renameExclusive(stagingDirectory, outputPath).catch(async (error: unknown) => {
-        const code = (error as NodeJS.ErrnoException | null)?.code;
-        if (!code || !UNSUPPORTED_RENAME_ERRORS.has(code)) throw error;
+        if (!isExclusiveRenameUnsupported(error)) throw error;
         await publishDirectoryContents(stagingDirectory, outputPath);
       });
     } catch (error) {

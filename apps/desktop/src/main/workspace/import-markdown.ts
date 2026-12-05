@@ -92,7 +92,7 @@ export async function importMarkdownFile(source: string, targetDir: string, file
   const text = bytes.toString("utf8");
   if (!/!\[|<img[\s/>]/i.test(text)) return { targetPath: await copyOriginal(), unavailable: [] };
 
-  const { relativeImageLinks, importedImageUrl, rewriteMarkdownDestinations } = await import("./markdown-image-links");
+  const { relativeImageLinks, relativeImageUrl, rewriteMarkdownDestinations } = await import("./markdown-image-links");
   verify(targetDir);
   // The Markdown parser starts its offsets after a UTF-8 BOM. Keep it in the saved copy.
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
@@ -142,7 +142,7 @@ export async function importMarkdownFile(source: string, targetDir: string, file
           saved = path.relative(targetDir, savedPath);
           copied.set(from, saved);
         }
-        replacements.set(start, importedImageUrl(saved, suffix));
+        replacements.set(start, relativeImageUrl(saved, suffix));
       } catch {
         verify(targetDir);
         unavailable.add(imagePath);

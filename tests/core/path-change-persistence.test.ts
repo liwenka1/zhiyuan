@@ -234,6 +234,54 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     expect(await harness.state.moveNote("folder/a.md", "folder")).toEqual({ moved: false, reason: "same-folder" });
   });
 
+  it("keeps a moved draft and its save baseline pointed at the original images across multiple folders", async () => {
+    const oldPath = await addNote();
+    const sourceAssets = path.join(root, "assets");
+    const otherAssets = path.join(root, "dest", "assets");
+    await Promise.all([fs.mkdir(sourceAssets), fs.mkdir(otherAssets)]);
+    await fs.writeFile(path.join(sourceAssets, "cover.png"), "original cover");
+    await fs.writeFile(path.join(otherAssets, "cover.png"), "another cover");
+    await fs.writeFile(path.join(root, "dest", "a.md"), "existing note");
+    const lines = [
+      "\uFEFF# Local draft",
+      '![cover](./assets/cover.png "caption")',
+      "![diagram][diagram]",
+      "",
+      '[diagram]: <assets/图 1.svg#drawing> "diagram title"',
+      "",
+      "<img alt='photo' src='assets/a%26b.jpg?size=2&amp;x=1#part'>",
+      "",
+      "[an ordinary link](./assets/cover.png)",
+      "`![example](assets/cover.png)`",
+      "```md",
+      "<img src='assets/cover.png'>",
+      "```",
+      ""
+    ];
+    const draft = lines.join("\r\n");
+    harness.state.updateNoteContent(draft);
+    expect(await harness.state.moveNote("a.md", "dest")).toMatchObject({ moved: true, renamed: true });
+
+    const updated = [...lines];
+    updated[1] = '![cover](../assets/cover.png "caption")';
+    updated[4] = '[diagram]: ../assets/%E5%9B%BE%201.svg#drawing "diagram title"';
+    updated[6] = "<img alt='photo' src='../assets/a%26b.jpg?size=2&amp;x=1#part'>";
+    const expected = updated.join("\r\n");
+    for (const dir of ["dest", "folder"]) {
+      if (dir === "folder") {
+        expect(await harness.state.moveNote("dest/a (1).md", dir)).toMatchObject({ moved: true });
+      }
+      const id = dir + "/a (1).md";
+      expect(await fs.readFile(path.join(root, id), "utf8")).toBe(expected);
+      expect(harness.state.editorContent).toBe(expected);
+      expect(getLastSavedContent(id)).toBe(expected);
+    }
+    expect(await fs.readFile(path.join(root, "dest", "a.md"), "utf8")).toBe("existing note");
+    expect(await fs.readFile(path.join(sourceAssets, "cover.png"), "utf8")).toBe("original cover");
+    expect(await fs.readFile(path.join(otherAssets, "cover.png"), "utf8")).toBe("another cover");
+    expect(await fileSystem.exists(oldPath)).toBe(false);
+  });
+
   it("renames a directory with a clean nested note without writing the stale editor", async () => {
     const oldPath = await addNote("folder/child/a.md");
     await fs.writeFile(oldPath, "external nested draft");

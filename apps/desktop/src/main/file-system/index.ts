@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { shell } from "electron";
+import { moveMarkdownFile } from "../workspace/move-markdown";
 
 export class FileContentConflictError extends Error {
   readonly code = "FILE_CONTENT_CONFLICT";
@@ -170,13 +171,17 @@ export const fileSystem = {
   /**
    * 重命名文件
    */
-  async renameFile(oldPath: string, newPath: string): Promise<void> {
+  async renameFile(oldPath: string, newPath: string, verifyPaths?: () => void): Promise<void> {
     const caseOnly = await isCaseOnlyRename(oldPath, newPath);
     if ((await this.exists(newPath)) && !caseOnly) {
       throw new Error("Target file already exists");
     }
     if (caseOnly) {
       await renameCaseOnly(oldPath, newPath);
+      return;
+    }
+    if (path.dirname(oldPath) !== path.dirname(newPath) && path.extname(oldPath).toLowerCase() === ".md") {
+      await moveMarkdownFile(oldPath, newPath, verifyPaths);
       return;
     }
     await fs.promises.rename(oldPath, newPath);

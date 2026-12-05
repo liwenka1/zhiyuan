@@ -19,7 +19,7 @@ async function loadKoffi(): Promise<Pick<typeof import("koffi"), "load" | "errno
 }
 
 function renameError(code: string, details = code): NodeJS.ErrnoException {
-  return Object.assign(new Error(`Could not publish the export folder (${details}).`), { code });
+  return Object.assign(new Error(`Could not rename the filesystem entry (${details}).`), { code });
 }
 
 function wrapRename(rename: NativeRename, succeeded: (result: number) => boolean, failure: () => Error): Rename {
@@ -85,7 +85,11 @@ async function loadExclusiveRename(): Promise<Rename> {
   throw renameError("ENOTSUP");
 }
 
-/** Move a prepared directory to an absent destination on the same volume. */
+export function isExclusiveRenameUnsupported(error: unknown): boolean {
+  return ["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"].includes((error as NodeJS.ErrnoException | null)?.code ?? "");
+}
+
+/** Move a filesystem entry to an absent destination on the same volume. */
 export async function renameExclusive(source: string, destination: string): Promise<void> {
   if (source.includes("\0") || destination.includes("\0")) throw renameError("EINVAL");
   const rename = await (exclusiveRename ??= loadExclusiveRename());

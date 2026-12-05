@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ shell: { trashItem: vi.fn() } }));
 import { fileSystem } from "../../apps/desktop/src/main/file-system";
+import * as exclusiveRename from "../../apps/desktop/src/main/file-system/exclusive-rename";
 
 describe("atomic note writes", () => {
   let root: string;
@@ -134,6 +135,59 @@ describe("atomic note writes", () => {
     await mkdir(folderPath);
     await fileSystem.renameFolder(folderPath, path.join(root, "Notes"));
     expect((await readdir(root)).sort()).toEqual(["Note.md", "Notes"]);
+  });
+
+  it("keeps the source and rolls back the rebased copy if a move races an external edit", async () => {
+    const source = path.join(root, "note.md");
+    const dir = path.join(root, "dest");
+    const destination = path.join(dir, "note.md");
+    await mkdir(dir);
+    await writeFile(source, "![cover](./cover.png)");
+    const link = fs.promises.link.bind(fs.promises);
+    vi.spyOn(fs.promises, "link").mockImplementationOnce(async (from, to) => {
+      await link(from, to);
+      await writeFile(source, "externally edited");
+    });
+
+    await expect(fileSystem.renameFile(source, destination)).rejects.toThrow("source note changed");
+    expect(await readFile(source, "utf8")).toBe("externally edited");
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("preserves both notes if another writer creates the move destination", async () => {
+    const source = path.join(root, "note.md");
+    const dir = path.join(root, "dest");
+    const destination = path.join(dir, "note.md");
+    await mkdir(dir);
+    await writeFile(source, "![cover](./cover.png)");
+    const link = fs.promises.link.bind(fs.promises);
+    vi.spyOn(fs.promises, "link").mockImplementationOnce(async (from, to) => {
+      await writeFile(destination, "other note");
+      return link(from, to);
+    });
+
+    await expect(fileSystem.renameFile(source, destination)).rejects.toMatchObject({ code: "EEXIST" });
+    expect(await readFile(source, "utf8")).toBe("![cover](./cover.png)");
+    expect(await readFile(destination, "utf8")).toBe("other note");
+    expect(await readdir(dir)).toEqual(["note.md"]);
+  });
+
+  it("moves the original bytes when the volume cannot rename exclusively or hard-link", async () => {
+    const source = path.join(root, "note.MD");
+    const dir = path.join(root, "dest");
+    const destination = path.join(dir, "note.MD");
+    await mkdir(dir);
+    const bytes = Buffer.from([0xff, 0xfe, 0x21, 0x5b, 0x61, 0x5d]);
+    await writeFile(source, bytes, { mode: 0o600 });
+    const unsupported = Object.assign(new Error("Unsupported"), { code: "ENOTSUP" });
+    vi.spyOn(exclusiveRename, "renameExclusive").mockRejectedValueOnce(unsupported);
+    vi.spyOn(fs.promises, "link").mockRejectedValueOnce(unsupported);
+
+    await fileSystem.renameFile(source, destination);
+    expect(await readFile(destination)).toEqual(bytes);
+    if (process.platform !== "win32") expect((await stat(destination)).mode & 0o777).toBe(0o600);
+    expect(await readdir(root)).toEqual(["dest"]);
+    expect(await readdir(dir)).toEqual(["note.MD"]);
   });
 
   it("rejects a case-only rename when the destination identifies a different file", async () => {

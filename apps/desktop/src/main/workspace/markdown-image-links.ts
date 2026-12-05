@@ -65,7 +65,7 @@ export function relativeImageLinks(markdown: string) {
     });
 }
 
-export function importedImageUrl(relativePath: string, suffix: string): string {
+export function relativeImageUrl(relativePath: string, suffix: string): string {
   const escape = (c: string) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0");
   const encodedPath = relativePath
     .split(path.sep)
@@ -75,5 +75,5 @@ export function importedImageUrl(relativePath: string, suffix: string): string {
   const encodedSuffix = suffix
     .replaceAll("&", "&amp;")
     .replace(/[\s"'<>\\()]/g, (c) => encodeURIComponent(c).replace(/['()]/g, escape));
-  return "./" + encodedPath + encodedSuffix;
+  return (encodedPath.startsWith("../") ? "" : "./") + encodedPath + encodedSuffix;
 }

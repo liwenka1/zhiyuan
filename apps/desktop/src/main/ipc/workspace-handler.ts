@@ -531,7 +531,13 @@ export function registerWorkspaceHandlers(): void {
       const sourcePath = fs.realpathSync.native(oldPath);
       const finishChange = publicationLeases.beginPathChange(sourcePath);
       try {
-        const result = await fileSystem.renameFile(oldPath, newPath);
+        const result = await fileSystem.renameFile(oldPath, newPath, () => {
+          if (
+            getWorkspaceEntryPath(event, oldPath, "file:rename (source)") !== oldPath ||
+            getWorkspaceEntryPath(event, newPath, "file:rename (dest)") !== newPath
+          )
+            throw new Error("The note's workspace path changed");
+        });
         const destinationPath = fs.realpathSync.native(newPath);
         publicationLeases.completePathChange(sourcePath, destinationPath);
         return result;
