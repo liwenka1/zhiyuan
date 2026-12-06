@@ -234,6 +234,20 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     expect(await harness.state.moveNote("folder/a.md", "folder")).toEqual({ moved: false, reason: "same-folder" });
   });
 
+  it("fits a collision suffix when moving a note whose name already occupies 255 bytes", async () => {
+    const name = "x".repeat(252) + ".md";
+    const source = await addNote(name);
+    const existing = path.join(root, "dest", name);
+    await fs.writeFile(existing, "destination note");
+
+    expect(await harness.state.moveNote(name, "dest")).toMatchObject({ moved: true, renamed: true });
+    const newName = "x".repeat(248) + " (1).md";
+    expect(harness.state.notes[0].id).toBe("dest/" + newName);
+    expect(await fs.readFile(path.join(root, "dest", newName), "utf8")).toBe("original");
+    expect(await fs.readFile(existing, "utf8")).toBe("destination note");
+    expect(await fileSystem.exists(source)).toBe(false);
+  });
+
   it("keeps a moved draft and its save baseline pointed at the original images across multiple folders", async () => {
     const oldPath = await addNote();
     const sourceAssets = path.join(root, "assets");

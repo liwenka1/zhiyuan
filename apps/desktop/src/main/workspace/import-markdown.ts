@@ -1,6 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import fs, { type BigIntStats } from "node:fs";
 import path from "node:path";
+import { numberedFileName } from "@shared/file-name";
 import { isRelativePath } from "@shared/resource-path";
 import { publishStagedFile, removePublishedFile } from "../file-system/staged-output";
 import { getLocalMediaType } from "../security/local-file";
@@ -10,16 +11,16 @@ type VerifyTarget = (target: string) => void;
 
 async function withAvailableName<T>(requested: string, save: (candidate: string) => T | Promise<T>): Promise<T> {
   const { dir, name, ext } = path.parse(requested);
-  let stem = name;
+  let maxBytes: number | undefined;
   let index = 0;
   while (index < 10_000) {
-    const candidate = index ? path.join(dir, `${stem} (${index})${ext}`) : requested;
+    const candidate = index ? path.join(dir, numberedFileName(name, ext, index, maxBytes)) : requested;
     try {
       return await save(candidate);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "EEXIST") index++;
-      else if (code === "ENAMETOOLONG" && index && stem) stem = [...stem].slice(0, -1).join("");
+      else if (code === "ENAMETOOLONG" && index) maxBytes = Buffer.byteLength(path.basename(candidate)) - 1;
       else throw error;
     }
   }

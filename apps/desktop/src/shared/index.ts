@@ -33,7 +33,8 @@ export {
   isValidFileNameSegment,
   isValidWorkspaceEntryName,
   isValidWorkspaceFolderName,
-  normalizeFileNameSegment
+  normalizeFileNameSegment,
+  numberedFileName
 } from "./file-name";
 export { MAX_WORKSPACE_DEPTH, IGNORED_WORKSPACE_DIRECTORIES, isIgnoredWorkspaceDirectory } from "./workspace-policy";
 export type { GitHubAssetUploadRequest, GitHubAssetUploadResult } from "./github-assets";

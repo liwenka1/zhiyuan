@@ -3,6 +3,16 @@ import { isIgnoredWorkspaceDirectory } from "./workspace-policy";
 const INVALID_FILE_NAME_CHARS = /[\\/:*?"<>|]/;
 const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
+export function numberedFileName(stem: string, extension: string, index: number, maxBytes = 255): string {
+  const suffix = ` (${index})${extension}`;
+  const encoder = new TextEncoder();
+  const remaining = maxBytes - encoder.encode(suffix).length;
+  if (remaining < 0) throw new Error("The numbered file name is too long");
+  // encodeInto stops before a partial UTF-8 character and returns the corresponding JavaScript slice offset.
+  const { read } = encoder.encodeInto(stem, new Uint8Array(remaining));
+  return stem.slice(0, read) + suffix;
+}
+
 export function isValidFileNameSegment(value: string): boolean {
   const name = value.trim();
   if (!name || name !== value || name === "." || name === "..") return false;

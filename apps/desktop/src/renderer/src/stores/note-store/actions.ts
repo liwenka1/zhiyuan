@@ -14,7 +14,7 @@ import {
   hasPendingSave,
   setLastSavedContent
 } from "./persistence";
-import { isValidWorkspaceEntryName } from "@shared";
+import { isValidWorkspaceEntryName, numberedFileName } from "@shared";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./operation-guard";
 import { parseGitHubMetadata, stripGitHubMetadata } from "@/lib/github-metadata";
 import { joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
@@ -479,7 +479,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         while (await fileIpc.exists(resolvedFilePath)) {
           if (!isCurrentWorkspaceReady(workspacePath)) return { moved: false, reason: "no-workspace" as const };
           renamed = true;
-          resolvedFileName = `${baseName} (${index})${extension}`;
+          resolvedFileName = numberedFileName(baseName, extension, index);
           resolvedFilePath = joinWorkspacePath(targetFolder.path, resolvedFileName);
           index += 1;
         }

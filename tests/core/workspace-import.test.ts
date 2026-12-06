@@ -158,6 +158,50 @@ describe("Markdown file import remains discoverable", () => {
     ]);
   });
 
+  it("fits a two-digit collision suffix on a 255-byte note name without replacing any earlier copy", async () => {
+    const name = "n".repeat(252) + ".MD";
+    const source = path.join(sourceDir, name);
+    await writeFile(source, "new plain note");
+    const existing = [name, ...Array.from({ length: 9 }, (_, i) => "n".repeat(248) + ` (${i + 1}).MD`)];
+    for (const prior of existing) await writeFile(path.join(workspace, prior), "earlier copy");
+    const savedName = "n".repeat(247) + " (10).MD";
+
+    expect(await importFiles([source])).toMatchObject({
+      ok: true,
+      value: {
+        importedCount: 1,
+        skippedCount: 0,
+        renamedFiles: [{ originalName: name, savedName }],
+        importedPaths: [path.join(workspace, savedName)]
+      }
+    });
+    expect(await readFile(path.join(workspace, savedName), "utf8")).toBe("new plain note");
+    for (const prior of existing) expect(await readFile(path.join(workspace, prior), "utf8")).toBe("earlier copy");
+  });
+
+  it("preserves whole Unicode characters and imports the companion picture when a long note collides", async () => {
+    const prefix = "图".repeat(81) + "😀";
+    const name = prefix + "📌.md";
+    const source = path.join(sourceDir, name);
+    const savedName = prefix + " (1).md";
+    await writeFile(path.join(workspace, name), "old note");
+    await writeFile(source, "![cover](cover.png)");
+    await writeFile(path.join(sourceDir, "cover.png"), "new picture");
+
+    expect(await importFiles([source])).toMatchObject({
+      ok: true,
+      value: {
+        importedCount: 1,
+        skippedCount: 0,
+        renamedFiles: [{ originalName: name, savedName }],
+        importedPaths: [path.join(workspace, savedName)]
+      }
+    });
+    expect(await readFile(path.join(workspace, name), "utf8")).toBe("old note");
+    expect(await readFile(path.join(workspace, savedName), "utf8")).toBe("![cover](./assets/cover.png)");
+    expect(await readFile(path.join(workspace, "assets", "cover.png"), "utf8")).toBe("new picture");
+  });
+
   it("keeps the completed copy and stops the batch when a switch starts with the old workspace still bound", async () => {
     const first = path.join(sourceDir, "first.md");
     const second = path.join(sourceDir, "second.md");
