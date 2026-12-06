@@ -7,15 +7,13 @@ import { isUnchangedFile, writeStagedFile } from "../file-system/staged-output";
 async function rebaseImages(bytes: Buffer, from: string, to: string): Promise<string | undefined> {
   if ((!bytes.includes("![") && !bytes.includes("<")) || !isUtf8(bytes)) return;
   const { relativeImageLinks, relativeImageUrl, rewriteMarkdownDestinations } = await import("./markdown-image-links");
-  const text = bytes.toString("utf8");
-  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
-  const markdown = text.slice(bom.length);
+  const markdown = bytes.toString("utf8");
   const updated = rewriteMarkdownDestinations(markdown, relativeImageLinks(markdown), ({ imagePath, suffix }) => {
     const image = path.join(from, imagePath);
     if (path.join(to, imagePath) === image) return;
     return relativeImageUrl(path.relative(to, image), suffix);
   });
-  return updated === markdown ? undefined : bom + updated;
+  return updated === markdown ? undefined : updated;
 }
 
 export async function moveMarkdownFile(oldPath: string, newPath: string, verifyPaths?: () => void): Promise<void> {

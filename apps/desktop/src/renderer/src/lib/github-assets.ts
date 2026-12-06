@@ -23,15 +23,12 @@ export async function uploadMarkdownAssets(params: {
   const replacements = new Map<string, string>();
   const skipped: MarkdownAsset[] = [];
   const uploaded: MarkdownAsset[] = [];
-  const uploadedByPath = new Map<string, string>();
 
   const maxBytes = params.maxBytes ?? MAX_ASSET_BYTES;
 
   for (const asset of params.assets) {
     try {
-      const cached = uploadedByPath.get(asset.localPath);
-      if (cached) {
-        replacements.set(asset.originalUrl, cached);
+      if (replacements.has(asset.localPath)) {
         uploaded.push(asset);
         continue;
       }
@@ -53,8 +50,7 @@ export async function uploadMarkdownAssets(params: {
         continue;
       }
 
-      replacements.set(asset.originalUrl, result.rawUrl);
-      uploadedByPath.set(asset.localPath, result.rawUrl);
+      replacements.set(asset.localPath, result.rawUrl);
       uploaded.push(asset);
     } catch {
       skipped.push(asset);

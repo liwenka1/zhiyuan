@@ -1,9 +1,10 @@
 import { createUrlTransformer, decodeLocalResourceUrl } from "@shared";
-import { getInlineMarkdownDestinations, rewriteMarkdownDestinations } from "@shared/markdown-links";
+import { escapeMarkdownAssetUrl, getMarkdownAssetDestinations } from "@shared/markdown-asset-destinations";
+import { rewriteMarkdownDestinations } from "@shared/markdown-links";
 
 export interface MarkdownAsset {
-  originalUrl: string;
   localPath: string;
+  suffix: string;
   start: number;
   end: number;
 }
@@ -17,14 +18,18 @@ export function collectLocalMarkdownAssets(
   const resolve = createUrlTransformer(notePath, { syntax: "markdown", workspacePath });
   const resolveNative = createUrlTransformer(notePath, { workspacePath });
 
-  for (const destination of getInlineMarkdownDestinations(markdown, workspacePath)) {
-    const { originalUrl, start, end, url } = destination;
+  for (const { originalUrl, start, end, url, syntax } of getMarkdownAssetDestinations(markdown, {
+    includeLinks: true,
+    workspacePath
+  })) {
     // Repaired local destinations are already encoded. An intact wrapper can still enclose an external URL.
-    const quoted = /^["']/.test(url) ? originalUrl.match(/^(["'])(.*)\1$/) : null;
+    const quoted = syntax === "markdown" && /^["']/.test(url) ? originalUrl.match(/^(["'])(.*)\1$/) : null;
     const resource = quoted ? resolveNative(quoted[2].trim()) : resolve(url);
     if (!resource.startsWith("local-resource://")) continue;
     try {
-      assets.push({ originalUrl, localPath: decodeLocalResourceUrl(resource), start, end });
+      const local = new URL(resource);
+      if (local.searchParams.has("__window")) local.searchParams.delete("__window");
+      assets.push({ localPath: decodeLocalResourceUrl(resource), suffix: local.search + local.hash, start, end });
     } catch {
       // Ignore malformed resource URLs.
     }
@@ -37,7 +42,8 @@ export function replaceMarkdownAssetUrls(
   assets: readonly MarkdownAsset[],
   replacements: ReadonlyMap<string, string>
 ): string {
-  return rewriteMarkdownDestinations(markdown, assets, ({ originalUrl }) =>
-    replacements.get(originalUrl)?.replaceAll("(", "%28").replaceAll(")", "%29")
-  );
+  return rewriteMarkdownDestinations(markdown, assets, ({ localPath, suffix }) => {
+    const remote = replacements.get(localPath);
+    return remote === undefined ? undefined : escapeMarkdownAssetUrl(remote + suffix);
+  });
 }

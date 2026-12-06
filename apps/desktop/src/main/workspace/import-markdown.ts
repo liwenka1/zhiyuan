@@ -89,14 +89,11 @@ export async function importMarkdownFile(source: string, targetDir: string, file
   if ((!bytes.includes("![") && !bytes.includes("<")) || !isUtf8(bytes)) {
     return { targetPath: await copyOriginal(), unavailable: [] };
   }
-  const text = bytes.toString("utf8");
-  if (!/!\[|<img[\s/>]/i.test(text)) return { targetPath: await copyOriginal(), unavailable: [] };
+  const markdown = bytes.toString("utf8");
+  if (!/!\[|<img[\s/>]/i.test(markdown)) return { targetPath: await copyOriginal(), unavailable: [] };
 
   const { relativeImageLinks, relativeImageUrl, rewriteMarkdownDestinations } = await import("./markdown-image-links");
   verify(targetDir);
-  // The Markdown parser starts its offsets after a UTF-8 BOM. Keep it in the saved copy.
-  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
-  const markdown = text.slice(bom.length);
   const destinations = relativeImageLinks(markdown);
   const sourceDir = path.dirname(source);
   const copied = new Map<string, string>();
@@ -155,7 +152,7 @@ export async function importMarkdownFile(source: string, targetDir: string, file
       const stagedNote = path.join(staging.path, "note");
       verifyDirectory(staging);
       const updated = rewriteMarkdownDestinations(markdown, destinations, ({ start }) => replacements.get(start));
-      await fs.promises.writeFile(stagedNote, bom + updated, { flag: "wx" });
+      await fs.promises.writeFile(stagedNote, updated, { flag: "wx" });
       targetPath = await withAvailableName(requested, async (candidate) => {
         await publishStagedFile(stagedNote, candidate, () => {
           verifyDirectory(assets);

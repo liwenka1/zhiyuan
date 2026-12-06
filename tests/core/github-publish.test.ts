@@ -143,6 +143,68 @@ describe("GitHub publishing", () => {
     );
   });
 
+  it("publishes referenced and HTML images alongside inline attachments and preserves their individual fragments", async () => {
+    const lines = [
+      "\uFEFF# Pictures",
+      "![inline](./chart.svg#inline)",
+      "",
+      "![first][chart] ![second][chart]",
+      "",
+      '[chart]: <./chart.svg?x=1&amp;y=2#ref> "caption"',
+      "[chart]: ignored-duplicate.svg",
+      "[unused]: ignored-unused.svg",
+      "",
+      "> <div>",
+      ">   <img alt='html' src='./chart.svg?__window=private#html'>",
+      ">   <img src=./a&amp;b.png>",
+      "> </div>",
+      "",
+      "[guide](./guide.pdf)",
+      "",
+      "![web](https://example.com/remote.png)",
+      "`<img src='./example.png'>`",
+      "<!-- <img src='./comment.png'> -->",
+      "",
+      "```md",
+      "![literal][chart]",
+      "<img src='./code.png'>",
+      "```"
+    ];
+    noteState.notes[0].content = lines.join("\r\n");
+    const remote = "https://raw.githubusercontent.com/owner/repo/main/assets/";
+    uploadMock.mockImplementation(async ({ localPath }: { localPath: string }) => ({
+      rawUrl: remote + encodeURIComponent(localPath.slice("/workspace/".length))
+    }));
+
+    await createHandlers().handlePushToGitHub({ id: "note.md", title: "note" });
+
+    expect(uploadMock.mock.calls.map(([payload]) => payload.localPath)).toEqual([
+      "/workspace/chart.svg",
+      "/workspace/a&b.png",
+      "/workspace/guide.pdf"
+    ]);
+    const expected = [...lines];
+    expected[1] = "![inline](" + remote + "chart.svg#inline)";
+    expected[5] = "[chart]: " + remote + 'chart.svg?x=1&amp;y=2#ref "caption"';
+    expected[10] = ">   <img alt='html' src='" + remote + "chart.svg#html'>";
+    expected[11] = ">   <img src=" + remote + "a%26b.png>";
+    expected[14] = "[guide](" + remote + "guide.pdf)";
+    expect(pushMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body: expected.join("\r\n") }));
+  });
+
+  it.each([
+    ["![photo][]\n\n[photo]: ./missing.png", "/workspace/missing.png"],
+    ["<img src='./missing.png'>", "/workspace/missing.png"]
+  ])("stops before creating an issue when its only image cannot be uploaded", async (content, localPath) => {
+    noteState.notes[0].content = content;
+    uploadMock.mockResolvedValueOnce({ skipped: true });
+
+    await createHandlers().handlePushToGitHub({ id: "note.md", title: "note" });
+
+    expect(uploadMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ localPath }));
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
   it("uploads quoted local destinations with spaces after literal filename delimiters", async () => {
     const filename = "figure#version two.png";
     const rawUrl = "https://raw.githubusercontent.com/owner/repo/main/assets/figure%23version%20two.png";

@@ -227,8 +227,8 @@ function repairMarkdownPaths(markdown: string, workspacePath?: string | null) {
   return { markdown, links: original?.links, edits: [] };
 }
 
-function getMarkdownDestinations(markdown: string, imagesOnly: boolean, workspacePath?: string | null) {
-  if (!markdown.includes(imagesOnly ? "![" : "](")) return [];
+export function getMarkdownDestinations(markdown: string, includeLinks: boolean, workspacePath?: string | null) {
+  if (!markdown.includes("![") && !(includeLinks && markdown.includes("]("))) return [];
   const { links = readDestinations(destinationParser.parse(markdown)), edits } = repairMarkdownPaths(
     markdown,
     workspacePath
@@ -237,7 +237,7 @@ function getMarkdownDestinations(markdown: string, imagesOnly: boolean, workspac
   let nextEdit = 0;
 
   return links
-    .filter(({ type }) => (imagesOnly ? type !== "link" : type !== "definition"))
+    .filter(({ type }) => includeLinks || type !== "link")
     .map(({ start, end, url }) => {
       // Nested labels can contain other links. Only destination offsets participate in the rewrite.
       while (nextEdit < edits.length && edits[nextEdit].normalizedEnd <= start) {
@@ -247,16 +247,8 @@ function getMarkdownDestinations(markdown: string, imagesOnly: boolean, workspac
       const sourceStart = start - shift;
       const edit = edits[nextEdit];
       const sourceEnd = edit?.normalizedStart === start ? edit.end : end - shift;
-      return { start: sourceStart, end: sourceEnd, originalUrl: markdown.slice(sourceStart, sourceEnd), url };
+      return { start: sourceStart, end: sourceEnd, url };
     });
-}
-
-export function getInlineMarkdownDestinations(markdown: string, workspacePath?: string | null) {
-  return getMarkdownDestinations(markdown, false, workspacePath);
-}
-
-export function getMarkdownImageDestinations(markdown: string) {
-  return getMarkdownDestinations(markdown, true);
 }
 
 export function rewriteMarkdownDestinations<T extends DestinationRange>(

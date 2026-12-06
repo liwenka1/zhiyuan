@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { shellIpc, fileIpc, githubIpc, configIpc } from "@/ipc";
 import { exportIpc } from "@/ipc/export";
 import { getGitHubIssueNumberForRepository, upsertGitHubMetadata } from "@/lib/github-metadata";
-import { collectLocalMarkdownAssets, replaceMarkdownAssetUrls } from "@/lib/markdown-assets";
 import { uploadMarkdownAssets } from "@/lib/github-assets";
 import { clearDebouncedSave, clearPendingSave } from "@/stores/note-store/persistence";
 import { beginPublishing, isEditingBlocked, waitForFileOperations } from "@/stores/note-store/operation-guard";
@@ -269,25 +268,28 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
       }
 
       const title = fullNote.fileName.replace(/\.md$/i, "");
-      const assets = collectLocalMarkdownAssets(fullNote.content, fullNote.filePath, sourceWorkspacePath);
       let body = fullNote.content;
 
-      if (assets.length > 0) {
-        const { replacements, skipped, uploaded } = await uploadMarkdownAssets({
-          assets,
-          projectKey: currentConfig.projectKey,
-          owner: currentConfig.owner,
-          repo: currentConfig.repo,
-          token: "",
-          noteId: fullNote.id
-        });
-        body = replaceMarkdownAssetUrls(body, assets, replacements);
-        if (uploaded.length > 0) {
-          toast.success(t("github.assetsUploaded", { count: uploaded.length }));
-        }
-        if (skipped.length > 0) {
-          toast.error(t("errors.githubAssetsSkipped", { count: skipped.length }));
-          return;
+      if (/!\[|\]\(|<img[\s/>]/i.test(body)) {
+        const { collectLocalMarkdownAssets, replaceMarkdownAssetUrls } = await import("@/lib/markdown-assets");
+        const assets = collectLocalMarkdownAssets(body, fullNote.filePath, sourceWorkspacePath);
+        if (assets.length) {
+          const { replacements, skipped, uploaded } = await uploadMarkdownAssets({
+            assets,
+            projectKey: currentConfig.projectKey,
+            owner: currentConfig.owner,
+            repo: currentConfig.repo,
+            token: "",
+            noteId: fullNote.id
+          });
+          body = replaceMarkdownAssetUrls(body, assets, replacements);
+          if (uploaded.length > 0) {
+            toast.success(t("github.assetsUploaded", { count: uploaded.length }));
+          }
+          if (skipped.length > 0) {
+            toast.error(t("errors.githubAssetsSkipped", { count: skipped.length }));
+            return;
+          }
         }
       }
 
