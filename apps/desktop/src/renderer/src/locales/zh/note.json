@@ -62,6 +62,7 @@
     "clipboardCancel": "取消",
     "copyFullTextSuccess": "已复制「{{title}}」全文",
     "copyFullTextFailed": "复制全文失败",
+    "wechatReferences": "参考链接",
     "wechatSuccess": "已复制到剪贴板，可直接粘贴到微信公众号编辑器",
     "wechatFailed": "复制到微信公众号失败"
   },

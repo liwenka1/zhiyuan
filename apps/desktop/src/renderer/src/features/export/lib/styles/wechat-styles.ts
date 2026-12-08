@@ -97,6 +97,11 @@ export function generateWechatStyles(colors: ThemeColors, options?: { baseFontSi
       text-decoration: underline;
     }
 
+    .wechat-link-references p {
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+
     /* 加粗 */
     strong {
       color: ${colors.strongColor};

@@ -62,6 +62,7 @@
     "clipboardCancel": "Cancel",
     "copyFullTextSuccess": "Copied all of “{{title}}”",
     "copyFullTextFailed": "Could not copy the full note",
+    "wechatReferences": "References",
     "wechatSuccess": "Copied to clipboard, paste it to WeChat editor",
     "wechatFailed": "Failed to copy to WeChat"
   },
