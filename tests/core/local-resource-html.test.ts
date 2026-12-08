@@ -333,6 +333,38 @@ describe("rendered local resource capabilities", () => {
     }
   });
 
+  it("resolves references across page breaks in paginated exports", async () => {
+    const dom = new JSDOM();
+    vi.stubGlobal("DOMParser", dom.window.DOMParser);
+    const { buildExportDocumentsBySections } = await import("@/features/export/lib/export-pipeline");
+    const note = {
+      id: "report.md",
+      title: "Report",
+      filePath: "/workspace/report.md",
+      content: [
+        "[guide]: https://example.org/guide?q=a&v=2#start",
+        "---",
+        "![Cover][image] and [Guide][guide]. Also see the footnote[^extra].",
+        "---",
+        "A second [Guide][guide].",
+        "[guide]: https://example.org/ignored",
+        "[image]: ./cover.png",
+        "[^extra]: Footnote with a [link][guide]."
+      ].join("\n\n")
+    };
+    const pages = (await buildExportDocumentsBySections(note, "pdf", "default")).map((html) =>
+      new DOMParser().parseFromString(html, "text/html")
+    );
+    expect(pages.length).toBe(2);
+    expect(pages[0].querySelector('img[alt="Cover"]')?.getAttribute("src")).toContain("cover.png");
+    expect(pages[0].body.textContent).toContain("Footnote with a link.");
+    expect(pages[1].body.textContent).not.toContain("Footnote with a link.");
+    for (const page of pages)
+      expect(page.querySelector('a[href^="https:"]')?.getAttribute("href")).toBe(
+        "https://example.org/guide?q=a&v=2#start"
+      );
+  });
+
   it("authorizes media, links and CSS after rendering and replaces stale capabilities", () => {
     const dom = new JSDOM();
     vi.stubGlobal("DOMParser", dom.window.DOMParser);

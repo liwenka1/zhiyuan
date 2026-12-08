@@ -3,10 +3,12 @@
  * 按分割线（thematic break）分割 Markdown 内容
  */
 
-import { unified } from "unified";
-import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
-import type { Root, Content } from "mdast";
+import type { Root, Definition, FootnoteDefinition } from "mdast";
+import { visit } from "unist-util-visit";
+import { markdownParser } from "@shared/markdown-links";
+
+const processor = markdownParser().use(remarkStringify);
 
 /**
  * 按分割线分割 Markdown
@@ -14,36 +16,40 @@ import type { Root, Content } from "mdast";
  * @returns 分割后的 Markdown 数组
  */
 export function splitMarkdownByHr(markdown: string): string[] {
-  // 解析 Markdown 为 AST
-  const ast = unified().use(remarkParse).parse(markdown) as Root;
+  const ast = processor.parse(markdown);
+  const definitions = new Map<string, Definition | FootnoteDefinition>();
+  visit(ast, ["definition", "footnoteDefinition"] as const, (node) => {
+    const key = `${node.type}:${node.identifier}`;
+    if (!definitions.has(key)) definitions.set(key, node);
+  });
 
-  const sections: Content[][] = [];
-  let currentSection: Content[] = [];
-
-  // 遍历 AST 节点
+  const sections: Root[] = [];
+  let page: Root = { type: "root", children: [] };
   for (const node of ast.children) {
     if (node.type === "thematicBreak") {
-      // 遇到分割线，保存当前分片并开始新分片
-      if (currentSection.length > 0) {
-        sections.push(currentSection);
-        currentSection = [];
-      }
-    } else {
-      currentSection.push(node);
+      if (page.children.length) sections.push(page);
+      page = { type: "root", children: [] };
+    } else if (node.type !== "definition" && node.type !== "footnoteDefinition") {
+      page.children.push(node);
     }
   }
+  if (page.children.length) sections.push(page);
 
-  // 保存最后一个分片
-  if (currentSection.length > 0) {
-    sections.push(currentSection);
-  }
-
-  // 将每个分片转换回 Markdown
   return sections.map((section) => {
-    const sectionAst: Root = {
-      type: "root",
-      children: section
+    // References are scoped to the original note. Give each page the definitions it uses,
+    // including any links, images or other footnotes referenced inside its footnotes.
+    const needed = new Set<Definition | FootnoteDefinition>();
+    const collectReferences = (tree: Root | FootnoteDefinition) => {
+      visit(tree, ["linkReference", "imageReference", "footnoteReference"] as const, (node) => {
+        const type = node.type === "footnoteReference" ? "footnoteDefinition" : "definition";
+        const definition = definitions.get(`${type}:${node.identifier}`);
+        if (definition) needed.add(definition);
+      });
     };
-    return unified().use(remarkStringify).stringify(sectionAst);
+    collectReferences(section);
+    for (const definition of needed) {
+      if (definition.type === "footnoteDefinition") collectReferences(definition);
+    }
+    return processor.stringify({ type: "root", children: [...needed, ...section.children] });
   });
 }
