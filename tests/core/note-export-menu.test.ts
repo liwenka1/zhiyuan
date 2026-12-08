@@ -2,7 +2,7 @@
 
 import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { EditorToolbar } from "@/features/editor/components/editor-toolbar";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
@@ -29,7 +29,16 @@ vi.mock("@tanstack/react-virtual", () => ({
   })
 }));
 
-const entries = ["file context menu", "editor toolbar"] as const;
+const entries = ["other file context menu", "current file context menu", "editor toolbar"] as const;
+const menuCases = [
+  [zhNote.contextMenu.exportAsHTML, "html"],
+  [zhNote.contextMenu.exportAsPDF, "pdf"],
+  [zhNote.contextMenu.exportAsPDFPages, "pdf-pages"],
+  [zhNote.contextMenu.exportAsImage, "image"],
+  [zhNote.contextMenu.exportAsImagePages, "image-pages"],
+  [zhNote.contextMenu.copyToWechat, "copyToWechat"],
+  [zhNote.contextMenu.copyFullText, "copyFullText"]
+] as const;
 const notes = ["A/index.md", "B/index.md"].map((id) => ({
   id,
   title: "index",
@@ -93,8 +102,8 @@ afterEach(async () => {
 
 async function openMenu(entry: (typeof entries)[number]) {
   await act(() => {
-    if (entry === "file context menu") {
-      const row = container.querySelectorAll("[data-note-item]")[1];
+    if (entry !== "editor toolbar") {
+      const row = container.querySelectorAll("[data-note-item]")[entry === "current file context menu" ? 0 : 1];
       row.querySelector("button")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
     } else {
       container.querySelector<HTMLElement>(`button[aria-label="${zhEditor.toolbar.more}"]`)!.click();
@@ -107,31 +116,21 @@ function exportItems() {
   return [...document.querySelectorAll<HTMLElement>('[data-slot="context-menu-sub-content"] [role="menuitem"]')];
 }
 
-it.each(entries)("runs all seven export actions on the target of the %s", async (entry) => {
-  const { contextMenu } = zhNote;
-  const labels = [
-    contextMenu.exportAsHTML,
-    contextMenu.exportAsPDF,
-    contextMenu.exportAsPDFPages,
-    contextMenu.exportAsImage,
-    contextMenu.exportAsImagePages,
-    contextMenu.copyToWechat,
-    contextMenu.copyFullText
-  ];
-  for (const label of labels) {
+describe.each(entries)("%s", (entry) => {
+  it.each(menuCases)("runs %s on the intended note", async (label, action) => {
     const trigger = await openMenu(entry);
     await act(() => trigger.click());
     const items = exportItems();
-    expect(items.map((item) => item.textContent)).toEqual(labels);
+    expect(items.map((item) => item.textContent)).toEqual(menuCases.map(([name]) => name));
     await act(() => items.find((item) => item.textContent === label)!.click());
-  }
-  const target = entry === "file context menu" ? notes[1] : { ...notes[0], content: draft };
-  expect(exporter.exportNote.mock.calls).toEqual(
-    ["html", "pdf", "pdf-pages", "image", "image-pages"].map((format) => [target, format])
-  );
-  expect(exporter.copyToWechat).toHaveBeenCalledExactlyOnceWith(target);
-  expect(exporter.copyFullText).toHaveBeenCalledExactlyOnceWith(target);
-  expect(useNoteStore.getState().selectedNoteId).toBe(notes[0].id);
+    const target = entry === "other file context menu" ? notes[1] : { ...notes[0], content: draft };
+    if (action === "copyFullText" || action === "copyToWechat") {
+      expect(exporter[action]).toHaveBeenCalledExactlyOnceWith(target);
+    } else {
+      expect(exporter.exportNote).toHaveBeenCalledExactlyOnceWith(target, action);
+    }
+    expect(useNoteStore.getState().selectedNoteId).toBe(notes[0].id);
+  });
 });
 
 it.each(entries)("keeps editor shortcuts out of keyboard navigation in the %s", async (entry) => {
