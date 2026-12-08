@@ -9,8 +9,8 @@ on:
       # >>> release-input:begin
       # 由 scripts/sync-release-input.mjs 在每次正式发布后自动维护，请勿手改
       version:
-        description: "Version to release, without the leading v. Last released: 0.0.7"
-        default: "0.0.8"
+        description: "Version to release, without the leading v. Last released: 0.1.1"
+        default: "0.1.2"
         required: true
         type: string
       # <<< release-input:end
