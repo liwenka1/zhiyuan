@@ -65,13 +65,20 @@ describe("WeChat clipboard link references", () => {
       [
         `[https://example.org/\nguide](${guide})`,
         `<a href="${guide}"><span>https:</span>//example.org/<br>guide</a>`,
+        `<a href="${guide}"><span>https:</span>//example.org/<span style="display:block">guide</span></a>`,
         '<a href="https://example.org/team guide?q=a b#top">团队指南</a>',
         `[https://example.org/team guide?q=a b#top](${team})`,
         "<https://example.org/指南>"
       ].join("\n\n")
     );
     for (const link of doc.querySelectorAll("a")) link.replaceWith(...link.childNodes);
-    expect([...doc.querySelectorAll("sup")].map((marker) => marker.textContent)).toEqual(["[1]", "[1]", "[2]", "[2]"]);
+    expect([...doc.querySelectorAll("sup")].map((marker) => marker.textContent)).toEqual([
+      "[1]",
+      "[1]",
+      "[1]",
+      "[2]",
+      "[2]"
+    ]);
     expect([...doc.querySelectorAll("section p")].map((entry) => entry.lastChild?.textContent)).toEqual([guide, team]);
   });
 
@@ -124,5 +131,29 @@ describe("WeChat clipboard link references", () => {
     expect(doc.querySelector("a")?.textContent).toBe(bare);
     expect(doc.body.textContent?.split(bare)).toHaveLength(2);
     expect(doc.querySelector("sup, section")).toBeNull();
+  });
+
+  it("copies only visible draft content even if the receiving editor drops HTML attributes", async () => {
+    const guide = "https://example.org/guide?q=1&v=2#part";
+    const doc = await wechatDocument(
+      [
+        '<div hidden><a href="https://example.org/draft1">Draft one</a></div>',
+        '<a href="https://example.org/draft2" style="display: none !important">Draft two</a>',
+        `<p style="visibility:hidden">Draft three <a style="visibility:visible" href="${guide}">Guide</a></p>`,
+        "[ <span hidden>Draft four</span> ](https://example.org/draft4)",
+        '<span style="opacity:0"><a style="visibility:visible" href="https://example.org/draft5">Draft five</a></span>',
+        `[Again](${guide})`
+      ].join("\n\n")
+    );
+    for (const link of doc.querySelectorAll("a")) link.replaceWith(...link.childNodes);
+    for (const element of doc.body.querySelectorAll("[style], [hidden]")) {
+      element.removeAttribute("style");
+      element.removeAttribute("hidden");
+    }
+    expect(doc.body.textContent).not.toMatch(/draft/i);
+    expect([...doc.querySelectorAll("sup")].map((marker) => marker.textContent)).toEqual(["[1]", "[1]"]);
+    expect([...doc.querySelectorAll(".wechat-link-references p")].map((entry) => entry.lastChild?.textContent)).toEqual(
+      [guide]
+    );
   });
 });

@@ -54,7 +54,14 @@ function readLinkLabel(link: Element): { text: string; hasMedia: boolean } | und
         element.querySelector(':scope > .katex-mathml annotation[encoding="application/x-tex"]')?.textContent ?? null;
     }
     if (replacement === null) {
+      // A block inside the label also splits the copyable address when links are unwrapped.
+      const display = (element as HTMLElement).style?.display;
+      const block = display
+        ? /^(block|flow-root|flex|grid|list-item|table)( |$)/.test(display)
+        : element.matches("div, p, section, blockquote, ul, ol, li, table, h1, h2, h3, h4, h5, h6");
+      if (block) parts.push("\n");
       element.childNodes.forEach(read);
+      if (block) parts.push("\n");
     } else if (isVisible(element)) {
       parts.push(replacement);
       if (element.localName !== "br") hasMedia = true;

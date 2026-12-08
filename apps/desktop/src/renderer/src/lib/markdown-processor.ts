@@ -11,7 +11,7 @@ import rehypeSlug from "rehype-slug";
 import rehypePrettyCode from "rehype-pretty-code";
 import rehypeKatex from "rehype-katex";
 import rehypeStringify from "rehype-stringify";
-import type { Root, Element } from "hast";
+import type { Root, Element, RootContent } from "hast";
 import type { Root as MarkdownRoot } from "mdast";
 import { visit } from "unist-util-visit";
 import { iconButtonVariants } from "@/components/ui/button";
@@ -215,6 +215,40 @@ function rehypeResolveResourcePaths(notePath?: string, workspacePath?: string | 
   };
 }
 
+// The receiving editor can discard styles and attributes. Decide which authored content
+// is visible before sanitization discards those attributes, without expanding the HTML allowlist.
+function rehypeVisibleClipboardContent() {
+  let style: CSSStyleDeclaration | undefined;
+  function keep(node: RootContent, visible: boolean): boolean {
+    if (node.type !== "element") return visible;
+    if (node.properties.hidden) return false;
+    if (typeof node.properties.style === "string") {
+      style ??= new DOMParser().parseFromString("", "text/html").createElement("span").style;
+      style.cssText = node.properties.style;
+      if (style.display === "none" || style.contentVisibility === "hidden" || parseFloat(style.opacity) === 0) {
+        return false;
+      }
+      if (style.visibility === "hidden" || style.visibility === "collapse") visible = false;
+      if (style.visibility === "visible" || style.visibility === "initial") visible = true;
+      // Descendants can restore visibility. Materialize that choice even on tags whose style gets stripped.
+      if (style.visibility) {
+        style.removeProperty("visibility");
+        node.properties.style = style.cssText;
+      }
+    }
+    const previous = node.children;
+    node.children = previous.filter((child) => keep(child, visible));
+    if (!visible || node.children.length !== previous.length) {
+      // A link with only hidden descendants and whitespace must not become a numbered empty link.
+      return node.children.some((child) => child.type === "element" || (child.type === "text" && child.value.trim()));
+    }
+    return true;
+  }
+  return (tree: Root) => {
+    tree.children = tree.children.filter((child) => keep(child, true));
+  };
+}
+
 export interface MarkdownToHTMLOptions {
   /** 笔记文件路径（可选），用于解析相对资源路径 */
   notePath?: string;
@@ -225,6 +259,7 @@ export interface MarkdownToHTMLOptions {
   /** 是否为代码块注入复制按钮（仅预览） */
   enableCopyButton?: boolean;
   allowExternalMedia?: boolean;
+  visibleClipboardContentOnly?: boolean;
 }
 
 /**
@@ -246,7 +281,9 @@ export async function markdownToHTML(markdown: string, options?: MarkdownToHTMLO
       .use(remarkBreaks) // 支持换行
       .use(remarkResolveResourcePaths, notePath, workspacePath)
       .use(remarkRehype, { allowDangerousHtml: true }) // 转换为 HTML AST
-      .use(rehypeRaw) // 支持原始 HTML
+      .use(rehypeRaw); // 支持原始 HTML
+    if (opts.visibleClipboardContentOnly) processor.use(rehypeVisibleClipboardContent);
+    processor
       .use(rehypeResolveResourcePaths, notePath, workspacePath)
       .use(rehypeSanitize, markdownSanitizeSchema) // 安全过滤：移除恶意脚本，保留安全的 HTML
       .use(rehypeSlug); // 为标题添加 id

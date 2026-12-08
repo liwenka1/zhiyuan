@@ -98,6 +98,7 @@ export async function buildWechatDocument(
   const htmlBody = await markdownToHTML(note.content, {
     notePath: note.filePath,
     workspacePath: useWorkspaceStore.getState().workspacePath,
+    visibleClipboardContentOnly: true,
     enableCopyButton: false
   });
   return generateWechatHTMLDocument(note.title, htmlBody, themeId, layout);
