@@ -15,6 +15,10 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    // Let jsdom supply each renderer test's localStorage, even on Node versions with built-in Web Storage.
+    execArgv: process.allowedNodeEnvironmentFlags.has("--no-experimental-webstorage")
+      ? ["--no-experimental-webstorage"]
+      : [],
     passWithNoTests: false,
     coverage: {
       reporter: ["text", "json-summary", "html"],
