@@ -7,7 +7,6 @@ import {
   Trash2,
   Copy,
   Pencil,
-  Download,
   FolderOpen,
   Volume2,
   Link,
@@ -27,15 +26,13 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubTrigger,
-  ContextMenuSubContent,
   ContextMenuTrigger
 } from "@/components/ui/context-menu";
 import { cn, formatDateTime } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
 import { useNoteStore } from "@/stores";
+import { NoteExportMenu, type NoteExportActions } from "@/features/export/components/note-export-menu";
 import {
   useExternalMarkdownDrop,
   type MarkdownDropDestination,
@@ -150,8 +147,7 @@ interface NoteListProps {
   onDuplicateNotes?: (noteIds: string[]) => void | Promise<void>;
   onTogglePinNote?: (note: Note) => void;
   onPinNotes?: (noteIds: string[]) => void | Promise<void>;
-  onExportNote?: (note: Note, format: "html" | "pdf" | "pdf-pages" | "image" | "image-pages") => void;
-  onCopyToWechat?: (note: Note) => void;
+  exportActions?: NoteExportActions;
   onPushToGitHub?: (note: Note) => void;
   importDestination?: MarkdownDropDestination;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
@@ -179,8 +175,7 @@ export function NoteList({
   onDuplicateNotes,
   onTogglePinNote,
   onPinNotes,
-  onExportNote,
-  onCopyToWechat,
+  exportActions,
   onPushToGitHub,
   importDestination,
   onImportExternalMarkdownFiles,
@@ -564,32 +559,7 @@ export function NoteList({
                             <span>{t("contextMenu.pushToGitHub")}</span>
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuSub>
-                            <ContextMenuSubTrigger>
-                              <Download className="h-4 w-4" />
-                              <span>{t("contextMenu.export")}</span>
-                            </ContextMenuSubTrigger>
-                            <ContextMenuSubContent>
-                              <ContextMenuItem onClick={() => onExportNote?.(note, "html")}>
-                                <span>{t("contextMenu.exportAsHTML")}</span>
-                              </ContextMenuItem>
-                              <ContextMenuItem onClick={() => onExportNote?.(note, "pdf")}>
-                                <span>{t("contextMenu.exportAsPDF")}</span>
-                              </ContextMenuItem>
-                              <ContextMenuItem onClick={() => onExportNote?.(note, "pdf-pages")}>
-                                <span>{t("contextMenu.exportAsPDFPages")}</span>
-                              </ContextMenuItem>
-                              <ContextMenuItem onClick={() => onExportNote?.(note, "image")}>
-                                <span>{t("contextMenu.exportAsImage")}</span>
-                              </ContextMenuItem>
-                              <ContextMenuItem onClick={() => onExportNote?.(note, "image-pages")}>
-                                <span>{t("contextMenu.exportAsImagePages")}</span>
-                              </ContextMenuItem>
-                              <ContextMenuItem onClick={() => onCopyToWechat?.(note)}>
-                                <span>{t("contextMenu.copyToWechat")}</span>
-                              </ContextMenuItem>
-                            </ContextMenuSubContent>
-                          </ContextMenuSub>
+                          <NoteExportMenu noteId={note.id} actions={exportActions} />
                           <ContextMenuSeparator />
                           <ContextMenuItem onClick={() => onDeleteNote?.(note)}>
                             <Trash2 className="h-4 w-4" />

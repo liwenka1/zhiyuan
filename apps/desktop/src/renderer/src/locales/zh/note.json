@@ -27,6 +27,8 @@
     "exportAsImage": "导出为图片",
     "exportAsImagePages": "导出为图片（分页）",
     "copyToWechat": "复制到微信公众号",
+    "copyFullText": "复制全文",
+    "copyingFullText": "正在复制全文…",
     "delete": "删除笔记",
     "deleteSelected": "删除 {{count}} 个笔记",
     "copyRelativePath": "复制相对路径",

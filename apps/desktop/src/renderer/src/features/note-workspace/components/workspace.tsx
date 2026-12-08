@@ -411,8 +411,7 @@ export function NoteWorkspace({
             onDuplicateNotes={handleDuplicateSelectedNotes}
             onTogglePinNote={noteHandlers.handleTogglePinNote}
             onPinNotes={handlePinSelectedNotes}
-            onExportNote={noteHandlers.handleExportNote}
-            onCopyToWechat={noteHandlers.handleCopyToWechat}
+            exportActions={noteHandlers.exportActions}
             onPushToGitHub={noteHandlers.handlePushToGitHub}
             onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
             onSelectionChange={setNoteSelection}
@@ -430,8 +429,7 @@ export function NoteWorkspace({
             onShowNoteInExplorer={noteHandlers.handleShowNoteInExplorer}
             onRenameNote={noteHandlers.handleRenameNote}
             onDuplicateNote={noteHandlers.handleDuplicateNote}
-            onCopyFullText={noteHandlers.handleCopyFullText}
-            onExportNote={noteHandlers.handleExportNote}
+            exportActions={noteHandlers.exportActions}
             onPushToGitHub={noteHandlers.handlePushToGitHub}
             onDeleteNote={noteHandlers.handleDeleteNote}
             onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}

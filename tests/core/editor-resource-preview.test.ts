@@ -174,41 +174,48 @@ it("prepares Export Preview only while visible and cancels a pending render befo
 });
 
 it("shows a disabled Copy Full Text command after switching notes during a copy", async () => {
-  let finishCopy: () => void = () => {};
-  const copy = vi
-    .fn()
-    .mockResolvedValue(undefined)
-    .mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        finishCopy = resolve;
-      })
-    );
-  const renderToolbar = () => render(createElement(EditorToolbar, { onCopyFullText: copy }));
+  const workspacePath = "/notes/workspace";
+  useWorkspaceStore.setState({ workspacePath });
+  let finishRender!: (html: string) => void;
+  buildClipboard
+    .mockResolvedValue("<p>Text</p>")
+    .mockReturnValueOnce(new Promise((resolve) => (finishRender = resolve)));
+  function Toolbar() {
+    const { isCopyingFullText, copyFullText } = useNoteExport();
+    return createElement(EditorToolbar, {
+      exportActions: {
+        isCopyingFullText,
+        run: (id) => copyFullText({ id, title: id, content: id, filePath: `${workspacePath}/${id}.md` })
+      }
+    });
+  }
   const openMore = () =>
     act(() => {
       window.dispatchEvent(new Event("app:toggle-more-menu"));
     });
-  const findCopyButton = (label: string) =>
-    [...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === label);
+  const copyItem = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent?.trim() === label
+    )!;
 
-  await renderToolbar();
+  await render(createElement(Toolbar));
   await openMore();
-  expect(findCopyButton(enEditor.toolbar.copyFullText)?.disabled).toBe(false);
-  await act(() => findCopyButton(enEditor.toolbar.copyFullText)!.click());
+  expect(copyItem(enNote.contextMenu.copyFullText).hasAttribute("data-disabled")).toBe(false);
+  await act(() => copyItem(enNote.contextMenu.copyFullText).click());
 
   noteSelection.id = "second-note";
-  await renderToolbar();
+  await render(createElement(Toolbar));
   await openMore();
-  const busyButton = findCopyButton(enEditor.toolbar.copyingFullText);
-  expect(busyButton?.disabled).toBe(true);
-  await act(() => busyButton!.click());
-  expect(copy).toHaveBeenCalledExactlyOnceWith("first-note");
+  const busyItem = copyItem(enNote.contextMenu.copyingFullText);
+  expect(busyItem.hasAttribute("data-disabled")).toBe(true);
+  await act(() => busyItem.click());
+  expect(beginCopy).toHaveBeenCalledExactlyOnceWith(workspacePath, `${workspacePath}/first-note.md`);
 
-  await act(() => finishCopy());
-  const readyButton = findCopyButton(enEditor.toolbar.copyFullText);
-  expect(readyButton?.disabled).toBe(false);
-  await act(() => readyButton!.click());
-  expect(copy).toHaveBeenNthCalledWith(2, "second-note");
+  await act(() => finishRender("<p>First</p>"));
+  const readyItem = copyItem(enNote.contextMenu.copyFullText);
+  expect(readyItem.hasAttribute("data-disabled")).toBe(false);
+  await act(() => readyItem.click());
+  expect(beginCopy).toHaveBeenNthCalledWith(2, workspacePath, `${workspacePath}/second-note.md`);
 });
 
 it.each([false, true])("reserves a WeChat request before rendering (workspace changes=%s)", async (switchWorkspace) => {

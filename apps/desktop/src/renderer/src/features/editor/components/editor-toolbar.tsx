@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Menu } from "@base-ui/react/menu";
 import {
   Eye,
   Wand2,
@@ -12,31 +13,27 @@ import {
   Pencil,
   Copy,
   ClipboardCopy,
-  Download,
   Trash2,
-  ChevronRight,
   FileOutput,
   Github,
   Terminal
 } from "lucide-react";
-import { Button, IconButton } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
+import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { Toggle } from "@/components/ui/toggle";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { TableOfContents } from "./table-of-contents";
 import { useViewStore } from "@/stores";
 import { useNoteStore } from "@/stores";
 import { useTranslation } from "react-i18next";
+import { NoteExportMenu, type NoteExportActions } from "@/features/export/components/note-export-menu";
 
 interface EditorToolbarProps {
   content?: string;
   onShowNoteInExplorer?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onRenameNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onDuplicateNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
-  onCopyFullText?: (noteId: string) => Promise<void>;
-  onExportNote?: (
-    note: { id: string; title: string; updatedAt?: string; isPinned?: boolean },
-    format: "html" | "pdf" | "pdf-pages" | "image" | "image-pages"
-  ) => void;
+  exportActions?: NoteExportActions;
   onDeleteNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onPushToGitHub?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
 }
@@ -46,8 +43,7 @@ export function EditorToolbar({
   onShowNoteInExplorer,
   onRenameNote,
   onDuplicateNote,
-  onCopyFullText,
-  onExportNote,
+  exportActions,
   onDeleteNote,
   onPushToGitHub
 }: EditorToolbarProps) {
@@ -60,12 +56,10 @@ export function EditorToolbar({
   const formatCurrentNote = useNoteStore((state) => state.formatCurrentNote);
   const selectedNote = useNoteStore((state) => state.getSelectedNote());
   const selectedNoteId = useNoteStore((state) => state.selectedNoteId);
-  const { t } = useTranslation("editor");
+  const { t } = useTranslation(["editor", "note"]);
   const [tocOpen, setTocOpen] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
-  const [isCopyingFullText, setIsCopyingFullText] = useState(false);
 
   useEffect(() => {
     const handleMode = (event: Event) => {
@@ -123,17 +117,6 @@ export function EditorToolbar({
   const handleDuplicateNote = () => {
     if (noteSummary) {
       onDuplicateNote?.(noteSummary);
-    }
-  };
-
-  const handleCopyFullText = async () => {
-    if (!selectedNoteId || !onCopyFullText || isCopyingFullText) return;
-    setMoreOpen(false);
-    setIsCopyingFullText(true);
-    try {
-      await onCopyFullText(selectedNoteId);
-    } finally {
-      setIsCopyingFullText(false);
     }
   };
 
@@ -291,125 +274,46 @@ export function EditorToolbar({
         </Toggle>
 
         {/* 更多操作 */}
-        <Popover
-          open={moreOpen}
-          onOpenChange={(nextOpen) => {
-            setMoreOpen(nextOpen);
-          }}
-        >
-          <PopoverTrigger asChild>
-            <IconButton aria-label={t("toolbar.more")} disabled={!hasNote}>
-              <EllipsisVertical className="size-4" />
-            </IconButton>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 p-1">
-            <div className="flex flex-col">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 w-full justify-start gap-2"
-                onClick={handleShowInExplorer}
-              >
-                <FolderOpen className="size-4" />
-                <span>{t("toolbar.showInExplorer")}</span>
-              </Button>
-              <div className="bg-border my-1 h-px" />
-              <Button variant="ghost" size="sm" className="h-8 w-full justify-start gap-2" onClick={handleRenameNote}>
-                <Pencil className="size-4" />
-                <span>{t("toolbar.rename")}</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 w-full justify-start gap-2"
-                disabled={isCopyingFullText || !onCopyFullText}
-                onClick={handleCopyFullText}
-              >
-                <ClipboardCopy className="size-4" />
-                <span>{t(isCopyingFullText ? "toolbar.copyingFullText" : "toolbar.copyFullText")}</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 w-full justify-start gap-2"
-                onClick={handleDuplicateNote}
-              >
-                <Copy className="size-4" />
-                <span>{t("toolbar.duplicate")}</span>
-              </Button>
-              <Button variant="ghost" size="sm" className="h-8 w-full justify-start gap-2" onClick={handlePushToGitHub}>
-                <Github className="size-4" />
-                <span>{t("toolbar.pushToGitHub")}</span>
-              </Button>
-              <div className="bg-border my-1 h-px" />
-              <div onMouseEnter={() => setExportOpen(true)} onMouseLeave={() => setExportOpen(false)}>
-                <Popover open={exportOpen} onOpenChange={setExportOpen}>
-                  <PopoverTrigger asChild>
-                    <Button variant="ghost" size="sm" className="h-8 w-full justify-start gap-2">
-                      <Download className="size-4" />
-                      <span>{t("toolbar.export")}</span>
-                      <ChevronRight className="text-muted-foreground ml-auto size-4" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" side="right" className="w-48 p-1">
-                    <div className="flex flex-col">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-full justify-start gap-2"
-                        onClick={() => noteSummary && onExportNote?.(noteSummary, "html")}
-                      >
-                        <span>{t("toolbar.exportAsHTML")}</span>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-full justify-start gap-2"
-                        onClick={() => noteSummary && onExportNote?.(noteSummary, "pdf")}
-                      >
-                        <span>{t("toolbar.exportAsPDF")}</span>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-full justify-start gap-2"
-                        onClick={() => noteSummary && onExportNote?.(noteSummary, "pdf-pages")}
-                      >
-                        <span>{t("toolbar.exportAsPDFPages")}</span>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-full justify-start gap-2"
-                        onClick={() => noteSummary && onExportNote?.(noteSummary, "image")}
-                      >
-                        <span>{t("toolbar.exportAsImage")}</span>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-full justify-start gap-2"
-                        onClick={() => noteSummary && onExportNote?.(noteSummary, "image-pages")}
-                      >
-                        <span>{t("toolbar.exportAsImagePages")}</span>
-                      </Button>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              </div>
-              <div className="bg-border my-1 h-px" />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive h-8 w-full justify-start gap-2"
-                onClick={handleDeleteNote}
-              >
-                <Trash2 className="size-4" />
-                <span>{t("toolbar.delete")}</span>
-              </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
+        <Menu.Root open={moreOpen} onOpenChange={setMoreOpen} modal={false}>
+          <Menu.Trigger render={<IconButton aria-label={t("toolbar.more")} />} disabled={!hasNote}>
+            <EllipsisVertical className="size-4" />
+          </Menu.Trigger>
+          <ContextMenuContent side="bottom" align="end" sideOffset={4} alignOffset={0} className="w-56">
+            <ContextMenuItem onClick={handleShowInExplorer}>
+              <FolderOpen />
+              {t("toolbar.showInExplorer")}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem onClick={handleRenameNote}>
+              <Pencil />
+              {t("toolbar.rename")}
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={!selectedNoteId || !exportActions || exportActions.isCopyingFullText}
+              onClick={() => selectedNoteId && exportActions?.run(selectedNoteId, "copyFullText")}
+            >
+              <ClipboardCopy />
+              {t(
+                exportActions?.isCopyingFullText ? "note:contextMenu.copyingFullText" : "note:contextMenu.copyFullText"
+              )}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={handleDuplicateNote}>
+              <Copy />
+              {t("toolbar.duplicate")}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={handlePushToGitHub}>
+              <Github />
+              {t("toolbar.pushToGitHub")}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            {selectedNoteId && <NoteExportMenu noteId={selectedNoteId} actions={exportActions} />}
+            <ContextMenuSeparator />
+            <ContextMenuItem variant="destructive" onClick={handleDeleteNote}>
+              <Trash2 />
+              {t("toolbar.delete")}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </Menu.Root>
       </div>
     </div>
   );

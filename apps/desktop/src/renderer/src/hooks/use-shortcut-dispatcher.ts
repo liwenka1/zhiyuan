@@ -26,12 +26,16 @@ export function dispatchEditorShortcut(event: KeyboardEvent): boolean {
   return editorShortcutHandlers.get(window)?.(event) ?? false;
 }
 
+export function isMenuOrDialogTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]');
+}
+
 function shouldIgnoreEvent(target: EventTarget | null, event: KeyboardEvent) {
   if (!(target instanceof HTMLElement)) return false;
   if (target.closest?.(".xterm")) return false;
   const tag = target.tagName.toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return true;
-  if (target.closest?.('[role="dialog"], [role="alertdialog"]')) return true;
+  if (isMenuOrDialogTarget(target)) return true;
   if (target.isContentEditable) {
     if (!event.ctrlKey && !event.metaKey && !event.altKey) return true;
   }

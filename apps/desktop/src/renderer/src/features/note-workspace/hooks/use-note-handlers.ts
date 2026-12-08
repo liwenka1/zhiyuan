@@ -1,6 +1,7 @@
 import { useNoteStore, useGitHubSettingsStore, useWorkspaceStore } from "@/stores";
 import { resolveNoteAbsolutePath, resolveNoteRelativePath } from "@/lib/workspace-paths";
 import { useNoteExport } from "@/features/export";
+import type { NoteExportActions } from "@/features/export/components/note-export-menu";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { shellIpc, fileIpc, githubIpc, configIpc } from "@/ipc";
@@ -25,12 +26,7 @@ export interface NoteHandlers {
   handleRenameNote: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   handleDuplicateNote: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => Promise<void>;
   handleTogglePinNote: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => Promise<void>;
-  handleExportNote: (
-    note: { id: string; title: string; updatedAt?: string; isPinned?: boolean },
-    format: "html" | "pdf" | "pdf-pages" | "image" | "image-pages"
-  ) => Promise<void>;
-  handleCopyToWechat: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => Promise<void>;
-  handleCopyFullText: (noteId: string) => Promise<void>;
+  exportActions: NoteExportActions;
   handlePushToGitHub: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => Promise<void>;
   handleCopyNoteRelativePath: (note: {
     id: string;
@@ -71,7 +67,7 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
   };
 
   // 使用导出 hook
-  const { exportNote, copyFullText, copyToWechat } = useNoteExport();
+  const { exportNote, copyFullText, copyToWechat, isCopyingFullText } = useNoteExport();
 
   // 处理新建笔记 - 打开对话框
   const handleCreateNote = () => {
@@ -150,23 +146,21 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
     await togglePinNote(note.id).catch(() => {});
   };
 
-  // 导出笔记
-  const handleExportNote = async (
-    note: { id: string; title: string; updatedAt?: string; isPinned?: boolean },
-    format: "html" | "pdf" | "pdf-pages" | "image" | "image-pages"
-  ) => {
-    // 从 store 中获取完整的笔记信息
-    const fullNote = notes.find((n) => n.id === note.id);
-    if (!fullNote) return;
-
-    await exportNote(fullNote, format);
-  };
-
-  const handleCopyFullText = async (noteId: string) => {
+  const handleExportAction: NoteExportActions["run"] = async (noteId, action) => {
+    if (!isCurrentWorkspace()) return;
     const state = useNoteStore.getState();
-    if (!isCurrentWorkspace() || state.selectedNoteId !== noteId) return;
-    const note = state.getSelectedNote();
-    if (note) await copyFullText({ ...note, content: state.editorContent });
+    const storedNote = state.notes.find((note) => note.id === noteId);
+    if (!storedNote) return;
+    const note = state.selectedNoteId === noteId ? { ...storedNote, content: state.editorContent } : storedNote;
+
+    switch (action) {
+      case "copyFullText":
+        return copyFullText(note);
+      case "copyToWechat":
+        return copyToWechat(note);
+      default:
+        return exportNote(note, action);
+    }
   };
 
   const writePathsToClipboard = async (lines: string[]) => {
@@ -231,15 +225,6 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
       .map((n) => resolveNoteAbsolutePath(n, workspacePath))
       .filter((line): line is string => !!line);
     await writePathsToClipboard(lines);
-  };
-
-  // 复制笔记到微信公众号
-  const handleCopyToWechat = async (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => {
-    // 从 store 中获取完整的笔记信息
-    const fullNote = notes.find((n) => n.id === note.id);
-    if (!fullNote) return;
-
-    await copyToWechat(fullNote);
   };
 
   const handlePushToGitHub = async (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => {
@@ -344,9 +329,7 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
     handleRenameNote,
     handleDuplicateNote,
     handleTogglePinNote,
-    handleExportNote,
-    handleCopyFullText,
-    handleCopyToWechat,
+    exportActions: { run: handleExportAction, isCopyingFullText },
     handlePushToGitHub,
     handleCopyNoteRelativePath,
     handleCopyNoteAbsolutePath,

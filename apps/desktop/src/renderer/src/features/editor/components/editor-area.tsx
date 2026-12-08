@@ -15,6 +15,7 @@ import {
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
 import { TerminalPanel } from "@/features/terminal/components/terminal-panel";
 import type { Note } from "@/types";
+import type { NoteExportActions } from "@/features/export/components/note-export-menu";
 
 // 与 workspace.tsx 中的 NOTE_DRAG_PREFIX 保持一致，
 // 用于区分内部笔记拖拽与其他可能的 draggable。
@@ -30,11 +31,7 @@ interface EditorAreaProps {
   onShowNoteInExplorer?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onRenameNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onDuplicateNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
-  onCopyFullText?: (noteId: string) => Promise<void>;
-  onExportNote?: (
-    note: { id: string; title: string; updatedAt?: string; isPinned?: boolean },
-    format: "html" | "pdf" | "pdf-pages" | "image" | "image-pages"
-  ) => void;
+  exportActions?: NoteExportActions;
   onDeleteNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onPushToGitHub?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   importDestination?: MarkdownDropDestination;
@@ -55,8 +52,7 @@ export function EditorArea({
   onShowNoteInExplorer,
   onRenameNote,
   onDuplicateNote,
-  onCopyFullText,
-  onExportNote,
+  exportActions,
   onDeleteNote,
   onPushToGitHub,
   importDestination,
@@ -209,8 +205,7 @@ export function EditorArea({
         onShowNoteInExplorer={onShowNoteInExplorer}
         onRenameNote={onRenameNote}
         onDuplicateNote={onDuplicateNote}
-        onCopyFullText={onCopyFullText}
-        onExportNote={onExportNote}
+        exportActions={exportActions}
         onDeleteNote={onDeleteNote}
         onPushToGitHub={onPushToGitHub}
       />

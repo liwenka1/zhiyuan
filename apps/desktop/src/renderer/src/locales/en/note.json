@@ -27,6 +27,8 @@
     "exportAsImage": "Export as Image",
     "exportAsImagePages": "Export as Images (Pages)",
     "copyToWechat": "Copy to WeChat Official Account",
+    "copyFullText": "Copy Full Text",
+    "copyingFullText": "Copying Full Text…",
     "delete": "Delete Note",
     "deleteSelected": "Delete {{count}} Notes",
     "copyRelativePath": "Copy Relative Path",

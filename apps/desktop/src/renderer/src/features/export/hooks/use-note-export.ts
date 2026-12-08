@@ -18,6 +18,7 @@ export type ExportFormat = "html" | "pdf" | "pdf-pages" | "image" | "image-pages
 
 export interface UseNoteExportReturn {
   isExporting: boolean;
+  isCopyingFullText: boolean;
   exportNote: (note: Note, format: ExportFormat) => Promise<void>;
   copyFullText: (note: Note) => Promise<void>;
   copyToWechat: (note: Note) => Promise<void>;
@@ -48,6 +49,7 @@ export function useNoteExport(): UseNoteExportReturn {
   const exportThemeId = useExportThemeStore((state) => state.exportThemeId);
   const exportLayout = useExportLayoutStore((state) => state.exportLayout);
   const [isExporting, setIsExporting] = useState(false);
+  const [isCopyingFullText, setIsCopyingFullText] = useState(false);
   const exportInFlight = useRef(false);
   const copyInFlight = useRef(false);
   const supersededCopyId = useRef(0);
@@ -153,6 +155,7 @@ export function useNoteExport(): UseNoteExportReturn {
     if (copyInFlight.current || !workspace) return;
     clipboardConfirmation.current?.finish(false);
     copyInFlight.current = true;
+    setIsCopyingFullText(true);
     let toastId: string | number | undefined = toast.loading(t("export.copyFullTextPreparing"));
     try {
       const requestId = await exportIpc.beginClipboardCopy(workspace.workspacePath, note.filePath);
@@ -176,6 +179,7 @@ export function useNoteExport(): UseNoteExportReturn {
       }
     } finally {
       copyInFlight.current = false;
+      setIsCopyingFullText(false);
     }
   };
 
@@ -200,6 +204,7 @@ export function useNoteExport(): UseNoteExportReturn {
 
   return {
     isExporting,
+    isCopyingFullText,
     exportNote,
     copyFullText,
     copyToWechat

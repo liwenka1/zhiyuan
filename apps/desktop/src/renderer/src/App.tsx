@@ -19,7 +19,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { IconButton } from "@/components/ui/button";
 import { PresentationView } from "@/features/editor";
 import { workspaceIpc } from "@/ipc";
-import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
+import { isMenuOrDialogTarget, useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { useWindowClose } from "@/hooks/use-window-close";
 import { SaveConflictDialog } from "@/components/app/save-conflict-dialog";
 import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-details";
@@ -235,7 +235,7 @@ function App(): React.JSX.Element {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.repeat) return;
-      if (e.target instanceof HTMLElement && e.target.closest('[role="dialog"], [role="alertdialog"]')) return;
+      if (isMenuOrDialogTarget(e.target)) return;
       if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key === "o") {
         e.preventDefault();
         handleMenuOpenFile();
