@@ -221,7 +221,7 @@ function rehypeVisibleClipboardContent() {
   let style: CSSStyleDeclaration | undefined;
   function keep(node: RootContent, visible: boolean): boolean {
     if (node.type !== "element") return visible;
-    if (node.properties.hidden) return false;
+    if (node.properties.hidden || (node.tagName === "dialog" && !node.properties.open)) return false;
     if (typeof node.properties.style === "string") {
       style ??= new DOMParser().parseFromString("", "text/html").createElement("span").style;
       style.cssText = node.properties.style;
@@ -235,6 +235,13 @@ function rehypeVisibleClipboardContent() {
         style.removeProperty("visibility");
         node.properties.style = style.cssText;
       }
+    }
+    if (node.tagName === "details" && !node.properties.open) {
+      // A closed disclosure shows only its first direct summary, even when the recipient drops the details tag.
+      const summary = node.children.find((child) => child.type === "element" && child.tagName === "summary");
+      if (!summary || !keep(summary, visible)) return false;
+      node.children = [summary];
+      return true;
     }
     const previous = node.children;
     node.children = previous.filter((child) => keep(child, visible));

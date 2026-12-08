@@ -133,6 +133,27 @@ describe("WeChat clipboard link references", () => {
     expect(doc.querySelector("sup, section")).toBeNull();
   });
 
+  it("copies the visible summary of closed details and preserves the contents of open details", async () => {
+    const summary = "https://example.org/summary";
+    const published = "https://example.org/published";
+    const draft = '<a href="https://example.org/draft">Internal draft</a>';
+    const doc = await wechatDocument(
+      [
+        `<details>${draft}<summary><a href="${summary}">Summary</a></summary><summary>${draft}</summary></details>`,
+        `<details open><summary>Published section</summary><a href="${published}">Article</a><details>${draft}</details></details>`,
+        `<dialog>${draft}</dialog><dialog open><a href="${published}">Public dialog</a></dialog>`
+      ].join("\n\n")
+    );
+    expect(doc.body.innerHTML).not.toMatch(/draft/i);
+    for (const link of doc.querySelectorAll("a")) link.replaceWith(...link.childNodes);
+    expect(doc.querySelector("summary")?.textContent).toBe("Summary[1]");
+    expect(doc.body.textContent).toContain("Article[2]");
+    expect(doc.body.textContent).toContain("Public dialog[2]");
+    expect([...doc.querySelectorAll(".wechat-link-references p")].map((entry) => entry.lastChild?.textContent)).toEqual(
+      [summary, published]
+    );
+  });
+
   it("copies only visible draft content even if the receiving editor drops HTML attributes", async () => {
     const guide = "https://example.org/guide?q=1&v=2#part";
     const doc = await wechatDocument(
