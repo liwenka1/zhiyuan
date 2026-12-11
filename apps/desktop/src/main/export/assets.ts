@@ -7,9 +7,11 @@ import { authorizeLocalResourceUrl, createUrlTransformer, decodeLocalResourceUrl
 import { getLocalMediaType, isExternalNoteFile, resolveLocalRegularFile } from "../security/local-file";
 import { validatePathInWorkspace, type WorkspacePathScope } from "../security/path-validator";
 import {
+  isClipboardTarget,
   isDataUrl,
   isLocalExportReference,
   rewriteExportAssets,
+  type ClipboardAssetTarget,
   type ExportAssetTarget,
   type ExportAssetType
 } from "./asset-markup";
@@ -26,7 +28,7 @@ interface LocalAsset {
 
 export interface MissingExportAsset {
   name: string;
-  reason: "local" | "unreadable" | "http" | "download" | "decode" | "size";
+  reason: "local" | "unreadable" | "http" | "download" | "decode" | "size" | "wechatAttachment";
 }
 
 export interface ExportAssets {
@@ -47,6 +49,26 @@ function assetKey(source: string, type: ExportAssetType): string {
 function isLocalAssetSource(source: string, type: ExportAssetType): boolean {
   // KaTeX's generated stylesheet bundles its own font references.
   return isLocalExportReference(source) && !(type === "css" && /^fonts\/KaTeX_[\w-]+\.(woff2?|ttf)$/.test(source));
+}
+
+function isWechatAttachment(target: ExportAssetTarget, type: ExportAssetType, source: string): boolean {
+  return (
+    target === "wechat" &&
+    (type === "attachment" || type === "media") &&
+    (isLocalExportReference(source) || isDataUrl(source))
+  );
+}
+
+function assetDisplayName(source: string): string {
+  if (isDataUrl(source)) {
+    const mime = /^data:([\w.+-]{1,64}\/[\w.+-]{1,64})[;,]/i.exec(source)?.[1];
+    return mime ? `data:${mime}` : "data:";
+  }
+  try {
+    return decodeLocalResourceUrl(source);
+  } catch {
+    return source.split("?", 1)[0];
+  }
 }
 
 function hasHiddenPathComponent(filePath: string, workspace: string | WorkspacePathScope): boolean {
@@ -92,7 +114,7 @@ function locateLocalAsset(
     if (!outsideWorkspace && filePath !== validation.normalizedPath) return null;
     const mimeType = getLocalMediaType(filePath);
     if (type === "attachment" && !isExternalNoteFile(filePath)) return null;
-    if (target === "clipboard") {
+    if (isClipboardTarget(target)) {
       if (type === "media" && !/^(audio|video)\//.test(mimeType ?? "")) return null;
       if (type === "css" && !mimeType?.startsWith("image/")) return null;
       if (
@@ -329,7 +351,8 @@ export async function inspectExportAssets(
   const missing = new Map<string, MissingExportAsset>();
   const downloadUrls = new Map<string, RemoteImageReference>();
   const inspected = new Set<string>();
-  const clipboardReferences = target === "clipboard" ? new Map<string, number>() : null;
+  const wechatAttachments = new Set<string>();
+  const clipboardReferences = isClipboardTarget(target) ? new Map<string, number>() : null;
   const inlineBytes = new Map<string, bigint>();
 
   for (const html of documents) {
@@ -338,6 +361,10 @@ export async function inspectExportAssets(
       target,
       async (source, type) => {
         signal?.throwIfAborted();
+        if (isWechatAttachment(target, type, source)) {
+          wechatAttachments.add(source);
+          return;
+        }
         if (clipboardReferences && isDataUrl(source)) {
           inlineBytes.set(source, (inlineBytes.get(source) ?? 0n) + BigInt(Buffer.byteLength(source)));
           return;
@@ -349,13 +376,7 @@ export async function inspectExportAssets(
           inspected.add(key);
           const asset = locateLocalAsset(source, type, target, notePath, workspace);
           if (!asset) {
-            let name = source;
-            try {
-              name = decodeLocalResourceUrl(source);
-            } catch {
-              name = source.split("?", 1)[0];
-            }
-            missing.set(source, { name, reason: "local" });
+            missing.set(source, { name: assetDisplayName(source), reason: "local" });
             return;
           }
           let identity = fileIdentities.get(asset.filePath);
@@ -386,6 +407,14 @@ export async function inspectExportAssets(
     );
   }
 
+  // A local link around its own image needs no separate upload. Any image failure is already reported.
+  for (const source of wechatAttachments) {
+    if (inspected.has(assetKey(source, "image")) || inspected.has(assetKey(source, "css")) || inlineBytes.has(source)) {
+      continue;
+    }
+    missing.set(source, { name: assetDisplayName(source), reason: "wechatAttachment" });
+  }
+
   let clipboardSpace = BigInt(EMBEDDED_ASSET_LIMIT);
   const inline = new Set<string>();
   if (clipboardReferences) {
@@ -394,8 +423,7 @@ export async function inspectExportAssets(
         clipboardSpace -= bytes;
         inline.add(source);
       } else {
-        const mime = /^data:([\w.+-]{1,64}\/[\w.+-]{1,64})[;,]/i.exec(source)?.[1];
-        missing.set(source, { name: mime ? `data:${mime}` : "data:", reason: "size" });
+        missing.set(source, { name: assetDisplayName(source), reason: "size" });
       }
     }
     omitOversizedClipboardFiles(local, missing, clipboardReferences, clipboardSpace, false);
@@ -499,7 +527,7 @@ export async function embedExportAssets(
   assets: ExportAssets,
   includeExternal = false,
   missingLabel?: string,
-  target: "capture" | "clipboard" = "capture",
+  target: "capture" | ClipboardAssetTarget = "capture",
   signal?: AbortSignal
 ): Promise<string> {
   signal?.throwIfAborted();
@@ -509,7 +537,8 @@ export async function embedExportAssets(
     target,
     async (source, type) => {
       signal?.throwIfAborted();
-      if (target === "clipboard" && isDataUrl(source)) return assets.inline.has(source) ? undefined : null;
+      if (isWechatAttachment(target, type, source)) return null;
+      if (isClipboardTarget(target) && isDataUrl(source)) return assets.inline.has(source) ? undefined : null;
       if (isLocalAssetSource(source, type)) {
         const asset = selectedAsset(assets, source, type, includeExternal);
         if (!asset || (type === "css" && !asset.mimeType.startsWith("image/"))) return null;

@@ -154,6 +154,22 @@ describe("WeChat clipboard link references", () => {
     );
   });
 
+  it("keeps only visible image references when preparing WeChat resources", async () => {
+    const doc = await wechatDocument(
+      [
+        "![Published][figure]\n\n[figure]: images/figure.png",
+        '<details><summary>Public summary</summary><img src="draft-folded.png"></details>',
+        '<img style="display:none" src="draft-hidden.png">',
+        '<div style="visibility:hidden;background-image:url(https://example.org/draft-background.png)"><img style="visibility:visible" src="public.png"></div>'
+      ].join("\n\n")
+    );
+    expect(doc.body.innerHTML).not.toContain("draft-");
+    expect([...doc.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+      expect.stringContaining("figure.png"),
+      expect.stringContaining("public.png")
+    ]);
+  });
+
   it("copies only visible draft content even if the receiving editor drops HTML attributes", async () => {
     const guide = "https://example.org/guide?q=1&v=2#part";
     const doc = await wechatDocument(

@@ -165,6 +165,39 @@ export function registerExportHandlers(): void {
     return { ...request, assertRequestCurrent, assertCurrent, writeClipboard };
   }
 
+  async function copyNoteToClipboard(
+    event: Electron.IpcMainInvokeEvent,
+    requestId: number,
+    html: string,
+    language: "zh" | "en" | undefined,
+    copy: { target: "wechat" } | { target: "clipboard"; markdown: string }
+  ) {
+    const { workspace, notePath, signal, assertRequestCurrent, assertCurrent, writeClipboard } = takeClipboardCopy(
+      event,
+      requestId
+    );
+    const locale = language === "zh" ? "zh" : "en";
+    await assertCurrent();
+    if (copy.target === "clipboard") {
+      html = await renderClipboardEquations(html, assertRequestCurrent, signal);
+      await assertCurrent();
+    }
+    const { assets, includeExternal, missingLabel } = await reviewExportResources(
+      event,
+      [html],
+      notePath,
+      workspace,
+      copy.target,
+      locale,
+      { assertCurrent, signal }
+    );
+    const richText = await embedExportAssets(html, assets, includeExternal, missingLabel, copy.target, signal);
+    return writeClipboard(locale, () => {
+      if (copy.target === "wechat") clipboard.writeHTML(richText);
+      else clipboard.write({ text: copy.markdown, html: richText });
+    });
+  }
+
   handleAppIpc(
     "export:show-save-dialog",
     wrapIpcHandlerWithEvent(
@@ -291,10 +324,11 @@ export function registerExportHandlers(): void {
 
   handleAppIpc(
     "export:copy-html-to-clipboard",
-    wrapIpcHandlerWithEvent(async (event, requestId: number, htmlContent: string, language?: "zh" | "en") => {
-      const { writeClipboard } = takeClipboardCopy(event, requestId);
-      return writeClipboard(language === "zh" ? "zh" : "en", () => clipboard.writeHTML(htmlContent));
-    }, "EXPORT_COPY_CLIPBOARD_FAILED")
+    wrapIpcHandlerWithEvent(
+      (event, requestId: number, html: string, language?: "zh" | "en") =>
+        copyNoteToClipboard(event, requestId, html, language, { target: "wechat" }),
+      "EXPORT_COPY_CLIPBOARD_FAILED"
+    )
   );
 
   handleAppIpc(
@@ -336,27 +370,8 @@ export function registerExportHandlers(): void {
   handleAppIpc(
     "export:copy-full-text",
     wrapIpcHandlerWithEvent(
-      async (event, requestId: number, markdown: string, htmlContent: string, language: "zh" | "en") => {
-        const { workspace, notePath, signal, assertRequestCurrent, assertCurrent, writeClipboard } = takeClipboardCopy(
-          event,
-          requestId
-        );
-        const locale = language === "zh" ? "zh" : "en";
-        await assertCurrent();
-        const portableHtml = await renderClipboardEquations(htmlContent, assertRequestCurrent, signal);
-        await assertCurrent();
-        const { assets, includeExternal, missingLabel } = await reviewExportResources(
-          event,
-          [portableHtml],
-          notePath,
-          workspace,
-          "clipboard",
-          locale,
-          { assertCurrent, signal }
-        );
-        const html = await embedExportAssets(portableHtml, assets, includeExternal, missingLabel, "clipboard", signal);
-        return writeClipboard(locale, () => clipboard.write({ text: markdown, html }));
-      },
+      (event, requestId: number, markdown: string, html: string, language: "zh" | "en") =>
+        copyNoteToClipboard(event, requestId, html, language, { target: "clipboard", markdown }),
       "EXPORT_COPY_CLIPBOARD_FAILED"
     )
   );

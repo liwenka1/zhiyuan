@@ -204,6 +204,76 @@ describe("export output", () => {
     expect(reviewDialog).not.toHaveBeenCalled();
   });
 
+  it("embeds the selected note's images in WeChat HTML and keeps public attachment links", async () => {
+    const folder = path.join(current.workspace, "articles");
+    await mkdir(folder, { recursive: true });
+    const cover = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12NgaGAAAAEEAIGh1dj6AAAAAElFTkSuQmCC";
+    // A two-frame GIF alternating between red and blue.
+    const animation =
+      "R0lGODlhAQABAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADAAAACwAAAAAAQABAAACAkQBACH5BAAMAAAALAAAAAABAAEAgAAA/wAAAAICRAEAOw==";
+    await writeFile(path.join(current.workspace, "cover.png"), "other note's image");
+    await writeFile(path.join(folder, "cover.png"), Buffer.from(cover, "base64"));
+    await writeFile(path.join(folder, "demo.gif"), Buffer.from(animation, "base64"));
+    const remote = "https://example.org/photos/cat.jpg";
+    const remoteData = "data:image/jpeg;base64,Y2F0";
+    downloadImage.mockResolvedValueOnce(remoteData);
+    const html = [
+      '<p style="color: red">Draft</p><a href="https://example.org/guide"><img src="cover.png" alt="Cover"></a><sup>[1]</sup>',
+      `<img src="${remote}"><a href="demo.gif"><img src="demo.gif"></a><img src="${remote}">`,
+      '<a href="https://example.org/report.pdf">Download</a><section>References [1] https://example.org/guide</section>'
+    ].join("");
+    const request = await beginCopy(path.join(folder, "note.md"));
+    expect(await invoke("copy-html-to-clipboard", request, html, "en")).toMatchObject({ ok: true });
+
+    expect(writeHTML).toHaveBeenCalledExactlyOnceWith(
+      html
+        .replace('<a href="demo.gif">', "<a>")
+        .replace("cover.png", `data:image/png;base64,${cover}`)
+        .replace("demo.gif", `data:image/gif;base64,${animation}`)
+        .replaceAll(remote, remoteData)
+    );
+    expect(downloadImage).toHaveBeenCalledExactlyOnceWith(remote, expect.any(AbortSignal));
+    expect(reviewDialog).not.toHaveBeenCalled();
+    expect(writeClipboard).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "reviews WeChat images and omits local attachment bytes (include external image=%s)",
+    async (include) => {
+      await mkdir(current.workspace);
+      await writeFile(path.join(root, "external.png"), "external image");
+      await writeFile(path.join(root, "report.pdf"), "private report");
+      reviewDialog.mockResolvedValueOnce({ response: 0, checkboxChecked: include });
+      const html =
+        '<img src="../external.png" alt="Photo"><a href="missing.jpg"><img src="missing.jpg" alt="Diagram"></a>' +
+        '<a href="../report.pdf">Report</a><a href="data:application/pdf;base64,cGRm">Inline file</a>' +
+        '<audio src="recording.mp3">Recording</audio><video src="https://example.org/video.mp4"></video>';
+      const request = await beginCopy(path.join(current.workspace, "note.md"));
+      expect(await invoke("copy-html-to-clipboard", request, html, "en")).toMatchObject({ ok: true });
+
+      expect(reviewDialog).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({
+          title: "Review clipboard resources",
+          checkboxChecked: false,
+          checkboxLabel: "Include these resources outside the workspace (1)",
+          detail: expect.stringContaining("missing.jpg (File missing or unsupported)")
+        })
+      );
+      expect(reviewDialog.mock.calls[0][1].detail).toContain("report.pdf (Add this attachment separately in WeChat)");
+      const copied = writeHTML.mock.calls[0][0];
+      expect(copied).toContain(
+        include
+          ? `data:image/png;base64,${Buffer.from("external image").toString("base64")}`
+          : "Photo (Omitted from copy)"
+      );
+      expect(copied).toContain("Diagram (Omitted from copy)");
+      expect(copied).toContain(
+        '<a>Report</a><a>Inline file</a><audio>Recording</audio><video src="https://example.org/video.mp4"></video>'
+      );
+    }
+  );
+
   it("puts a single rendered version of each formula in rich text while retaining Markdown source", async () => {
     await mkdir(current.workspace);
     const tex = String.raw`\frac{a}{b}`;
@@ -628,9 +698,13 @@ describe("export output", () => {
     await mkdir(current.workspace);
     systemClipboard.needsWindowFocus = true;
     const request = await beginCopy(path.join(current.workspace, "note.md"));
-    checkClipboard.mockImplementationOnce(async () => {
-      window.focused = false;
-      return true;
+    callerWindow.mockImplementationOnce(() => {
+      // Lose focus during the final clipboard check, after image preparation.
+      checkClipboard.mockImplementationOnce(async () => {
+        window.focused = false;
+        return true;
+      });
+      return window;
     });
 
     expect(await invoke("copy-html-to-clipboard", request, "<p>Note</p>", "en")).toMatchObject({
@@ -795,33 +869,37 @@ describe("export output", () => {
     }
   });
 
-  it("stops image downloads when a newer copy supersedes resource preparation", async () => {
-    await mkdir(current.workspace);
-    let finishDownload: (value: null) => void = () => {};
-    downloadImage.mockImplementationOnce((_url, signal) => {
-      return new Promise((resolve) => {
-        finishDownload = resolve;
-        signal.addEventListener("abort", () => resolve(null), { once: true });
+  it.each(["copy-full-text", "copy-html-to-clipboard"])(
+    "stops image downloads when a newer copy supersedes %s",
+    async (channel) => {
+      await mkdir(current.workspace);
+      let finishDownload: (value: null) => void = () => {};
+      downloadImage.mockImplementationOnce((_url, signal) => {
+        return new Promise((resolve) => {
+          finishDownload = resolve;
+          signal.addEventListener("abort", () => resolve(null), { once: true });
+        });
       });
-    });
-    const copying = copyFullText(
-      "Note",
-      '<img src="https://example.com/slow.png">',
-      path.join(current.workspace, "note.md"),
-      "en"
-    );
-    try {
-      await vi.waitFor(() => expect(downloadImage).toHaveBeenCalledOnce());
-      expect(await invoke("copy-text-to-clipboard", "newer")).toMatchObject({ ok: true });
-      expect(downloadImage.mock.calls[0][1].aborted).toBe(true);
-      expect(await copying).toMatchObject({ ok: false, error: { message: "USER_CANCELLED" } });
-      expect(reviewDialog).not.toHaveBeenCalled();
-      expect(writeClipboard).not.toHaveBeenCalled();
-    } finally {
-      finishDownload(null);
-      await copying;
+      const request = await beginCopy(path.join(current.workspace, "note.md"));
+      const html = '<img src="https://example.com/slow.png">';
+      const copying =
+        channel === "copy-full-text"
+          ? invoke(channel, request, "Note", html, "en")
+          : invoke(channel, request, html, "en");
+      try {
+        await vi.waitFor(() => expect(downloadImage).toHaveBeenCalledOnce());
+        expect(await invoke("copy-text-to-clipboard", "newer")).toMatchObject({ ok: true });
+        expect(downloadImage.mock.calls[0][1].aborted).toBe(true);
+        expect(await copying).toMatchObject({ ok: false, error: { message: "USER_CANCELLED" } });
+        expect(reviewDialog).not.toHaveBeenCalled();
+        expect(writeClipboard).not.toHaveBeenCalled();
+        expect(writeHTML).not.toHaveBeenCalled();
+      } finally {
+        finishDownload(null);
+        await copying;
+      }
     }
-  });
+  );
 
   it("keeps download space for images that can fit at their actual reference count", async () => {
     await mkdir(current.workspace);

@@ -219,7 +219,7 @@ function rehypeResolveResourcePaths(notePath?: string, workspacePath?: string | 
 // is visible before sanitization discards those attributes, without expanding the HTML allowlist.
 function rehypeVisibleClipboardContent() {
   let style: CSSStyleDeclaration | undefined;
-  function keep(node: RootContent, visible: boolean): boolean {
+  function keep(node: RootContent, visible: boolean, hiddenStyles: { node: Element; css: string }[]): boolean {
     if (node.type !== "element") return visible;
     if (node.properties.hidden || (node.tagName === "dialog" && !node.properties.open)) return false;
     if (typeof node.properties.style === "string") {
@@ -236,23 +236,37 @@ function rehypeVisibleClipboardContent() {
         node.properties.style = style.cssText;
       }
     }
+    if (!visible) {
+      // A hidden wrapper may contain visible children. Only its children can contribute images.
+      delete node.properties.src;
+      delete node.properties.poster;
+      if (typeof node.properties.style === "string" && node.properties.style) {
+        hiddenStyles.push({ node, css: node.properties.style });
+      }
+    }
     if (node.tagName === "details" && !node.properties.open) {
       // A closed disclosure shows only its first direct summary, even when the recipient drops the details tag.
       const summary = node.children.find((child) => child.type === "element" && child.tagName === "summary");
-      if (!summary || !keep(summary, visible)) return false;
+      if (!summary || !keep(summary, visible, hiddenStyles)) return false;
       node.children = [summary];
       return true;
     }
     const previous = node.children;
-    node.children = previous.filter((child) => keep(child, visible));
+    node.children = previous.filter((child) => keep(child, visible, hiddenStyles));
     if (!visible || node.children.length !== previous.length) {
       // A link with only hidden descendants and whitespace must not become a numbered empty link.
       return node.children.some((child) => child.type === "element" || (child.type === "text" && child.value.trim()));
     }
     return true;
   }
-  return (tree: Root) => {
-    tree.children = tree.children.filter((child) => keep(child, true));
+  return async (tree: Root) => {
+    const hiddenStyles: { node: Element; css: string }[] = [];
+    tree.children = tree.children.filter((child) => keep(child, true, hiddenStyles));
+    if (!hiddenStyles.length) return;
+    const { rewriteCssResources } = await import("@shared/css-resources");
+    for (const { node, css } of hiddenStyles) {
+      node.properties.style = await rewriteCssResources(css, "declarationList", () => null);
+    }
   };
 }
 

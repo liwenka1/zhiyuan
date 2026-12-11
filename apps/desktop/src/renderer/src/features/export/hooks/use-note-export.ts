@@ -150,55 +150,47 @@ export function useNoteExport(): UseNoteExportReturn {
     }
   };
 
-  const copyFullText = async (note: Note) => {
+  const copyNote = async (note: Note, format: "fullText" | "wechat") => {
+    const fullText = format === "fullText";
     const workspace = getCopyWorkspace();
-    if (copyInFlight.current || !workspace) return;
+    if (!workspace || (fullText && copyInFlight.current)) return;
     clipboardConfirmation.current?.finish(false);
-    copyInFlight.current = true;
-    setIsCopyingFullText(true);
+    if (fullText) {
+      copyInFlight.current = true;
+      setIsCopyingFullText(true);
+    }
     let toastId: string | number | undefined = toast.loading(t("export.copyFullTextPreparing"));
     try {
       const requestId = await exportIpc.beginClipboardCopy(workspace.workspacePath, note.filePath);
       workspace.assertCurrent();
-      const html = await buildClipboardDocument(note, exportThemeId, exportLayout);
+      const buildDocument = fullText ? buildClipboardDocument : buildWechatClipboardDocument;
+      const html = await buildDocument(note, exportThemeId, exportLayout);
       workspace.assertCurrent();
-      if ((await exportIpc.copyFullText(requestId, note.content, html)) === "confirmation-required") {
+      const result = fullText
+        ? await exportIpc.copyFullText(requestId, note.content, html)
+        : await exportIpc.copyHTMLToClipboard(requestId, html);
+      if (result === "confirmation-required") {
         toast.dismiss(toastId);
         toastId = undefined;
         await confirmPreparedClipboardCopy(requestId, workspace.isCurrent);
       }
-      toast.success(t("export.copyFullTextSuccess", { title: note.title }), { id: toastId });
+      toast.success(t(fullText ? "export.copyFullTextSuccess" : "export.wechatSuccess", { title: note.title }), {
+        id: toastId
+      });
     } catch (error) {
       if (error instanceof Error && error.message === "USER_CANCELLED") {
         if (toastId !== undefined) toast.dismiss(toastId);
       } else {
-        toast.error(t("export.copyFullTextFailed"), {
+        toast.error(t(fullText ? "export.copyFullTextFailed" : "export.wechatFailed"), {
           id: toastId,
           description: error instanceof Error ? error.message : undefined
         });
       }
     } finally {
-      copyInFlight.current = false;
-      setIsCopyingFullText(false);
-    }
-  };
-
-  /** 复制笔记到微信公众号 */
-  const copyToWechat = async (note: Note) => {
-    const workspace = getCopyWorkspace();
-    if (!workspace) return;
-    clipboardConfirmation.current?.finish(false);
-    try {
-      const requestId = await exportIpc.beginClipboardCopy(workspace.workspacePath, note.filePath);
-      workspace.assertCurrent();
-      const html = await buildWechatClipboardDocument(note, exportThemeId, exportLayout);
-      workspace.assertCurrent();
-      if ((await exportIpc.copyHTMLToClipboard(requestId, html)) === "confirmation-required") {
-        await confirmPreparedClipboardCopy(requestId, workspace.isCurrent);
+      if (fullText) {
+        copyInFlight.current = false;
+        setIsCopyingFullText(false);
       }
-      toast.success(t("export.wechatSuccess"));
-    } catch (error) {
-      if (!(error instanceof Error && error.message === "USER_CANCELLED")) toast.error(t("export.wechatFailed"));
     }
   };
 
@@ -206,7 +198,7 @@ export function useNoteExport(): UseNoteExportReturn {
     isExporting,
     isCopyingFullText,
     exportNote,
-    copyFullText,
-    copyToWechat
+    copyFullText: (note) => copyNote(note, "fullText"),
+    copyToWechat: (note) => copyNote(note, "wechat")
   };
 }

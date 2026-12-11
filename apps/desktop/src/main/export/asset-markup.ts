@@ -1,10 +1,15 @@
 import { JSDOM } from "jsdom";
 import { createUrlTransformer, isLocalAbsolutePath, isRelativePath } from "@shared";
 import type { WorkspacePathScope } from "../security/path-validator";
-import { rewriteCssResources } from "./css-resources";
+import { rewriteCssResources } from "@shared/css-resources";
 
 export type ExportAssetType = "image" | "media" | "css" | "attachment";
-export type ExportAssetTarget = "capture" | "html" | "clipboard";
+export type ClipboardAssetTarget = "clipboard" | "wechat";
+export type ExportAssetTarget = "capture" | "html" | ClipboardAssetTarget;
+
+export function isClipboardTarget(target: ExportAssetTarget): target is ClipboardAssetTarget {
+  return target === "clipboard" || target === "wechat";
+}
 
 export function isLocalExportReference(source: string): boolean {
   return /^(file|local-resource|local-media):/i.test(source) || isLocalAbsolutePath(source) || isRelativePath(source);
@@ -90,7 +95,7 @@ export async function rewriteExportAssets(
       const href = element.getAttribute("href")?.trim();
       if (href) {
         const normalized = normalize(href);
-        if (target === "clipboard" && (isLocalExportReference(normalized) || isDataUrl(normalized))) {
+        if (isClipboardTarget(target) && (isLocalExportReference(normalized) || isDataUrl(normalized))) {
           await replaceAttribute(element, "href", "attachment");
         } else if (isLocalExportReference(normalized)) {
           element.removeAttribute("href");

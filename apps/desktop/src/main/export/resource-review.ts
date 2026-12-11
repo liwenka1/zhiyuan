@@ -3,7 +3,7 @@ import { getCallerWorkspace } from "../security/window-context";
 import type { WorkspacePathScope } from "../security/path-validator";
 import { inspectExportAssets, type ExportAssets } from "./assets";
 import { validateExportImages } from "./capture";
-import type { ExportAssetTarget } from "./asset-markup";
+import { isClipboardTarget, type ExportAssetTarget } from "./asset-markup";
 
 export interface ExportResourceReview {
   assets: ExportAssets;
@@ -35,7 +35,8 @@ const messages = {
       http: "网络图片需要 HTTPS 地址",
       download: "网络图片加载失败",
       decode: "无法解码图片",
-      size: "超出剪贴板资源大小限制"
+      size: "超出剪贴板资源大小限制",
+      wechatAttachment: "请在公众号中另行添加此附件"
     }
   },
   en: {
@@ -61,7 +62,8 @@ const messages = {
       http: "Remote images require HTTPS",
       download: "Image download failed",
       decode: "Image could not be decoded",
-      size: "Exceeds the clipboard resource size limit"
+      size: "Exceeds the clipboard resource size limit",
+      wechatAttachment: "Add this attachment separately in WeChat"
     }
   }
 };
@@ -87,7 +89,7 @@ export async function reviewExportResources(
   if (getCallerWorkspace(event) !== workspace.workspacePath) throw new Error("The export workspace changed");
   const { externalFiles, missing } = assets;
   const copy = messages[language];
-  const message = target === "clipboard" ? copy.clipboard : copy;
+  const message = isClipboardTarget(target) ? copy.clipboard : copy;
   const review = { assets, includeExternal: false, missingLabel: message.missingLabel };
   if (!externalFiles.length && !missing.length) return review;
 
