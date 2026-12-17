@@ -237,7 +237,9 @@ it("copies standalone images beside the active document and inserts a relative r
   await dropFiles(view.contentDOM, "image.png");
   expect(workspaceIpc.importMarkdownFiles).toHaveBeenCalledExactlyOnceWith(["/external/image.png"], "/workspace");
   expect(view.state.doc.toString()).toBe(draft.content + "![image](./image.png)");
-  expect(useNoteStore.getState().notes.some((n) => n.id === "image.png")).toBe(true);
+  await vi.waitFor(() => {
+    expect(useNoteStore.getState().notes.filter((n) => n.id === "image.png")).toHaveLength(1);
+  });
   expect(importFiles).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
 });

@@ -36,6 +36,7 @@ vi.mock("../../apps/desktop/src/main/ipc/watcher-handler", () => ({ registerWatc
 
 import { registerWorkspaceHandlers } from "../../apps/desktop/src/main/ipc/workspace-handler";
 import { workspaceManager } from "../../apps/desktop/src/main/workspace";
+import * as exclusiveRename from "../../apps/desktop/src/main/file-system/exclusive-rename";
 
 beforeAll(() => registerWorkspaceHandlers());
 
@@ -476,6 +477,25 @@ describe("Markdown file import remains discoverable", () => {
     expect(await readFile(path.join(copy, "images", "封面.png"), "utf8")).toBe("image");
     expect(await readFile(path.join(copy, "guide.md"), "utf8")).toBe("![](images/封面.png)");
     expect(await readdir(path.join(workspace, "source"))).toEqual([]);
+  });
+
+  it("keeps both trees when a concurrent import takes the destination at the last moment", async () => {
+    const destination = path.join(workspace, "source");
+    const other = path.join(destination, "image.png");
+    await writeFile(path.join(sourceDir, "image.png"), "new");
+    const rename = exclusiveRename.renameExclusive;
+    vi.spyOn(exclusiveRename, "renameExclusive").mockImplementationOnce(async (from, to) => {
+      await mkdir(destination);
+      await writeFile(other, "concurrent");
+      await rename(from, to);
+    });
+    expect(await importFiles([sourceDir])).toMatchObject({
+      ok: true,
+      value: { importedCount: 1, importedFolders: [destination + " (1)"] }
+    });
+    expect(await readFile(other, "utf8")).toBe("concurrent");
+    expect(await readFile(path.join(destination + " (1)", "image.png"), "utf8")).toBe("new");
+    expect((await readdir(workspace)).sort()).toEqual(["source", "source (1)"]);
   });
 
   it("does not recursively import a parent or leave a half-copied directory on failure", async () => {

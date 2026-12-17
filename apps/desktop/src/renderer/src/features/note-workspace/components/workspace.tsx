@@ -1,5 +1,6 @@
 import { isAttachment } from "@shared/workspace-files";
 import { getWorkspaceRelativePath, joinWorkspacePath } from "@/lib/workspace-paths";
+import { indexImportedFiles } from "@/lib/index-imported-files";
 import {
   DndContext,
   DragOverlay,
@@ -235,19 +236,12 @@ export function NoteWorkspace({
       }
 
       const result = await workspaceIpc.importMarkdownFiles(sourcePaths, targetDir);
-      const importedNoteIds: string[] = [];
       for (const folder of result.importedFolders ?? []) {
         if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
         const id = getWorkspaceRelativePath(workspacePath, folder);
         if (id && !id.includes("/")) useFolderStore.getState().handleFolderAdded(id, folder);
       }
-      for (const filePath of result.importedPaths) {
-        if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
-        const id = getWorkspaceRelativePath(workspacePath, filePath);
-        if (!id) continue;
-        await useNoteStore.getState().handleFileAddedEvent(id, filePath);
-        if (!isAttachment(id)) importedNoteIds.push(id);
-      }
+      const importedNoteIds = await indexImportedFiles(result.importedPaths, workspacePath, workspaceRevision);
       if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
       const availableIds = new Set(
         useNoteStore
@@ -261,7 +255,7 @@ export function NoteWorkspace({
         existingNoteIds: getIndexedExistingNoteIds(result.skippedFiles, availableIds)
       };
     },
-    [isCurrentWorkspace, selectedFolderId, workspacePath]
+    [isCurrentWorkspace, selectedFolderId, workspacePath, workspaceRevision]
   );
   const handleDeleteSelectedNotes = useCallback(
     async (noteIds: string[]) => {

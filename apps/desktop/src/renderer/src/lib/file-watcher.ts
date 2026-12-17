@@ -8,11 +8,10 @@ import { parseGitHubMetadata } from "@/lib/github-metadata";
  */
 export async function handleFileAdded(filePath: string, fullPath: string, existingNotes: Note[]): Promise<Note | null> {
   // 检查是否已存在（避免重复添加）
-  const existingNote = existingNotes.find((n) => n.id === filePath);
-  if (existingNote) return null;
+  const attachment = isAttachment(filePath);
+  if (!attachment && existingNotes.some((n) => n.id === filePath)) return null;
 
   try {
-    const attachment = isAttachment(filePath);
     if (attachment && !(await fileIpc.canRead(fullPath))) return null;
     const content = attachment ? "" : (await fileIpc.read(fullPath)).content;
 

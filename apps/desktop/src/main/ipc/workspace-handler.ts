@@ -371,7 +371,7 @@ export function registerWorkspaceHandlers(): void {
   handleAppIpc(
     "file:canRead",
     wrapIpcHandlerWithEvent(async (event, filePath: string) => {
-      assertPathInWorkspace(event, filePath, "file:canRead");
+      const resolved = assertPathInWorkspace(event, filePath, "file:canRead");
       const entryPath = getEntryInWorkspaceParent(event, filePath, "file:canRead");
       const { workspacePath, scannedWorkspacePath } = getCallerWorkspaceScope(event);
       // A redirected folder can lead to a readable file with a different scanned note ID.
@@ -380,6 +380,9 @@ export function registerWorkspaceHandlers(): void {
       try {
         assertRegularFilePath(entryPath, "file:canRead");
         await fs.promises.access(entryPath, fs.constants.R_OK);
+        // A burst of attachment events must not enumerate the entire parent once per file.
+        // Keep the exact directory-entry check for opening a Markdown import receipt.
+        if (isAttachment(entryPath)) return resolved === entryPath;
         return await hasExactEntryPath(workspacePath, requestedId.split(path.sep).join("/"), false);
       } catch {
         return false;

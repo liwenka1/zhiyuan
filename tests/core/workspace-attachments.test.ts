@@ -123,6 +123,31 @@ it("opens hidden media in the workspace and documents in the default app without
   expect(useNoteStore.getState().editorContent).toBe("draft");
 });
 
+it("batches attachment discovery, coalesces watcher duplicates and discards pending removals", async () => {
+  const store = useNoteStore.getState();
+  const updates = vi.fn();
+  const unsubscribe = useNoteStore.subscribe(updates);
+  try {
+    const add = (id: string) => store.handleFileAddedEvent(id, "/workspace/" + id);
+    const batch = Array.from({ length: 300 }, (_, i) => add("image-" + i + ".png"));
+    batch.push(add("image-0.png"));
+    await Promise.resolve();
+    store.handleFileDeletedEvent("image-1.png");
+    await Promise.all(batch);
+    expect(useNoteStore.getState().notes).toHaveLength(store.notes.length + 299);
+    expect(useNoteStore.getState().notes.find((note) => note.id === "image-1.png")).toBeUndefined();
+    expect(updates).toHaveBeenCalledOnce();
+    expect(fileIpc.canRead).toHaveBeenCalledTimes(300);
+    const next = add("late.png");
+    useWorkspaceStore.setState({ revision: useWorkspaceStore.getState().revision + 1 });
+    await next;
+    expect(updates).toHaveBeenCalledOnce();
+    expect(fileIpc.read).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe();
+  }
+});
+
 it.each([
   ["img", picture],
   ["video", file("clip.mp4")],

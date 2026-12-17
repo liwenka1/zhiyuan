@@ -1,5 +1,6 @@
 import { isAttachment } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
+import type { Note } from "@/types";
 import { handleFileAdded, handleFileChanged } from "@/lib/file-watcher";
 import { useWorkspaceStore } from "../use-workspace-store";
 import { useFolderStore } from "../use-folder-store";
@@ -18,13 +19,51 @@ import i18n from "@/lib/i18n";
 export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
   const pendingFileReads = new Map<string, symbol>();
   const pendingFileAdds = new Map<string, { fullPath: string; revision: number; completion: Promise<void> }>();
+  const attachments = new Map<string, Note>();
+  let flush: Promise<void> | undefined;
+
+  // Imports and the watcher can report the same tree. Commit one list update per burst,
+  // checking for deletion, a superseding read and a workspace switch at commit time.
+  function enqueueAttachment(note: Note) {
+    attachments.set(note.id, note);
+    flush ??= new Promise<void>((resolve) => setTimeout(resolve, 12)).then(() => {
+      flush = undefined;
+      const { workspacePath, revision } = useWorkspaceStore.getState();
+      const current = get().notes;
+      const indexes = new Map(current.map((file, index) => [file.id, index]));
+      const batch = [...attachments.values()];
+      attachments.clear();
+      set((state) => {
+        for (const file of batch) {
+          const pending = pendingFileAdds.get(file.id);
+          if (!workspacePath || !pending || pending.revision !== revision || pending.fullPath !== file.filePath)
+            continue;
+          const index = indexes.get(file.id);
+          if (index === undefined) state.notes.push(file);
+          else if (current[index].filePath === file.filePath) {
+            state.notes[index].updatedAt = nextAttachmentTime(current[index]);
+          }
+        }
+      });
+    });
+    return flush;
+  }
+
+  function nextAttachmentTime(file: Note) {
+    const last = Date.parse(file.updatedAt ?? "") || 0;
+    return new Date(Math.max(Date.now(), last + 1)).toISOString();
+  }
 
   const handlers = {
     handleFileAddedEvent: async (filePath: string, fullPath: string) => {
       const { workspacePath, revision } = useWorkspaceStore.getState();
       if (!workspacePath) return;
-      const currentNote = get().notes.find((note) => note.id === filePath && note.filePath === fullPath);
-      if (currentNote) {
+      const attachment = isAttachment(filePath);
+      if (attachment) {
+        const pending = pendingFileAdds.get(filePath);
+        if (pending?.fullPath === fullPath && pending.revision === revision) return pending.completion;
+        attachments.delete(filePath);
+      } else if (get().notes.some((note) => note.id === filePath && note.filePath === fullPath)) {
         await handlers.handleFileChangedEvent(filePath, fullPath);
         return;
       }
@@ -38,19 +77,13 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
             return;
           }
           const workspace = useWorkspaceStore.getState();
-          if (
-            !newNote ||
-            workspace.revision !== revision ||
-            workspace.workspacePath !== workspacePath ||
-            get().notes.some((note) => note.id === newNote.id)
-          ) {
-            return;
-          }
+          if (!newNote || workspace.revision !== revision || workspace.workspacePath !== workspacePath) return;
+          if (attachment) return enqueueAttachment(newNote);
+          if (get().notes.some((note) => note.id === newNote.id)) return;
 
           set((state) => {
             state.notes.push(newNote);
           });
-          if (isAttachment(newNote.id)) return;
           setLastSavedContent(newNote.id, newNote.content);
 
           if (newNote.folderId) {
@@ -70,6 +103,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
     },
 
     handleFileDeletedEvent: (filePath: string) => {
+      attachments.delete(filePath);
       pendingFileReads.delete(filePath);
       pendingFileAdds.delete(filePath);
       const note = get().notes.find((n) => n.id === filePath);
@@ -122,8 +156,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
           const file = state.notes.find((item) => item.id === filePath);
           if (!file) return;
           // An explicit import and a watcher change can occur in the same millisecond.
-          const last = Date.parse(file.updatedAt ?? "") || 0;
-          file.updatedAt = new Date(Math.max(Date.now(), last + 1)).toISOString();
+          file.updatedAt = nextAttachmentTime(file);
         });
         return;
       }

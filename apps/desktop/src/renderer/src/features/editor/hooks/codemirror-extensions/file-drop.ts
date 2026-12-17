@@ -3,7 +3,8 @@ import type { Extension } from "@codemirror/state";
 import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import { relativeResourceUrl } from "@shared/resource-path";
 import { utilsIpc, workspaceIpc } from "@/ipc";
-import { getWorkspaceRelativePath, joinWorkspacePath } from "@/lib/workspace-paths";
+import { joinWorkspacePath } from "@/lib/workspace-paths";
+import { indexImportedFiles } from "@/lib/index-imported-files";
 import { useNoteStore, useWorkspaceStore } from "@/stores";
 import { isEditingBlocked } from "@/stores/note-store/operation-guard";
 import { toast } from "sonner";
@@ -77,11 +78,7 @@ async function importAttachments(view: EditorView, event: DragEvent, files: File
   const ids = result.attachmentIds ?? [];
   insertReferences(view, noteId, ids, view.state.doc === doc ? pos : view.state.selection.main.head);
   if (ids.length < files.length) toast.error(i18n.t("editor:errors.fileDropFailed"));
-  for (const path of result.importedPaths) {
-    if (useWorkspaceStore.getState().revision !== revision) return;
-    const id = getWorkspaceRelativePath(workspacePath, path);
-    if (id) await useNoteStore.getState().handleFileAddedEvent(id, path);
-  }
+  await indexImportedFiles(result.importedPaths, workspacePath, revision);
 }
 
 export function createFileDropExtension(): Extension {

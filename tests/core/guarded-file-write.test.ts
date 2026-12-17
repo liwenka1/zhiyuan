@@ -76,6 +76,17 @@ describe("editor writes against a shared on-disk baseline", () => {
     expect(await fs.readFile(file)).toEqual(original);
   });
 
+  it("checks attachment metadata without traversing the parent directory for each file", async () => {
+    const picture = path.join(workspace, "pic.png");
+    await fs.writeFile(picture, "data");
+    const enumerate = vi.spyOn(fs, "opendir");
+    const canRead = handlers.get("file:canRead")!;
+    expect(await canRead(event, picture)).toEqual({ ok: true, value: true });
+    await fs.unlink(picture);
+    expect(await canRead(event, picture)).toEqual({ ok: true, value: false });
+    expect(enumerate).not.toHaveBeenCalled();
+  });
+
   it("only creates and edits Markdown and preserves attachment extensions across IPC operations", async () => {
     const binary = path.join(workspace, "cover.PNG");
     const bytes = Buffer.from([0xff, 0x00, 0x81]);
