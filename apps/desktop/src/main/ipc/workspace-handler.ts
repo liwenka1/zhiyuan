@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import { shell, BrowserWindow, app, dialog } from "electron";
 import { handleAppIpc } from "../security/app-ipc";
 import fs from "fs";
@@ -317,21 +317,19 @@ export function registerWorkspaceHandlers(): void {
   // 从应用拖出文件到系统（Copy-out）
   handleAppIpc(
     "workspace:startDragOut",
-    wrapIpcHandlerWithEvent(async (event, filePath: string) => {
-      const authorizedPath = assertPathInWorkspace(event, filePath, "workspace:startDragOut");
-      if (!authorizedPath.toLowerCase().endsWith(".md")) {
-        throw new Error("Only markdown file drag-out is supported");
-      }
-      const stat = await fs.promises.stat(authorizedPath);
-      if (!stat.isFile()) {
-        throw new Error("Invalid file to drag out");
-      }
-
-      const icon = await app.getFileIcon(authorizedPath, { size: "normal" });
-      event.sender.startDrag({
-        file: authorizedPath,
-        icon
-      });
+    wrapIpcHandlerWithEvent(async (event, input: string | string[]) => {
+      const paths = Array.isArray(input) ? input : [input];
+      if (!paths.length) throw new Error("No files to drag out");
+      const validate = (filePath: string) => {
+        const target = getWorkspaceEntryPath(event, filePath, "workspace:startDragOut");
+        if (!workspaceFileKind(target) || path.basename(target).startsWith(".")) throw new Error("Unsupported file");
+        assertRegularFilePath(target, "workspace:startDragOut");
+        return target;
+      };
+      const primary = validate(paths[0]);
+      const icon = await app.getFileIcon(primary, { size: "normal" });
+      const files = paths.map(validate);
+      event.sender.startDrag({ file: files[0], ...(files.length > 1 ? { files } : {}), icon });
     }, "WORKSPACE_START_DRAG_OUT_FAILED")
   );
 

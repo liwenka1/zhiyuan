@@ -37,14 +37,15 @@
     "copyFullText": "复制全文",
     "copyingFullText": "正在复制全文…",
     "delete": "删除笔记",
-    "deleteSelected": "删除 {{count}} 个笔记",
+    "deleteFile": "删除文件",
+    "deleteSelected": "删除 {{count}} 个文件",
     "copyRelativePath": "复制相对路径",
     "copyAbsolutePath": "复制绝对路径",
     "copyRelativePathSelected": "复制相对路径（{{count}} 条）",
     "copyAbsolutePathSelected": "复制绝对路径（{{count}} 条）"
   },
   "confirmDeleteNote": "确定要删除“{{title}}”吗？文件会移到系统回收站。",
-  "confirmDeleteNotes": "确定要删除 {{count}} 个笔记吗？文件会移到系统回收站。",
+  "confirmDeleteNotes": "确定要删除 {{count}} 个文件吗？文件会移到系统回收站。",
   "confirmDeleteFolder": "确定要删除文件夹“{{name}}”吗？其中的内容会移到系统回收站。",
   "pathCopied": {
     "single": "路径已复制到剪贴板",
@@ -83,6 +84,11 @@
       "title": "重命名文件夹",
       "description": "请输入新的文件夹名称",
       "placeholder": "文件夹名称"
+    },
+    "renameFile": {
+      "title": "重命名文件",
+      "description": "请输入新名称，原扩展名会保留",
+      "placeholder": "文件名称"
     },
     "renameNote": {
       "title": "重命名笔记",
@@ -136,29 +142,29 @@
     "folderAlreadyExists": "已存在同名文件夹",
     "showInExplorerFailed": "在文件管理器中打开失败，请重试",
     "deleteFolderFailed": "删除文件夹失败，请重试",
-    "deleteNoteFailed": "删除笔记失败，请重试",
+    "deleteNoteFailed": "删除文件失败，请重试",
     "renameFolderFailed": "重命名文件夹失败，请重试",
-    "renameNoteFailed": "重命名笔记失败，请重试",
-    "duplicateNoteFailed": "复制笔记失败，请重试",
+    "renameNoteFailed": "重命名文件失败，请重试",
+    "duplicateNoteFailed": "复制文件失败，请重试",
     "saveNoteFailed": "保存笔记失败，请检查磁盘空间和权限",
     "externalChangeConflict": "当前笔记在外部发生了修改，请先处理本地编辑内容",
     "initWorkspaceFailed": "初始化工作区失败，请检查文件系统权限或重启应用",
     "githubConfigMissing": "请先在设置中配置 GitHub 信息",
     "githubPushFailed": "推送失败：{{message}}",
     "githubAssetsSkipped": "有 {{count}} 个资源未上传（可能过大或不存在）",
-    "moveNoteFailed": "移动笔记失败",
+    "moveNoteFailed": "移动文件失败",
     "moveNoteTargetExists": "目标文件夹中已存在同名笔记",
     "dragOutFailed": "拖出文件失败",
     "copyPathFailed": "复制路径失败，请重试"
   },
-  "moveNoteSuccess": "笔记已移动",
-  "moveNoteRenamedSuccess": "笔记已移动（同名已自动重命名）",
-  "moveNotesSuccess": "已移动 {{count}} 个笔记",
-  "moveNotesSuccessWithRenamed": "已移动 {{count}} 个笔记，其中 {{renamedCount}} 个已自动重命名",
+  "moveNoteSuccess": "文件已移动",
+  "moveNoteRenamedSuccess": "文件已移动（同名已自动重命名）",
+  "moveNotesSuccess": "已移动 {{count}} 个文件",
+  "moveNotesSuccessWithRenamed": "已移动 {{count}} 个文件，其中 {{renamedCount}} 个已自动重命名",
   "moveNotesPartial": "已移动 {{movedCount}} 个，跳过 {{skippedCount}} 个",
   "moveNotesPartialWithRenamed": "已移动 {{movedCount}} 个，跳过 {{skippedCount}} 个，其中 {{renamedCount}} 个已自动重命名",
   "drag": {
-    "selectedCount": "{{count}} 个笔记"
+    "selectedCount": "{{count}} 个文件"
   },
   "externalDrop": {
     "hoverDestination": "文件将导入「{{folder}}」",

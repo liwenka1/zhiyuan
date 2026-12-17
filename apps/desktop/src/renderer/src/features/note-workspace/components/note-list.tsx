@@ -341,7 +341,10 @@ export function NoteList({
       if (!shouldStartDragOut) return;
 
       dragOutSessionRef.current.dragOutStarted = true;
-      void workspaceIpc.startDragOut(activeNote.filePath).catch(() => {
+      const paths = selectedSet.has(activeNote.id)
+        ? selectedNoteIds.flatMap((id) => notesById.get(id)?.filePath ?? [])
+        : [];
+      void workspaceIpc.startDragOut(paths.length > 1 ? paths : activeNote.filePath).catch(() => {
         dragOutSessionRef.current.dragOutStarted = false;
         toast.error(t("errors.dragOutFailed"));
       });
@@ -358,7 +361,7 @@ export function NoteList({
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
     };
-  }, [t]);
+  }, [t, selectedSet, selectedNoteIds, notesById]);
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
@@ -599,7 +602,7 @@ export function NoteList({
                           )}
                           <ContextMenuItem onClick={() => onDeleteNote?.(note)}>
                             <Trash2 className="h-4 w-4" />
-                            <span>{t("contextMenu.delete")}</span>
+                            <span>{t(attachment ? "contextMenu.deleteFile" : "contextMenu.delete")}</span>
                           </ContextMenuItem>
                         </>
                       )}

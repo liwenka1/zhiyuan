@@ -141,7 +141,7 @@ export const workspaceApi = {
   /**
    * 将工作区内文件拖出到系统（Copy-out）
    */
-  startDragOut: (filePath: string): Promise<IpcResultDTO<void>> =>
+  startDragOut: (filePath: string | string[]): Promise<IpcResultDTO<void>> =>
     ipcRenderer.invoke("workspace:startDragOut", filePath),
 
   /**

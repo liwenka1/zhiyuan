@@ -79,8 +79,7 @@ function DroppableFolderRow({
     ref?: React.Ref<HTMLDivElement>;
   };
   const { setNodeRef, isOver } = useDroppable({
-    id: folderId === null ? "workspace-root" : FOLDER_DROP_PREFIX + folderId,
-    disabled: folderId === null
+    id: FOLDER_DROP_PREFIX + (folderId ?? "")
   });
   const { isFileDropHover, destinationHint, dragHandlers } = useExternalMarkdownDrop({
     onOpenImportedNote,

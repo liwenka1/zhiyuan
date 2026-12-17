@@ -69,7 +69,7 @@ export interface WorkspaceAPI {
   approveDroppedFile: (filePath: string) => Promise<IpcResultDTO<{ filePath: string; workspacePath: string } | null>>;
   getRecent: () => Promise<IpcResultDTO<string[]>>;
   importMarkdownFiles: (sourcePaths: string[], targetDir: string) => Promise<IpcResultDTO<WorkspaceImportResult>>;
-  startDragOut: (filePath: string) => Promise<IpcResultDTO<void>>;
+  startDragOut: (filePath: string | string[]) => Promise<IpcResultDTO<void>>;
   onMenuOpenFolder: (callback: () => void) => () => void;
   onMenuOpenFile: (callback: () => void) => () => void;
   onExternalOpen: (callback: (payload: { workspacePath: string; filePath?: string }) => void) => () => void;

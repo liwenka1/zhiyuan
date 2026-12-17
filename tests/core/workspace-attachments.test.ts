@@ -6,13 +6,14 @@ import i18n from "@/lib/i18n";
 import { useViewStore, useNoteStore, useWorkspaceStore, useFolderStore } from "@/stores";
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { NoteList } from "@/features/note-workspace/components/note-list";
+import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
 import { AttachmentPreview } from "@/features/editor/components/attachment-preview";
 import { fileIpc, shellIpc } from "@/ipc";
 
 vi.mock("@/ipc", () => ({
   configIpc: {},
-  fileIpc: { read: vi.fn(), write: vi.fn(), canRead: vi.fn(async () => true) },
+  fileIpc: { delete: vi.fn(), read: vi.fn(), write: vi.fn(), canRead: vi.fn(async () => true) },
   folderIpc: {},
   watcherIpc: {},
   workspaceIpc: {},
@@ -20,6 +21,7 @@ vi.mock("@/ipc", () => ({
   themeIpc: {},
   shellIpc: { openPath: vi.fn(async () => {}) }
 }));
+vi.mock("@/features/export", () => ({ useNoteExport: () => ({}) }));
 vi.mock("@/components/app", () => ({ DropHoverMask: () => null }));
 vi.mock("@/hooks", () => ({
   useExternalMarkdownDrop: () => ({ isFileDropHover: false, isImportingExternal: false, dragHandlers: {} })
@@ -127,4 +129,19 @@ it.each([
   expect(media.src).toContain("__window=window-token");
   expect(media.src).toContain(encodeURIComponent(item.filePath));
   expect(host.querySelector(".cm-editor")).toBeNull();
+});
+
+it("deletes an attachment without saving it as a note and leaves the draft untouched", async () => {
+  let handlers!: ReturnType<typeof useNoteHandlers>;
+  function Harness() {
+    handlers = useNoteHandlers({ onOpenRenameDialog: vi.fn(), onOpenCreateNoteDialog: vi.fn() });
+    return null;
+  }
+  openWorkspaceFile(draft.id);
+  await act(() => root.render(createElement(Harness)));
+  await act(() => handlers.handleDeleteNote(picture, { skipConfirm: true }));
+  expect(fileIpc.delete).toHaveBeenCalledWith(picture.filePath);
+  expect(fileIpc.write).not.toHaveBeenCalled();
+  expect(useNoteStore.getState().notes.map((item) => item.id)).not.toContain(picture.id);
+  expect(useNoteStore.getState().editorContent).toBe(draft.content);
 });

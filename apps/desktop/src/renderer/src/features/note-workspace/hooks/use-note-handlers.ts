@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { useNoteStore, useGitHubSettingsStore, useWorkspaceStore } from "@/stores";
 import { resolveNoteAbsolutePath, resolveNoteRelativePath } from "@/lib/workspace-paths";
 import { useNoteExport } from "@/features/export";
@@ -105,16 +106,19 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
     if (!options?.skipConfirm && !window.confirm(t("confirmDeleteNote", { title: target }))) return;
 
     try {
-      clearDebouncedSave(note.id);
-      const noteStore = useNoteStore.getState();
-      await noteStore.saveNoteToFileSystem(
-        note.id,
-        noteStore.selectedNoteId === note.id ? noteStore.editorContent : fullNote.content
-      );
-      if (!isCurrentWorkspace()) return;
+      if (!isAttachment(note.id)) {
+        clearDebouncedSave(note.id);
+        const noteStore = useNoteStore.getState();
+        await noteStore.saveNoteToFileSystem(
+          note.id,
+          noteStore.selectedNoteId === note.id ? noteStore.editorContent : fullNote.content
+        );
+        if (!isCurrentWorkspace()) return;
+      }
       await fileIpc.delete(fullNote.filePath);
       if (!isCurrentWorkspace()) return;
       deleteNote(note.id);
+      if (isAttachment(note.id)) return;
       clearPendingSave(note.id, fullNote.filePath);
       if (workspacePath) {
         const pinnedNoteIds = useNoteStore
@@ -150,7 +154,7 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
     if (!isCurrentWorkspace()) return;
     const state = useNoteStore.getState();
     const storedNote = state.notes.find((note) => note.id === noteId);
-    if (!storedNote) return;
+    if (!storedNote || isAttachment(noteId)) return;
     const note = state.selectedNoteId === noteId ? { ...storedNote, content: state.editorContent } : storedNote;
 
     switch (action) {
@@ -231,7 +235,7 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
     if (!isCurrentWorkspace() || isEditingBlocked()) return;
     const sourceWorkspacePath = useWorkspaceStore.getState().workspacePath;
     const fullNote = useNoteStore.getState().notes.find((n) => n.id === note.id);
-    if (!sourceWorkspacePath || !fullNote?.filePath || !fullNote.fileName) return;
+    if (!sourceWorkspacePath || !fullNote?.filePath || !fullNote.fileName || isAttachment(note.id)) return;
 
     const finishPublishing = beginPublishing(sourceWorkspacePath, fullNote.filePath);
     if (!finishPublishing) {

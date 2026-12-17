@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { captureNoteLoadSnapshot } from "@/stores/note-store/loaders";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -180,10 +181,13 @@ export function NoteDialogs({
     }
   };
 
+  const renamingFile = !!noteToRename && isAttachment(noteToRename.id);
+  const initialTitle = renamingFile ? noteToRename.title.replace(/\.[^.]+$/, "") : noteToRename?.title;
+
   // 确认重命名笔记
   const handleConfirmRenameNote = async (newTitle: string) => {
     if (!isCurrentWorkspace()) return;
-    if (!noteToRename || !newTitle || newTitle === noteToRename.title) return;
+    if (!noteToRename || !newTitle || newTitle === initialTitle) return;
 
     await renameNote(noteToRename.id, newTitle).catch(() => {});
     onCloseRenameNoteDialog();
@@ -257,10 +261,10 @@ export function NoteDialogs({
       <InputDialog
         open={showRenameNoteDialog}
         onOpenChange={onCloseRenameNoteDialog}
-        title={t("dialog.renameNote.title")}
-        description={t("dialog.renameNote.description")}
-        placeholder={t("dialog.renameNote.placeholder")}
-        defaultValue={noteToRename?.title}
+        title={t(renamingFile ? "dialog.renameFile.title" : "dialog.renameNote.title")}
+        description={t(renamingFile ? "dialog.renameFile.description" : "dialog.renameNote.description")}
+        placeholder={t(renamingFile ? "dialog.renameFile.placeholder" : "dialog.renameNote.placeholder")}
+        defaultValue={initialTitle}
         onConfirm={handleConfirmRenameNote}
       />
     </>

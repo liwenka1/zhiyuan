@@ -1,3 +1,5 @@
+import { isAttachment } from "@shared/workspace-files";
+import { renameExclusive } from "./exclusive-rename";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -178,6 +180,11 @@ export const fileSystem = {
     }
     if (caseOnly) {
       await renameCaseOnly(oldPath, newPath);
+      return;
+    }
+    if (isAttachment(oldPath)) {
+      verifyPaths?.();
+      await renameExclusive(oldPath, newPath);
       return;
     }
     if (path.dirname(oldPath) !== path.dirname(newPath) && path.extname(oldPath).toLowerCase() === ".md") {

@@ -249,7 +249,10 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         const separator = note.filePath.includes("\\") ? "\\" : "/";
         const pathParts = note.filePath.split(/[\\/]/);
         const oldFileName = pathParts[pathParts.length - 1];
-        const newFileName = `${normalizedTitle}.md`;
+        const attachment = isAttachment(noteId);
+        const extension = oldFileName.slice(oldFileName.lastIndexOf("."));
+        const newFileName = normalizedTitle + extension;
+        if (oldFileName === newFileName) return;
         pathParts[pathParts.length - 1] = newFileName;
         const newFilePath = pathParts.join(separator);
 
@@ -272,7 +275,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
           const targetNote = state.notes.find((n) => n.id === noteId);
           if (targetNote) {
             targetNote.id = newNoteId;
-            targetNote.title = normalizedTitle;
+            targetNote.title = attachment ? newFileName : normalizedTitle;
             targetNote.fileName = newFileName;
             targetNote.filePath = newFilePath;
             targetNote.updatedAt = new Date().toISOString();
@@ -298,6 +301,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
           }
         });
 
+        if (attachment) return;
         if (savedContent !== undefined) setLastSavedContent(newNoteId, savedContent);
 
         const allPinnedNotes = get()
@@ -330,6 +334,45 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
       const releaseOperation = beginNotePathOperation(workspacePath, note.filePath);
       if (!releaseOperation) return;
       try {
+        if (isAttachment(noteId)) {
+          // Copy the bytes directly and preserve the original extension and parent directory.
+          const dot = note.fileName.lastIndexOf(".");
+          const stem = note.fileName.slice(0, dot);
+          const extension = note.fileName.slice(dot);
+          const parent = note.filePath.slice(0, -note.fileName.length);
+          await watcherIpc.pause(workspacePath);
+          try {
+            for (let index = 1; index < 10000; index++) {
+              const fileName = numberedFileName(stem, extension, index);
+              const filePath = parent + fileName;
+              if (!isCurrentWorkspaceReady(workspacePath)) return;
+              if (await fileIpc.exists(filePath)) continue;
+              if (!isCurrentWorkspaceReady(workspacePath)) return;
+              await fileIpc.copy(note.filePath, filePath);
+              if (!isCurrentWorkspaceReady(workspacePath)) return;
+              const id = noteId.slice(0, -note.fileName.length) + fileName;
+              const now = new Date().toISOString();
+              set((state) => {
+                if (!state.notes.some((item) => item.id === id)) {
+                  state.notes.push({
+                    id,
+                    title: fileName,
+                    filePath,
+                    fileName,
+                    folderId: note.folderId,
+                    content: "",
+                    createdAt: now,
+                    updatedAt: now
+                  });
+                }
+              });
+              return;
+            }
+            throw new Error("Cannot find an available file name");
+          } finally {
+            await watcherIpc.resume(workspacePath);
+          }
+        }
         const allNotes = get().notes;
         const copySuffix = i18n.t("note:copySuffix");
         const copyPattern = new RegExp(`^${note.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ${copySuffix} (\\d+)$`);
@@ -446,7 +489,8 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
       const workspacePath = useWorkspaceStore.getState().workspacePath;
       const note = get().notes.find((n) => n.id === noteId);
       const folders = useFolderStore.getState().folders;
-      const targetFolder = folders.find((f) => f.id === targetFolderId);
+      const targetFolder =
+        targetFolderId === "" ? { path: workspacePath } : folders.find((f) => f.id === targetFolderId);
 
       if (!workspacePath || !note?.filePath || !note.fileName) {
         if (!silent) toast.error(i18n.t("note:errors.noWorkspace"));
@@ -490,7 +534,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         await fileIpc.rename(note.filePath, resolvedFilePath);
         if (!isCurrentWorkspaceReady(workspacePath)) return { moved: false, reason: "no-workspace" as const };
 
-        const newNoteId = targetFolderId + "/" + resolvedFileName;
+        const newNoteId = targetFolderId ? targetFolderId + "/" + resolvedFileName : resolvedFileName;
         set((state) => {
           const targetNote = state.notes.find((n) => n.id === noteId);
           if (targetNote) {
@@ -498,7 +542,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
             targetNote.filePath = resolvedFilePath;
             targetNote.fileName = resolvedFileName;
             targetNote.title = resolvedFileName.replace(/\.md$/i, "");
-            targetNote.folderId = targetFolderId;
+            targetNote.folderId = targetFolderId || null;
             targetNote.updatedAt = new Date().toISOString();
           }
           const openIndex = state.openNoteIds.indexOf(noteId);
@@ -516,7 +560,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
 
         if (savedContent !== undefined) setLastSavedContent(newNoteId, savedContent);
 
-        if (sourceFolderId !== targetFolderId) {
+        if (!isAttachment(noteId) && sourceFolderId !== targetFolderId) {
           const folderStore = useFolderStore.getState();
           folderStore.setFolders(
             folderStore.folders.map((f) =>
@@ -528,13 +572,15 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
             )
           );
         }
-        await configIpc.setPinnedNotes(
-          workspacePath,
-          get()
-            .notes.filter((item) => item.isPinned)
-            .map((item) => item.id)
-        );
-        await reloadNoteContent(newNoteId, resolvedFilePath, workspacePath);
+        if (!isAttachment(noteId)) {
+          await configIpc.setPinnedNotes(
+            workspacePath,
+            get()
+              .notes.filter((item) => item.isPinned)
+              .map((item) => item.id)
+          );
+          await reloadNoteContent(newNoteId, resolvedFilePath, workspacePath);
+        }
         if (!silent) {
           toast.success(renamed ? i18n.t("note:moveNoteRenamedSuccess") : i18n.t("note:moveNoteSuccess"));
         }

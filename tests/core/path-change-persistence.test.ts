@@ -10,6 +10,7 @@ const { ipc, harness } = vi.hoisted(() => ({
     read: vi.fn(),
     write: vi.fn(),
     create: vi.fn(),
+    copy: vi.fn(),
     rename: vi.fn(),
     exists: vi.fn(),
     renameFolder: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock("@/ipc", () => ({
     read: ipc.read,
     write: ipc.write,
     create: ipc.create,
+    copy: ipc.copy,
     rename: ipc.rename,
     exists: ipc.exists
   },
@@ -72,6 +74,7 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     ipc.write.mockImplementation((file: string, content: string, expected?: string) =>
       fileSystem.writeFile(file, content, expected)
     );
+    ipc.copy.mockImplementation((from: string, to: string) => fileSystem.copyFile(from, to));
     ipc.create.mockImplementation((file: string, content: string) => fileSystem.createFile(file, content));
     ipc.rename.mockImplementation((oldPath: string, newPath: string) => fileSystem.renameFile(oldPath, newPath));
     ipc.renameFolder.mockImplementation((oldPath: string, newPath: string) =>
@@ -136,6 +139,49 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     setLastSavedContent(id, "original");
     return filePath;
   }
+
+  it("duplicates, renames and moves attachments without text conversion or edits to referring notes", async () => {
+    const picture = "folder/child/cover.PNG";
+    const filePath = path.join(root, picture);
+    const bytes = Buffer.from([0xff, 0x00, 0x82, 0xab]);
+    await fs.writeFile(filePath, bytes);
+    const article = path.join(root, "article.md");
+    const body = "![](folder/child/cover.PNG)";
+    await fs.writeFile(article, body);
+    const state = harness.state;
+    state.notes.push({
+      id: picture,
+      filePath,
+      fileName: "cover.PNG",
+      title: "cover.PNG",
+      content: "",
+      folderId: "folder"
+    });
+    state.notes.push({ id: "article.md", filePath: article, fileName: "article.md", title: "article", content: body });
+    state.selectNote(picture);
+    await state.duplicateNote(picture);
+    await state.duplicateNote(picture);
+    for (const name of ["cover (1).PNG", "cover (2).PNG"]) {
+      expect(await fs.readFile(path.join(root, "folder", "child", name))).toEqual(bytes);
+    }
+    await state.renameNote(picture, "封面");
+    expect(state.selectedNoteId).toBe("folder/child/封面.PNG");
+    await fs.writeFile(path.join(root, "dest", "封面.PNG"), "existing");
+    expect(await state.moveNote(state.selectedNoteId!, "dest")).toMatchObject({ moved: true, renamed: true });
+    expect(await fs.readFile(path.join(root, "dest", "封面.PNG"), "utf8")).toBe("existing");
+    expect(state.selectedNoteId).toBe("dest/封面 (1).PNG");
+    expect(await state.moveNote(state.selectedNoteId!, "")).toMatchObject({ moved: true });
+    expect(state.selectedNoteId).toBe("封面 (1).PNG");
+    expect(await fs.readFile(path.join(root, state.selectedNoteId!))).toEqual(bytes);
+    await useFolderStore.getState().renameFolder("folder", "renamed");
+    expect(await fs.readFile(path.join(root, "renamed", "child", "cover (1).PNG"))).toEqual(bytes);
+    expect(await fs.readFile(article, "utf8")).toBe(body);
+    expect(state.notes.find((note) => note.id === "article.md")?.content).toBe(body);
+    expect(ipc.read).not.toHaveBeenCalled();
+    expect(ipc.write).not.toHaveBeenCalled();
+    expect(ipc.create).not.toHaveBeenCalled();
+    expect(ipc.copy).toHaveBeenCalledTimes(2);
+  });
 
   async function watchBeforeExternalWrite() {
     const received: string[] = [];

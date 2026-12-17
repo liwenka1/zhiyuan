@@ -37,14 +37,15 @@
     "copyFullText": "Copy Full Text",
     "copyingFullText": "Copying Full Text…",
     "delete": "Delete Note",
-    "deleteSelected": "Delete {{count}} Notes",
+    "deleteFile": "Delete file",
+    "deleteSelected": "Delete {{count}} Files",
     "copyRelativePath": "Copy Relative Path",
     "copyAbsolutePath": "Copy Absolute Path",
     "copyRelativePathSelected": "Copy Relative Paths ({{count}})",
     "copyAbsolutePathSelected": "Copy Absolute Paths ({{count}})"
   },
   "confirmDeleteNote": "Delete “{{title}}”? The file will be moved to the system trash.",
-  "confirmDeleteNotes": "Delete {{count}} notes? The files will be moved to the system trash.",
+  "confirmDeleteNotes": "Delete {{count}} files? The files will be moved to the system trash.",
   "confirmDeleteFolder": "Delete folder “{{name}}”? Its contents will be moved to the system trash.",
   "pathCopied": {
     "single": "Path copied to clipboard",
@@ -83,6 +84,11 @@
       "title": "Rename Folder",
       "description": "Enter new folder name",
       "placeholder": "Folder name"
+    },
+    "renameFile": {
+      "title": "Rename file",
+      "description": "Enter a new name. The original extension will be kept.",
+      "placeholder": "File name"
     },
     "renameNote": {
       "title": "Rename Note",
@@ -141,29 +147,29 @@
     "folderAlreadyExists": "A folder with this name already exists",
     "showInExplorerFailed": "Failed to open in file manager, please try again",
     "deleteFolderFailed": "Failed to delete folder, please try again",
-    "deleteNoteFailed": "Failed to delete note, please try again",
+    "deleteNoteFailed": "Failed to delete file, please try again",
     "renameFolderFailed": "Failed to rename folder, please try again",
-    "renameNoteFailed": "Failed to rename note, please try again",
-    "duplicateNoteFailed": "Failed to duplicate note, please try again",
+    "renameNoteFailed": "Failed to rename file, please try again",
+    "duplicateNoteFailed": "Failed to duplicate file, please try again",
     "saveNoteFailed": "Failed to save note, please check disk space and permissions",
     "externalChangeConflict": "This note changed outside the app while you were editing it",
     "initWorkspaceFailed": "Failed to initialize workspace, please check file system permissions or restart the app",
     "githubConfigMissing": "Please configure GitHub settings first",
     "githubPushFailed": "Push failed: {{message}}",
     "githubAssetsSkipped": "{{count}} assets were skipped (too large or missing)",
-    "moveNoteFailed": "Failed to move note",
+    "moveNoteFailed": "Failed to move file",
     "moveNoteTargetExists": "A note with the same name already exists in the target folder",
     "dragOutFailed": "Failed to drag file out",
     "copyPathFailed": "Failed to copy path"
   },
-  "moveNoteSuccess": "Note moved",
-  "moveNoteRenamedSuccess": "Note moved (renamed to avoid conflicts)",
-  "moveNotesSuccess": "Moved {{count}} note(s)",
-  "moveNotesSuccessWithRenamed": "Moved {{count}} note(s), auto-renamed {{renamedCount}}",
+  "moveNoteSuccess": "File moved",
+  "moveNoteRenamedSuccess": "File moved (renamed to avoid conflicts)",
+  "moveNotesSuccess": "Moved {{count}} file(s)",
+  "moveNotesSuccessWithRenamed": "Moved {{count}} file(s), auto-renamed {{renamedCount}}",
   "moveNotesPartial": "Moved {{movedCount}}, skipped {{skippedCount}}",
   "moveNotesPartialWithRenamed": "Moved {{movedCount}}, skipped {{skippedCount}}, auto-renamed {{renamedCount}}",
   "drag": {
-    "selectedCount": "{{count}} notes"
+    "selectedCount": "{{count}} files"
   },
   "externalDrop": {
     "hoverDestination": "Drop files into {{folder}}",

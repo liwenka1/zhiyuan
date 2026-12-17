@@ -22,7 +22,7 @@ vi.mock("electron", () => ({
   shell: {},
   BrowserWindow: { fromWebContents: () => ({ id: 1 }) },
   dialog: {},
-  app: {}
+  app: { getFileIcon: vi.fn(async () => "icon") }
 }));
 vi.mock("../../apps/desktop/src/main/window-manager", () => ({
   windowManager: {
@@ -481,6 +481,26 @@ describe("Markdown file import remains discoverable", () => {
     });
     expect((await importFiles([sourceDir])).ok).toBe(false);
     expect(await readdir(workspace)).toEqual([]);
+  });
+
+  it("allows single and mixed drag-out only when every entry is a supported workspace file", async () => {
+    const startDrag = vi.fn();
+    const drag = handlers.get("workspace:startDragOut") as unknown as (
+      event: unknown,
+      paths: string | string[]
+    ) => Promise<IpcResultDTO<void>>;
+    const sender = trustedIpcEvent({ startDrag });
+    const image = path.join(workspace, "image.jpg");
+    const note = path.join(workspace, "article.md");
+    const outside = path.join(sourceDir, "outside.jpg");
+    const script = path.join(workspace, "run.exe");
+    for (const p of [image, note, outside, script]) await writeFile(p, "data");
+    expect((await drag(sender, image)).ok).toBe(true);
+    expect(startDrag).toHaveBeenLastCalledWith({ file: image, icon: "icon" });
+    expect((await drag(sender, [note, image])).ok).toBe(true);
+    expect(startDrag).toHaveBeenLastCalledWith({ file: note, files: [note, image], icon: "icon" });
+    for (const path of [script, outside, workspace]) expect((await drag(sender, [image, path])).ok).toBe(false);
+    expect(startDrag).toHaveBeenCalledTimes(2);
   });
 
   it("allows note titles that only have a special meaning as directory names", async () => {

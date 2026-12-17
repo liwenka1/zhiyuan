@@ -12,7 +12,7 @@ import {
   useSensors
 } from "@dnd-kit/core";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
-import { FileText } from "lucide-react";
+import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { MainLayout } from "@/layouts/main-layout";
 import { useOperationStore } from "@/stores/note-store/operation-guard";
@@ -290,7 +290,7 @@ export function NoteWorkspace({
       for (const noteId of uniqueNoteIds) {
         if (!isCurrentWorkspace()) return;
         const target = useNoteStore.getState().notes.find((note) => note.id === noteId);
-        if (!target || target.isPinned) continue;
+        if (!target || target.isPinned || isAttachment(noteId)) continue;
         await noteHandlers.handleTogglePinNote(target);
       }
     },
@@ -475,7 +475,7 @@ export function NoteWorkspace({
             <ListRow
               selected
               layoutId={undefined}
-              leading={<FileText className="h-3.5 w-3.5 shrink-0" />}
+              leading={<WorkspaceFileIcon id={draggingNote.id} className="h-3.5 w-3.5 shrink-0" />}
               label={
                 draggingNoteIds.length > 1 ? (
                   <span className="block w-full truncate">
