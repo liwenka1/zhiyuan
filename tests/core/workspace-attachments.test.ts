@@ -369,7 +369,10 @@ async function showImage(item = picture, width = 1600, height = 1200) {
   );
   const img = host.querySelector("img")!;
   const viewport = img.parentElement!;
-  Object.defineProperties(img, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+  Object.defineProperties(img, {
+    naturalWidth: { value: width, configurable: true },
+    naturalHeight: { value: height, configurable: true }
+  });
   const resize = (w: number, h: number) =>
     act(() => {
       const contentRect = new DOMRect(0, 0, w, h);
@@ -417,6 +420,28 @@ it("fits a picture to the available panel, keeps manual zoom on resize and reset
   });
   expect(host.querySelector('[role="status"]')?.textContent).toBe(i18n.t("note:previewFailed"));
   expect(host.querySelectorAll("[data-workspace-toolbar] button")).toHaveLength(2);
+});
+
+it("keeps zoom through a watcher refresh of the imported image, but fits a replacement and retries failed loads", async () => {
+  const original = await showImage();
+  await act(() => original.percent.click());
+  await act(() => {
+    original.viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 600, clientY: 300 }));
+  });
+  const previousUrl = original.img.src;
+  const transform = original.img.style.transform;
+  const refreshed = await showImage({ ...picture, updatedAt: "2026-01-03" });
+  expect(refreshed.img.src).not.toBe(previousUrl);
+  expect(refreshed.percent.textContent).toBe("122%");
+  expect(refreshed.img.style.transform).toBe(transform);
+  const replaced = await showImage({ ...picture, updatedAt: "2026-01-04" }, 3200, 2400);
+  expect(replaced.percent.textContent).toBe("25%");
+  await act(() => {
+    replaced.img.dispatchEvent(new Event("error"));
+  });
+  expect(host.querySelector("img")).toBeNull();
+  const recovered = await showImage({ ...picture, updatedAt: "2026-01-05" });
+  expect(recovered.percent.textContent).toBe("50%");
 });
 
 it("anchors wheel zoom under the pointer, clamps panning and resets with a double click", async () => {

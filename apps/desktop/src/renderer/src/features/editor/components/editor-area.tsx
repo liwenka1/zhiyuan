@@ -172,7 +172,7 @@ export function EditorArea({
     ) : (
       <>
         {attachment && (
-          <AttachmentPreview key={attachment.id + attachment.updatedAt} file={attachment} imageTools={imageTools} />
+          <AttachmentPreview key={attachment.filePath ?? attachment.id} file={attachment} imageTools={imageTools} />
         )}
         {notesToRender
           .filter((note) => !isAttachment(note.id))

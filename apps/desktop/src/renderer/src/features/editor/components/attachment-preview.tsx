@@ -20,11 +20,11 @@ function rememberVolume({ volume, muted }: HTMLMediaElement) {
 
 export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools?: HTMLElement | null }) {
   const { t } = useTranslation("note");
-  const [failed, setFailed] = useState(false);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
   const kind = workspaceFileKind(file.id);
   const Player = kind === "audio" ? "audio" : "video";
-  const src = file.filePath && workspaceMediaUrl(file.filePath, file.updatedAt);
-  const onError = () => setFailed(true);
+  const src = file.filePath ? workspaceMediaUrl(file.filePath, file.updatedAt) : "";
+  const onError = () => setFailedSource(src);
   return (
     <div
       data-active-note
@@ -33,7 +33,7 @@ export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools
       aria-label={file.title}
       className="flex h-full min-w-0 items-center justify-center p-6 outline-none"
     >
-      {failed ? (
+      {!src || failedSource === src ? (
         <p role="status" className="text-muted-foreground text-sm">
           {t("previewFailed")}
         </p>
@@ -41,6 +41,7 @@ export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools
         <ImagePreview src={src} alt={file.title} onError={onError} toolbar={imageTools} />
       ) : (
         <Player
+          key={src}
           ref={restoreVolume}
           src={src}
           controls

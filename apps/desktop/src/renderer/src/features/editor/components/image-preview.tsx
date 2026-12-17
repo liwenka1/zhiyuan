@@ -50,7 +50,7 @@ function zoomBy(view: View, factor: number, anchor = center): View {
 }
 
 interface ImagePreviewProps {
-  src?: string;
+  src: string;
   alt: string;
   onError: () => void;
   toolbar?: HTMLElement | null;
@@ -122,7 +122,12 @@ export function ImagePreview({ src, alt, onError, toolbar }: ImagePreviewProps) 
           onError={onError}
           onLoad={({ currentTarget }) => {
             const image = { width: currentTarget.naturalWidth, height: currentTarget.naturalHeight };
-            setView((prev) => ({ ...prev, image }));
+            // An import and the file watcher can report the same image with different timestamps.
+            setView((prev) =>
+              prev.image.width === image.width && prev.image.height === image.height
+                ? prev
+                : { ...prev, image, scale: null, ...center }
+            );
           }}
           className="absolute top-1/2 left-1/2 max-w-none"
           style={{
