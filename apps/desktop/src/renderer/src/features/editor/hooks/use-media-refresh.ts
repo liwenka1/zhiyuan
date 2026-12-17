@@ -51,8 +51,25 @@ export function useMediaRefresh(
       }
     }
     if (!resources.size) return;
-    const select = (notes: ReturnType<typeof useNoteStore.getState>["notes"]) =>
-      new Map(notes.filter((note) => resources.has(note.id)).map((note) => [note.id, note]));
+    const fold = (id: string) => id.normalize("NFC").toLowerCase();
+    const select = (notes: ReturnType<typeof useNoteStore.getState>["notes"]) => {
+      const matches = new Map(notes.filter((note) => resources.has(note.id)).map((note) => [note.id, note]));
+      if (matches.size === resources.size) return matches;
+      // Filesystems may fold case or Unicode. Retry the original URL and let the filesystem resolve it.
+      const missing = new Map<string, string[]>();
+      for (const id of resources.keys()) {
+        if (matches.has(id)) continue;
+        const key = fold(id);
+        const ids = missing.get(key) ?? [];
+        ids.push(id);
+        missing.set(key, ids);
+      }
+      for (const note of notes) {
+        const ids = missing.get(fold(note.id));
+        if (ids) for (const id of ids) matches.set(id, note);
+      }
+      return matches;
+    };
     let tracked = select(useNoteStore.getState().notes);
     return useNoteStore.subscribe((next, prev) => {
       if (next.notes === prev.notes) return;

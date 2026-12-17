@@ -389,10 +389,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         const sourceContent = await reloadNoteContent(noteId, note.filePath, workspacePath);
         if (sourceContent === undefined || !isCurrentWorkspaceReady(workspacePath)) return;
 
-        const separator = note.filePath.includes("\\") ? "\\" : "/";
-        const pathParts = note.filePath.split(/[\\/]/);
-        pathParts[pathParts.length - 1] = newFileName;
-        const newFilePath = pathParts.join(separator);
+        const newFilePath = note.filePath.slice(0, -note.fileName.length) + newFileName;
 
         const newNoteId = note.id.endsWith(note.fileName)
           ? `${note.id.slice(0, -note.fileName.length)}${newFileName}`
@@ -503,11 +500,11 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
       }
 
       const sourceFolderId = note.folderId;
-      const parsedName = /^(.+?)(\.[^.]+)?$/.exec(note.fileName);
-      const baseName = parsedName?.[1] ?? note.fileName;
-      const extension = parsedName?.[2] ?? ".md";
-      let resolvedFileName = `${baseName}${extension}`;
-      let resolvedFilePath = joinWorkspacePath(targetFolder.path, resolvedFileName);
+      const dot = note.fileName.lastIndexOf(".");
+      const baseName = dot < 0 ? note.fileName : note.fileName.slice(0, dot);
+      const extension = dot < 0 ? "" : note.fileName.slice(dot);
+      let resolvedFileName = note.fileName;
+      let resolvedFilePath = destinationPath;
       let renamed = false;
       let didPause = false;
 

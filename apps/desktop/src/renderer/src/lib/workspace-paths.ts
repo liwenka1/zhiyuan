@@ -26,11 +26,6 @@ export function getWorkspaceEntryName(relativePath: string): string {
   return relativePath.slice(relativePath.lastIndexOf("/") + 1);
 }
 
-function isAbsoluteFsPath(filePath: string): boolean {
-  const n = normSlashes(filePath);
-  return n.startsWith("/") || /^[A-Za-z]:\//.test(n);
-}
-
 /**
  * 笔记绝对路径（统一为正斜杠，便于剪贴板与跨平台展示）
  */
@@ -38,20 +33,11 @@ export function resolveNoteAbsolutePath(
   note: { id: string; filePath?: string },
   workspacePath: string | undefined | null
 ): string | null {
-  if (note.filePath) {
-    const n = normSlashes(note.filePath);
-    if (isAbsoluteFsPath(note.filePath)) return n;
-    if (workspacePath) {
-      const ws = normSlashes(workspacePath).replace(/\/$/, "");
-      return `${ws}/${n.replace(/^\//, "")}`;
-    }
-    return null;
+  if (note.filePath && (note.filePath.startsWith("/") || WINDOWS_PATH.test(note.filePath))) {
+    return normalizeWorkspacePath(note.filePath);
   }
-  if (note.id && workspacePath) {
-    const ws = normSlashes(workspacePath).replace(/\/$/, "");
-    return `${ws}/${normSlashes(note.id)}`;
-  }
-  return null;
+  const relative = note.filePath || note.id;
+  return relative && workspacePath ? normalizeWorkspacePath(joinWorkspacePath(workspacePath, relative)) : null;
 }
 
 /**

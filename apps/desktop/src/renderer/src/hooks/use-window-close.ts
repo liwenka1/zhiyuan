@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { isAttachment } from "@shared/workspace-files";
 import { useNoteStore } from "@/stores/note-store";
 import { flushAllDebouncedSaves, getLastSavedContent } from "@/stores/note-store/persistence";
 import { beginCloseRequest, waitForFileOperations, waitForBackgroundSaves } from "@/stores/note-store/operation-guard";
@@ -19,6 +20,7 @@ export function useWindowClose(): void {
         const selectedNote = notes?.find((note) => note.id === selectedNoteId);
         if (
           selectedNoteId &&
+          !isAttachment(selectedNoteId) &&
           editorContent !== undefined &&
           (!selectedNote || editorContent !== getLastSavedContent(selectedNoteId))
         ) {

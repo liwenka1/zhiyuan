@@ -204,6 +204,28 @@ it("refreshes just the referenced preview when the missing image arrives, change
   expect(fileIpc.write).not.toHaveBeenCalled();
 });
 
+it("retries the original spelling for case and Unicode aliases while preferring exact matches", async () => {
+  const src = workspaceMediaUrl("/workspace/docs/Café.PNG");
+  vi.mocked(markdownToHTML).mockResolvedValueOnce('<img src="' + src + '">');
+  await act(async () => {
+    root.render(createElement(MarkdownRenderer, { content: "![](Café.PNG)", notePath: draft.filePath }));
+  });
+  const image = host.querySelector("img")!;
+  const store = useNoteStore.getState();
+  const alias = file("café.png".normalize("NFD"));
+  await act(() => store.handleFileAddedEvent(alias.id, alias.filePath));
+  expect(image.src).toContain("__refresh=");
+  expect(new URL(image.src).pathname).toBe(new URL(src).pathname);
+  const exact = file("Café.PNG");
+  await act(() => store.handleFileAddedEvent(exact.id, exact.filePath));
+  const exactUrl = image.src;
+  await act(() => store.handleFileChangedEvent(alias.id, alias.filePath));
+  expect(image.src).toBe(exactUrl);
+  await act(() => store.handleFileChangedEvent(exact.id, exact.filePath));
+  expect(image.src).not.toBe(exactUrl);
+  expect(fileIpc.write).not.toHaveBeenCalled();
+});
+
 it("uses a spreadsheet icon for mixed-case workbook extensions", async () => {
   await act(() => root.render(createElement(WorkspaceFileIcon, { id: "folder/sheet.XLSX" })));
   expect(host.querySelector("svg.lucide-file-spreadsheet")).not.toBeNull();

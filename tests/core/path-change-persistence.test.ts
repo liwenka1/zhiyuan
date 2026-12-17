@@ -205,6 +205,27 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     }
   );
 
+  it.skipIf(process.platform === "win32")("duplicates Markdown beside assets in a literal backslash path", async () => {
+    const parent = "folder/escaped\\name";
+    await fs.mkdir(path.join(root, parent));
+    const id = parent + "/article.md";
+    await addNote(id);
+    await harness.state.duplicateNote(id);
+    const copy = harness.state.notes.find((note) => note.id !== id)!;
+    expect(path.dirname(copy.filePath!)).toBe(path.join(root, parent));
+    expect(await fs.readFile(copy.filePath!, "utf8")).toBe("original");
+  });
+
+  it.skipIf(process.platform === "win32")("preserves line breaks and the attachment extension on move", async () => {
+    const name = "file\nname.PDF";
+    const filePath = path.join(root, name);
+    await fs.writeFile(filePath, "fixture");
+    harness.state.notes.push({ id: name, fileName: name, filePath, title: name, content: "" });
+    expect(await harness.state.moveNote(name, "dest")).toMatchObject({ moved: true });
+    expect(await fs.readFile(path.join(root, "dest", name), "utf8")).toBe("fixture");
+    expect(ipc.write).not.toHaveBeenCalled();
+  });
+
   async function watchBeforeExternalWrite() {
     const received: string[] = [];
     const delivered: string[] = [];

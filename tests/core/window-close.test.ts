@@ -70,6 +70,15 @@ describe("application close handshake", () => {
     await vi.waitFor(() => expect(readyMock).toHaveBeenCalledWith(8));
   });
 
+  it("flushes pending drafts without invoking editor save for an attachment", async () => {
+    noteState.selectedNoteId = "photos/image.PNG";
+    useWindowClose();
+    onPrepareCloseMock.mock.calls[0][0](10);
+    await vi.waitFor(() => expect(readyMock).toHaveBeenCalledWith(10));
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(flushMock).toHaveBeenCalledOnce();
+  });
+
   it("keeps the window open when a save fails", async () => {
     noteState.selectedNoteId = "draft.md";
     saveMock.mockRejectedValueOnce(new Error("disk full"));

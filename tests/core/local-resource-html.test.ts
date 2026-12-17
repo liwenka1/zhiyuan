@@ -17,6 +17,15 @@ const { JSDOM } = requireFromDesktop("jsdom") as {
 describe("rendered local resource capabilities", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("preserves literal backslashes in copied POSIX paths and converts Windows separators", () => {
+    const id = "图\\片/封\\面.png";
+    expect(resolveNoteAbsolutePath({ id, filePath: "/notes/" + id }, "/notes")).toBe("/notes/" + id);
+    expect(resolveNoteAbsolutePath({ id }, "/notes")).toBe("/notes/" + id);
+    expect(resolveNoteAbsolutePath({ id: "docs/test.pdf", filePath: "docs\\test.pdf" }, "C:\\notes")).toBe(
+      "C:/notes/docs/test.pdf"
+    );
+  });
+
   it("adds the preload capability to Markdown preview and export output after resolving relative paths", async () => {
     const dom = new JSDOM();
     vi.stubGlobal("DOMParser", dom.window.DOMParser);
