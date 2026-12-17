@@ -7,7 +7,7 @@ import { NoteList } from "@/features/note-workspace/components/note-list";
 import { EditorToolbar } from "@/features/editor/components/editor-toolbar";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
-import { useNoteStore, useWorkspaceStore } from "@/stores";
+import { useNoteStore, useWorkspaceStore, useViewStore } from "@/stores";
 import i18n from "@/lib/i18n";
 import zhNote from "@/locales/zh/note.json";
 import zhEditor from "@/locales/zh/editor.json";
@@ -95,6 +95,7 @@ afterEach(async () => {
   await act(() => root.unmount());
   container.remove();
   useNoteStore.setState(useNoteStore.getInitialState());
+  useViewStore.setState(useViewStore.getInitialState());
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState());
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -150,4 +151,24 @@ it.each(entries)("keeps editor shortcuts out of keyboard navigation in the %s", 
   expect(shortcutContext.formatNote).not.toHaveBeenCalled();
   await press(first, "Escape");
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("preserves Markdown actions, their order and the terminal toggle in the shared toolbar", async () => {
+  const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-workspace-toolbar] button")];
+  const labels = zhEditor.toolbar;
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+    labels.preview,
+    labels.split,
+    labels.exportPreview,
+    labels.presentation,
+    labels.format,
+    labels.toc,
+    labels.terminal,
+    labels.more
+  ]);
+  await act(() => buttons[1].click());
+  expect(useViewStore.getState().editorMode).toBe("split");
+  await act(() => buttons[6].click());
+  expect(useViewStore.getState().isTerminalOpen).toBe(true);
+  expect(buttons[6].getAttribute("aria-pressed")).toBe("true");
 });
