@@ -19,6 +19,12 @@
     "terminal": "终端",
     "delete": "删除"
   },
+  "image": {
+    "zoomOut": "缩小",
+    "actualSize": "原始大小 (100%)",
+    "zoomIn": "放大",
+    "fit": "适应窗口"
+  },
   "placeholder": "开始编写你的笔记...",
   "previewEmpty": "暂无内容",
   "copyCodeSuccess": "已复制",

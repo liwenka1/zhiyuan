@@ -43,6 +43,7 @@ vi.mock("@tanstack/react-virtual", () => ({
   })
 }));
 
+const observers = new Map<Element, ResizeObserver & { callback: ResizeObserverCallback }>();
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const file = (fileName: string) => ({
@@ -58,11 +59,14 @@ const picture = file("封面 #1.PNG");
 const draft = { ...file("test.md"), title: "test", content: "draft", updatedAt: "2026-01-01" };
 const pdf = file("guide.pdf");
 
+const hasStyleSheets = "adoptedStyleSheets" in document;
 const hasGetAnimations = "getAnimations" in Element.prototype;
 beforeAll(() => {
+  if (!hasStyleSheets) document.adoptedStyleSheets = [];
   if (!hasGetAnimations) Element.prototype.getAnimations = () => [];
 });
 afterAll(() => {
+  if (!hasStyleSheets) Reflect.deleteProperty(document, "adoptedStyleSheets");
   if (!hasGetAnimations) Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
 
@@ -71,9 +75,18 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      constructor(public callback: ResizeObserverCallback) {}
+      observe(node: Element) {
+        observers.set(node, this);
+      }
+      unobserve(node: Element) {
+        observers.delete(node);
+      }
+      disconnect() {
+        for (const [node, observer] of observers) {
+          if (observer === this) observers.delete(node);
+        }
+      }
     }
   );
   vi.stubGlobal("api", { utils: { getLocalResourceToken: () => "window-token" } });
@@ -86,6 +99,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
+  observers.clear();
   useNoteStore.setState(useNoteStore.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
   useFolderStore.setState(useFolderStore.getInitialState());
@@ -298,4 +312,107 @@ it("provides exactly the attachment commands for the active file and keeps the c
     expect(handler).toHaveBeenCalledExactlyOnceWith(target);
   }
   expect(actions.onPushToGitHub).not.toHaveBeenCalled();
+});
+
+async function showImage(item = picture, width = 1600, height = 1200) {
+  await act(() =>
+    root.render(
+      createElement(EditorArea, {
+        notes: [item],
+        noteId: item.id,
+        openNoteIds: [item.id],
+        hasNote: true
+      })
+    )
+  );
+  const img = host.querySelector("img")!;
+  const viewport = img.parentElement!;
+  Object.defineProperties(img, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+  const resize = (w: number, h: number) =>
+    act(() => {
+      const contentRect = new DOMRect(0, 0, w, h);
+      viewport.getBoundingClientRect = () => contentRect;
+      const observer = observers.get(viewport)!;
+      observer.callback(
+        [{ target: viewport, contentRect, borderBoxSize: [], contentBoxSize: [], devicePixelContentBoxSize: [] }],
+        observer
+      );
+    });
+  await resize(800, 600);
+  await act(() => {
+    img.dispatchEvent(new Event("load"));
+  });
+  const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-workspace-toolbar] button"));
+  const [minus, percent, plus, fit] = buttons;
+  return { img, viewport, resize, buttons, minus, percent, plus, fit };
+}
+
+it("fits a picture to the available panel, keeps manual zoom on resize and resets for the next file", async () => {
+  const { img, resize, buttons, minus, percent, plus, fit } = await showImage();
+  expect(buttons.map((b) => b.ariaLabel)).toEqual(
+    ["image.zoomOut", "image.actualSize", "image.zoomIn", "image.fit", "toolbar.terminal", "toolbar.more"].map((key) =>
+      i18n.t("editor:" + key)
+    )
+  );
+  expect(percent.textContent).toBe("50%");
+  await resize(800, 300);
+  expect(percent.textContent).toBe("25%");
+  await act(() => percent.click());
+  await resize(800, 600);
+  expect(percent.textContent).toBe("100%");
+  await act(() => plus.click());
+  expect(percent.textContent).toBe("125%");
+  await act(() => minus.click());
+  expect(percent.textContent).toBe("100%");
+  await act(() => fit.click());
+  expect(percent.textContent).toBe("50%");
+  await act(() => plus.click());
+  const next = await showImage(file("icon.svg"), 60, 50);
+  expect(next.percent.textContent).toBe("100%");
+  expect(img.isConnected).toBe(false);
+  await act(() => {
+    next.img.dispatchEvent(new Event("error"));
+  });
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(i18n.t("note:previewFailed"));
+  expect(host.querySelectorAll("[data-workspace-toolbar] button")).toHaveLength(2);
+});
+
+it("anchors wheel zoom under the pointer, clamps panning and resets with a double click", async () => {
+  const { img, viewport, minus, percent, plus } = await showImage();
+  await act(() => percent.click());
+  const wheel = new WheelEvent("wheel", { deltaY: -100, clientX: 600, clientY: 300, cancelable: true });
+  await act(() => {
+    viewport.dispatchEvent(wheel);
+  });
+  expect(wheel.defaultPrevented).toBe(true);
+  expect(percent.textContent).toBe("122%");
+  expect(img.style.transform).toContain("translate(-44.");
+  await act(() => percent.click());
+  viewport.setPointerCapture = vi.fn();
+  const pointer = (type: string, x: number, y: number) =>
+    act(() => {
+      viewport.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, clientX: x, clientY: y })
+      );
+    });
+  await pointer("pointerdown", 100, 100);
+  await pointer("pointermove", 900, -500);
+  expect(img.style.transform).toContain("translate(400px, -300px)");
+  await pointer("lostpointercapture", 900, -500);
+  await pointer("pointermove", 100, 100);
+  expect(img.style.transform).toContain("translate(400px, -300px)");
+  await act(() => {
+    viewport.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  });
+  expect(img.style.transform).toContain("translate(0px, 0px) scale(0.5)");
+  await act(() => {
+    for (let i = 0; i < 25; i++) plus.click();
+  });
+  expect(plus.disabled).toBe(true);
+  expect(percent.textContent).toBe("800%");
+  await act(() => {
+    for (let i = 0; i < 25; i++) minus.click();
+  });
+  expect(minus.disabled).toBe(true);
+  expect(percent.textContent).toBe("5%");
 });

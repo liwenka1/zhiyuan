@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import { FileToolbar } from "./file-toolbar";
 import { AttachmentPreview } from "./attachment-preview";
 import { useEffect, useLayoutEffect, useMemo, useCallback, memo, useRef, useState } from "react";
@@ -64,6 +64,7 @@ export function EditorArea({
   const terminalHeight = useViewStore((state) => state.terminalHeight);
   const setTerminalHeight = useViewStore((state) => state.setTerminalHeight);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
+  const [imageTools, setImageTools] = useState<HTMLDivElement | null>(null);
   const editorShellRef = useRef<HTMLDivElement>(null);
   const outerGroupRef = useGroupRef();
   const isOuterProgrammaticRef = useRef(false);
@@ -170,7 +171,9 @@ export function EditorArea({
       <EmptyEditor />
     ) : (
       <>
-        {attachment && <AttachmentPreview key={attachment.id + attachment.updatedAt} file={attachment} />}
+        {attachment && (
+          <AttachmentPreview key={attachment.id + attachment.updatedAt} file={attachment} imageTools={imageTools} />
+        )}
         {notesToRender
           .filter((note) => !isAttachment(note.id))
           .map((note) => (
@@ -197,7 +200,11 @@ export function EditorArea({
       <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
       {attachment ? (
-        <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />} />
+        <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
+          {workspaceFileKind(attachment.id) === "image" && (
+            <div ref={setImageTools} className="flex items-center gap-1" />
+          )}
+        </FileToolbar>
       ) : (
         <EditorToolbar content={content} {...fileActions} />
       )}

@@ -19,6 +19,12 @@
     "terminal": "Terminal",
     "delete": "Delete"
   },
+  "image": {
+    "zoomOut": "Zoom out",
+    "actualSize": "Actual size (100%)",
+    "zoomIn": "Zoom in",
+    "fit": "Fit to window"
+  },
   "placeholder": "Start writing your note...",
   "previewEmpty": "No content",
   "copyCodeSuccess": "Copied",

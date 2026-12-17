@@ -3,8 +3,9 @@ import { useTranslation } from "react-i18next";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { workspaceMediaUrl } from "@/lib/local-resource";
 import type { Note } from "@/types";
+import { ImagePreview } from "./image-preview";
 
-export function AttachmentPreview({ file }: { file: Note }) {
+export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools?: HTMLElement | null }) {
   const { t } = useTranslation("note");
   const [failed, setFailed] = useState(false);
   const kind = workspaceFileKind(file.id);
@@ -26,7 +27,7 @@ export function AttachmentPreview({ file }: { file: Note }) {
           {t("previewFailed")}
         </p>
       ) : kind === "image" ? (
-        <img {...props} alt={file.title} draggable={false} />
+        <ImagePreview src={props.src} alt={file.title} onError={props.onError} toolbar={imageTools} />
       ) : kind === "audio" ? (
         <audio {...props} controls aria-label={file.title} />
       ) : (
