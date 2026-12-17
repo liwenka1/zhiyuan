@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
-import { useShortcutsStore } from "@/stores";
+import { useNoteStore, useShortcutsStore } from "@/stores";
+import { isAttachment } from "@shared/workspace-files";
 import { normalizeShortcutBinding, type ShortcutId, type ShortcutConfig } from "@shared";
 import { createShortcutActions, type ShortcutActionContext } from "@/actions/shortcut-actions";
 
@@ -8,6 +9,14 @@ interface ShortcutDispatcherOptions {
   enabled?: boolean;
   allowedShortcuts?: ReadonlySet<ShortcutId>;
 }
+
+const MARKDOWN_SHORTCUTS = new Set<ShortcutId>([
+  "togglePreviewMode",
+  "toggleSplitMode",
+  "toggleExportPreview",
+  "togglePresentationMode",
+  "formatNote"
+]);
 
 const MODIFIER_KEYS = new Set([
   "ShiftLeft",
@@ -67,6 +76,7 @@ export function useShortcutDispatcher({ context, enabled = true, allowedShortcut
           event.altKey === normalized.alt &&
           event.metaKey === normalized.meta
         ) {
+          if (MARKDOWN_SHORTCUTS.has(id) && isAttachment(useNoteStore.getState().selectedNoteId ?? "")) return false;
           event.preventDefault();
           if (!event.repeat) actions[id]?.();
           return true;

@@ -9,6 +9,7 @@ import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
+import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
 import { markdownToHTML } from "@/lib/markdown-processor";
 import { workspaceMediaUrl } from "@/lib/local-resource";
@@ -305,6 +306,49 @@ it("retries the original spelling for case and Unicode aliases while preferring 
 it("uses a spreadsheet icon for mixed-case workbook extensions", async () => {
   await act(() => root.render(createElement(WorkspaceFileIcon, { id: "folder/sheet.XLSX" })));
   expect(host.querySelector("svg.lucide-file-spreadsheet")).not.toBeNull();
+});
+
+it.each(["Macintosh", "Windows"])("keeps Markdown shortcuts out of attachment previews on %s", async (platform) => {
+  const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(platform);
+  const context = {
+    openSettings: vi.fn(),
+    openCreateFolderDialog: vi.fn(),
+    openRssImportDialog: vi.fn(),
+    openUrlCreateDialog: vi.fn(),
+    toggleNoteSearch: vi.fn(),
+    formatNote: vi.fn()
+  };
+  function Shortcuts() {
+    useShortcutDispatcher({ context });
+    return null;
+  }
+  const primary = platform === "Macintosh" ? { metaKey: true } : { ctrlKey: true };
+  const press = (code: string, modifiers: KeyboardEventInit = primary) =>
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { code, cancelable: true, ...modifiers }));
+    });
+  try {
+    useNoteStore.getState().selectNote(picture.id);
+    useViewStore.getState().setExclusiveMode("split");
+    await act(() => root.render(createElement(Shortcuts)));
+    for (const code of ["Digit1", "Digit2", "Digit3", "Digit4"]) {
+      await press(code);
+      expect(useViewStore.getState()).toMatchObject({
+        editorMode: "split",
+        isPresentationMode: false,
+        previewConfig: { exportPreview: false }
+      });
+    }
+    await press("KeyF", { shiftKey: true, altKey: true });
+    expect(context.formatNote).not.toHaveBeenCalled();
+    await press("Backquote", { ctrlKey: true });
+    expect(useViewStore.getState().isTerminalOpen).toBe(true);
+    useNoteStore.getState().selectNote(draft.id);
+    await press("Digit1");
+    expect(useViewStore.getState().editorMode).toBe("preview");
+  } finally {
+    agent.mockRestore();
+  }
 });
 
 it("provides exactly the attachment commands for the active file and keeps the common toolbar order", async () => {
