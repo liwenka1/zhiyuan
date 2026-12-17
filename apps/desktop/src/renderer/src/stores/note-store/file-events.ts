@@ -120,7 +120,10 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
       if (isAttachment(filePath)) {
         set((state) => {
           const file = state.notes.find((item) => item.id === filePath);
-          if (file) file.updatedAt = new Date().toISOString();
+          if (!file) return;
+          // An explicit import and a watcher change can occur in the same millisecond.
+          const last = Date.parse(file.updatedAt ?? "") || 0;
+          file.updatedAt = new Date(Math.max(Date.now(), last + 1)).toISOString();
         });
         return;
       }

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isValidWorkspaceEntryName, numberedFileName } from "@shared/file-name";
-import { workspaceFileKind } from "@shared/workspace-files";
+import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import type { WorkspaceImportResult, SkippedWorkspaceFile, RenamedWorkspaceFile } from "@shared";
 import { isIgnoredWorkspaceDirectory, MAX_WORKSPACE_DEPTH } from "./policy";
 import { validatePathInWorkspace, type WorkspacePathScope } from "../security/path-validator";
@@ -100,6 +100,7 @@ async function copyTree(source: string, destination: Destination, fileName: stri
 export async function importDroppedFiles(sources: string[], destination: Destination): Promise<WorkspaceImportResult> {
   const { dir, displayDir, root, scope, verify } = destination;
   const importedPaths: string[] = [];
+  const attachmentIds: string[] = [];
   const importedFolders: string[] = [];
   const skippedFiles: SkippedWorkspaceFile[] = [];
   const renamedFiles: RenamedWorkspaceFile[] = [];
@@ -133,6 +134,7 @@ export async function importDroppedFiles(sources: string[], destination: Destina
     const existing = validatePathInWorkspace(scope, source);
     if (existing.isValid) {
       const existingNoteId = path.relative(root, existing.normalizedPath).split(path.sep).join("/");
+      if (!directory && isAttachment(existingNoteId)) attachmentIds.push(existingNoteId);
       skippedFiles.push({ fileName, reason: "alreadyInWorkspace", existingNoteId });
       continue;
     }
@@ -155,6 +157,7 @@ export async function importDroppedFiles(sources: string[], destination: Destina
         });
         savedName = path.basename(saved);
         importedPaths.push(path.join(displayDir, savedName));
+        if (isAttachment(savedName)) attachmentIds.push(path.relative(root, saved).split(path.sep).join("/"));
         importedCount++;
       }
       if (fileName !== savedName) renamedFiles.push({ originalName: fileName, savedName });
@@ -170,6 +173,7 @@ export async function importDroppedFiles(sources: string[], destination: Destina
     renamedFiles,
     skippedCount: skippedFiles.length,
     alreadyInWorkspaceCount: skippedFiles.filter((file) => file.reason === "alreadyInWorkspace").length,
+    ...(attachmentIds.length ? { attachmentIds } : {}),
     ...(importedFolders.length ? { importedFolders } : {})
   };
 }

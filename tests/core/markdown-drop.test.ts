@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { insertDraggedAttachments } from "@/features/editor/hooks/codemirror-extensions/file-drop";
 import { EditorView } from "@codemirror/view";
 import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -12,7 +13,7 @@ import { useOpenImportedNote } from "@/features/note-workspace/hooks/use-open-im
 import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-details";
 import { getIndexedExistingNoteIds, type MarkdownDropDestination, type MarkdownDropResult } from "@/hooks";
 import type { SkippedWorkspaceFile } from "@shared";
-import { fileIpc, utilsIpc } from "@/ipc";
+import { fileIpc, utilsIpc, workspaceIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
 import { useFolderStore, useNoteStore, useViewStore, useWorkspaceStore } from "@/stores";
 
@@ -24,7 +25,7 @@ vi.mock("@/ipc", () => ({
   themeIpc: {},
   utilsIpc: { getPathForFile: vi.fn((file: File) => `/external/${file.name}`) },
   watcherIpc: {},
-  workspaceIpc: {}
+  workspaceIpc: { importMarkdownFiles: vi.fn() }
 }));
 vi.mock("@/ipc/utils", async () => ({ utilsIpc: (await import("@/ipc")).utilsIpc }));
 vi.mock("@/features/editor/components/editor-toolbar", () => ({ EditorToolbar: () => null }));
@@ -136,7 +137,8 @@ function mockExistingNoteDrop(...ids: string[]) {
 async function renderEditor(
   onOpen = vi.fn(),
   importDestination?: MarkdownDropDestination,
-  onOpenImportedNote?: (noteId: string, path: string) => void
+  onOpenImportedNote?: (noteId: string, path: string) => void,
+  activeDraft = draft
 ) {
   await act(() =>
     root.render(
@@ -145,9 +147,9 @@ async function renderEditor(
         null,
         createElement(EditorArea, {
           hasNote: true,
-          noteId: draft.id,
-          notes: [draft],
-          openNoteIds: [draft.id],
+          noteId: activeDraft.id,
+          notes: [activeDraft],
+          openNoteIds: [activeDraft.id],
           importDestination,
           onImportExternalMarkdownFiles: importFiles,
           onAutoOpenImportedNote: onOpen,
@@ -215,14 +217,75 @@ it("still opens a fresh import when the editor had no active note", async () => 
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("first.md");
 });
 
-it("inserts a standalone image into the editor without a Markdown import warning", async () => {
+function attachmentResult(...ids: string[]) {
+  return {
+    importedCount: ids.length,
+    importedPaths: ids.map((id) => "/workspace/" + id),
+    attachmentIds: ids,
+    skippedCount: 0,
+    skippedFiles: [],
+    alreadyInWorkspaceCount: 0,
+    renamedFiles: []
+  };
+}
+
+it("copies standalone images beside the active document and inserts a relative reference", async () => {
+  vi.mocked(workspaceIpc.importMarkdownFiles).mockResolvedValueOnce(attachmentResult("image.png"));
   const view = await renderEditor(undefined, { id: "Writing", name: "Writing" });
   await hoverFiles(view.contentDOM, "image/png");
   expect(host.textContent).not.toContain(i18n.t("note:externalDrop.hoverDestination", { folder: "Writing" }));
   await dropFiles(view.contentDOM, "image.png");
-  expect(view.state.doc.toString()).toBe(draft.content + "![image](/external/image.png)");
+  expect(workspaceIpc.importMarkdownFiles).toHaveBeenCalledExactlyOnceWith(["/external/image.png"], "/workspace");
+  expect(view.state.doc.toString()).toBe(draft.content + "![image](./image.png)");
+  expect(useNoteStore.getState().notes.some((n) => n.id === "image.png")).toBe(true);
   expect(importFiles).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("inserts the saved names in order, including existing workspace links and escaped syntax", async () => {
+  useNoteStore.setState({ selectedNoteId: archivedDraft.id });
+  const saved = attachmentResult("Archive/a[b] #1 (1).png");
+  saved.attachmentIds.push("docs/100%.pdf");
+  vi.mocked(workspaceIpc.importMarkdownFiles).mockResolvedValueOnce(saved);
+  const view = await renderEditor(undefined, undefined, undefined, archivedDraft);
+  await dropFiles(view.contentDOM, "a[b] #1.png", "100%.pdf");
+  expect(workspaceIpc.importMarkdownFiles).toHaveBeenCalledWith(expect.any(Array), "/workspace/Archive");
+  expect(view.state.doc.toString()).toBe(
+    draft.content + "![a\\[b\\] #1 (1)](./a%5Bb%5D%20%231%20%281%29.png)\n[100%.pdf](../docs/100%25.pdf)"
+  );
+});
+
+it("only inserts existing attachments in the visible editor and never copies them", async () => {
+  const view = await renderEditor();
+  vi.spyOn(view.dom, "getBoundingClientRect").mockReturnValue(new DOMRect(80, 0, 100, 100));
+  const event = {
+    activatorEvent: new MouseEvent("pointerdown", { clientX: 5, clientY: 10 }),
+    delta: { x: 100, y: 0 }
+  };
+  await act(() => {
+    expect(insertDraggedAttachments(["image.png", "folder/file.pdf"], event)).toBe(true);
+    expect(insertDraggedAttachments(["image.png"], { ...event, delta: { x: 400, y: 0 } })).toBe(false);
+  });
+  expect(view.state.doc.toString()).toBe(draft.content + "![image](./image.png)\n[file.pdf](./folder/file.pdf)");
+  expect(workspaceIpc.importMarkdownFiles).not.toHaveBeenCalled();
+});
+
+it("does not insert a late drop into a different workspace or note", async () => {
+  let finish!: () => void;
+  vi.mocked(workspaceIpc.importMarkdownFiles).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve(attachmentResult("image.png"));
+      })
+  );
+  const view = await renderEditor();
+  await dropFiles(view.contentDOM, "image.png");
+  await act(async () => {
+    useWorkspaceStore.setState({ revision: 7 });
+    finish();
+  });
+  expect(view.state.doc.toString()).toBe(draft.content);
+  expect(useNoteStore.getState().notes).toHaveLength(0);
 });
 
 it("previews the editor import folder for a mixed native drag and clears it on leave or drop", async () => {

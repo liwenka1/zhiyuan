@@ -22,6 +22,7 @@ import { FolderTree } from "./folder-tree";
 import { NoteList, type NoteListSelection } from "./note-list";
 import { NoteDialogs } from "./note-dialogs";
 import { EditorArea } from "@/features/editor";
+import { insertDraggedAttachments } from "@/features/editor/hooks/codemirror-extensions/file-drop";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { useWorkspaceInit, useNoteHandlers, useFolderHandlers, useNoteData, useDialogState } from "../hooks";
 import { workspaceIpc } from "@/ipc";
@@ -180,7 +181,9 @@ export function NoteWorkspace({
     const currentDraggingIds = draggingNoteIds.length > 0 ? draggingNoteIds : [noteId];
 
     if (overId === EDITOR_DROP_OPEN_ID) {
-      if (!mainOverlay) onOpenNote(noteId);
+      if (mainOverlay) return;
+      if (currentDraggingIds.every(isAttachment) && insertDraggedAttachments(currentDraggingIds, event)) return;
+      onOpenNote(noteId);
       return;
     }
 

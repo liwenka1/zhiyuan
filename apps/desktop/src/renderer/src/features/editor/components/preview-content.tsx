@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ExportPreview } from "./export-preview";
@@ -25,6 +25,8 @@ export function PreviewContent({ content, notePath, noteId, noteTitle, isActive 
   const exportPreview = useViewStore((state) => state.previewConfig.exportPreview) && isActive;
   const exportThemeId = useExportThemeStore((state) => state.exportThemeId);
   const exportLayout = useExportLayoutStore((state) => state.exportLayout);
+  const [mediaRevision, setMediaRevision] = useState(0);
+  const refreshExport = useCallback(() => setMediaRevision((value) => value + 1), []);
   const [exportPreviewDoc, setExportPreviewDoc] = useState("");
   const [isPreparingExportPreview, setIsPreparingExportPreview] = useState(false);
 
@@ -60,7 +62,7 @@ export function PreviewContent({ content, notePath, noteId, noteTitle, isActive 
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [content, exportLayout, exportThemeId, notePath, noteTitle, exportPreview, t]);
+  }, [content, exportLayout, exportThemeId, notePath, noteTitle, exportPreview, mediaRevision, t]);
 
   return (
     <ScrollArea
@@ -77,7 +79,12 @@ export function PreviewContent({ content, notePath, noteId, noteTitle, isActive 
       )}
     >
       <div style={{ display: exportPreview ? "none" : "block" }}>
-        <MarkdownPreview content={content} notePath={notePath} noteId={noteId} />
+        <MarkdownPreview
+          onMediaRefresh={exportPreview ? refreshExport : undefined}
+          content={content}
+          notePath={notePath}
+          noteId={noteId}
+        />
       </div>
 
       {exportPreview || exportPreviewDoc ? (

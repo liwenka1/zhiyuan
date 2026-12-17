@@ -8,6 +8,9 @@ import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
+import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
+import { markdownToHTML } from "@/lib/markdown-processor";
+import { workspaceMediaUrl } from "@/lib/local-resource";
 import { AttachmentPreview } from "@/features/editor/components/attachment-preview";
 import { fileIpc, shellIpc } from "@/ipc";
 
@@ -21,6 +24,7 @@ vi.mock("@/ipc", () => ({
   themeIpc: {},
   shellIpc: { openPath: vi.fn(async () => {}) }
 }));
+vi.mock("@/lib/markdown-processor", () => ({ markdownToHTML: vi.fn() }));
 vi.mock("@/features/export", () => ({ useNoteExport: () => ({}) }));
 vi.mock("@/components/app", () => ({ DropHoverMask: () => null }));
 vi.mock("@/hooks", () => ({
@@ -144,4 +148,32 @@ it("deletes an attachment without saving it as a note and leaves the draft untou
   expect(fileIpc.write).not.toHaveBeenCalled();
   expect(useNoteStore.getState().notes.map((item) => item.id)).not.toContain(picture.id);
   expect(useNoteStore.getState().editorContent).toBe(draft.content);
+});
+
+it("refreshes just the referenced preview when the missing image arrives, changes or disappears", async () => {
+  const src = workspaceMediaUrl("/workspace/docs/../later.png") + "&size=1#part";
+  const other = workspaceMediaUrl(picture.filePath);
+  vi.mocked(markdownToHTML).mockResolvedValueOnce('<img src="' + src + '"><img src="' + other + '">');
+  const content = "![](../later.png)";
+  const onMediaRefresh = vi.fn();
+  await act(async () => {
+    root.render(createElement(MarkdownRenderer, { content, notePath: draft.filePath, onMediaRefresh }));
+  });
+  const [img, unrelated] = host.querySelectorAll("img");
+  expect(img.src).toBe(src);
+  const store = useNoteStore.getState();
+  await act(() => store.handleFileAddedEvent("later.png", "/workspace/later.png"));
+  const afterAdd = img.src;
+  expect(afterAdd).toContain("__refresh=");
+  expect(afterAdd).toContain("__window=window-token");
+  expect(afterAdd).toContain("size=1");
+  expect(afterAdd).toMatch(/#part$/);
+  await act(() => store.handleFileChangedEvent("later.png", "/workspace/later.png"));
+  expect(img.src).not.toBe(afterAdd);
+  await act(() => store.handleFileDeletedEvent("later.png"));
+  await act(() => store.handleFileAddedEvent("other.jpg", "/workspace/other.jpg"));
+  expect(onMediaRefresh).toHaveBeenCalledTimes(3);
+  expect(unrelated.src).toBe(other);
+  expect(markdownToHTML).toHaveBeenCalledTimes(1);
+  expect(fileIpc.write).not.toHaveBeenCalled();
 });

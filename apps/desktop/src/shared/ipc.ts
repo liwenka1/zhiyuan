@@ -40,6 +40,8 @@ export interface WorkspaceImportResult {
   skippedFiles: SkippedWorkspaceFile[];
   renamedFiles: RenamedWorkspaceFile[];
   importedFolders?: string[];
+  /** Directly dropped attachments in drop order, including existing workspace files. */
+  attachmentIds?: string[];
 }
 
 export interface WorkspaceFolderInfo {

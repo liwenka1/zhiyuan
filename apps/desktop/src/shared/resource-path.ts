@@ -24,13 +24,17 @@ export function isWorkspaceUncPath(source: string, workspacePath?: string | null
   return workspace.startsWith("//") && (candidate === workspace || candidate.startsWith(`${workspace}/`));
 }
 
+function encodePathSegment(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase());
+}
+
+export function relativeResourceUrl(parts: string[]): string {
+  return (parts[0] === ".." ? "" : "./") + parts.map(encodePathSegment).join("/");
+}
+
 export function localResourceUrl(filePath: string): string {
   // Chromium treats leading path segments as the host on standard schemes without an authority.
-  const encoded = encodeURIComponent(normalizePath(filePath)).replace(
-    /[!'()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
-  );
-  return `local-resource://file/${encoded}`;
+  return "local-resource://file/" + encodePathSegment(normalizePath(filePath));
 }
 
 export function decodeResourcePath(value: string): string {

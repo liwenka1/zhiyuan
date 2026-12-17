@@ -483,6 +483,23 @@ describe("Markdown file import remains discoverable", () => {
     expect(await readdir(workspace)).toEqual([]);
   });
 
+  it("reports direct attachment IDs in drop order with the actual collision names and existing paths", async () => {
+    const existing = path.join(workspace, "docs", "file.pdf");
+    await mkdir(path.dirname(existing));
+    await writeFile(existing, "PDF");
+    const image = path.join(sourceDir, "image.png");
+    await writeFile(image, "new");
+    await writeFile(path.join(workspace, "image.png"), "old");
+    expect(await importFiles([image, existing])).toMatchObject({
+      ok: true,
+      value: {
+        attachmentIds: ["image (1).png", "docs/file.pdf"],
+        importedPaths: [path.join(workspace, "image (1).png")],
+        alreadyInWorkspaceCount: 1
+      }
+    });
+  });
+
   it("allows single and mixed drag-out only when every entry is a supported workspace file", async () => {
     const startDrag = vi.fn();
     const drag = handlers.get("workspace:startDragOut") as unknown as (

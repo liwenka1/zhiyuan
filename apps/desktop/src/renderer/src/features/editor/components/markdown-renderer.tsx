@@ -8,12 +8,14 @@ import { useNoteStore, useThemeStore } from "@/stores";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { shellIpc } from "@/ipc";
 import { exportIpc } from "@/ipc/export";
+import { useMediaRefresh } from "../hooks/use-media-refresh";
 import { markdownToHTML } from "@/lib/markdown-processor";
 
 interface MarkdownRendererProps {
   content: string;
   notePath?: string; // 笔记的完整文件路径，用于解析相对资源路径
   noteId?: string;
+  onMediaRefresh?: () => void;
   className?: string; // 自定义 prose 容器样式
   showEmptyState?: boolean; // 是否显示空状态，默认 true
   emptyStateMessage?: string; // 自定义空状态文案
@@ -39,6 +41,7 @@ export function MarkdownRenderer({
   content,
   notePath,
   noteId,
+  onMediaRefresh,
   className,
   showEmptyState = true,
   emptyStateMessage
@@ -51,6 +54,7 @@ export function MarkdownRenderer({
   const [htmlContent, setHtmlContent] = useState("");
   const renderedHtml = useMemo(() => ({ __html: htmlContent }), [htmlContent]);
   const contentRef = useRef<HTMLDivElement>(null);
+  useMediaRefresh(contentRef, htmlContent, workspacePath, onMediaRefresh);
 
   useEffect(() => {
     let isCancelled = false;
