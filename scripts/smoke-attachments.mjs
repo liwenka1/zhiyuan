@@ -42,6 +42,9 @@ app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 
 
 async function exercise(window) {
   const web = window.webContents;
+  // Only the debugger should drive the pointer, even if the desktop hides the test window.
+  window.setIgnoreMouseEvents(true);
+  web.setBackgroundThrottling(false);
   const evaluate = (expression) => web.executeJavaScript(expression);
   const wait = async (description, condition) => {
     const deadline = Date.now() + 5000;
@@ -109,6 +112,7 @@ async function exercise(window) {
   web.focus();
   web.debugger.attach();
   try {
+    await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
     await checkToolbar("Markdown");
     await drop(list, [article]);
     await wait("imported article row", `!!${row("article")}`);
@@ -139,6 +143,16 @@ async function exercise(window) {
     const pictureWidth = `${picture}.getBoundingClientRect().width`;
     await wait("attachment preview", `${picture}?.naturalWidth > 0 && ${pictureWidth} > 0`);
     await checkToolbar("image");
+    // Cross the portal boundary from Fit to Terminal. Check the shared delay group without a timing threshold.
+    for (const index of [3, 4]) {
+      const button = `document.querySelectorAll("[data-workspace-toolbar] button")[${index}]`;
+      const tooltip = `Array.from(document.querySelectorAll("[role=tooltip][data-open]")).find(
+        el => el.textContent === ${button}.ariaLabel
+      )`;
+      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await center(button)) });
+      await wait("toolbar tooltip", tooltip);
+      if (index === 4) assert.equal(await evaluate(`${tooltip}.dataset.instant`), "delay", "shared toolbar hints");
+    }
     const point = await center(picture);
     const initialWidth = await evaluate(pictureWidth);
     await web.debugger.sendCommand("Input.dispatchMouseEvent", {
