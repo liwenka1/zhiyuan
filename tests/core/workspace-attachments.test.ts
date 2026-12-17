@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import i18n from "@/lib/i18n";
 import { useViewStore, useNoteStore, useWorkspaceStore, useFolderStore } from "@/stores";
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
@@ -12,6 +12,7 @@ import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
 import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
 import { markdownToHTML } from "@/lib/markdown-processor";
 import { workspaceMediaUrl } from "@/lib/local-resource";
+import { EditorArea } from "@/features/editor/components/editor-area";
 import { AttachmentPreview } from "@/features/editor/components/attachment-preview";
 import { fileIpc, shellIpc } from "@/ipc";
 
@@ -25,6 +26,9 @@ vi.mock("@/ipc", () => ({
   themeIpc: {},
   shellIpc: { openPath: vi.fn(async () => {}) }
 }));
+vi.mock("@/features/editor/components/editor-content", () => ({ EditorContent: () => null }));
+vi.mock("@/features/editor/components/preview-content", () => ({ PreviewContent: () => null }));
+vi.mock("@/features/terminal/components/terminal-panel", () => ({ TerminalPanel: () => null }));
 vi.mock("@/lib/markdown-processor", () => ({ markdownToHTML: vi.fn() }));
 vi.mock("@/features/export", () => ({ useNoteExport: () => ({}) }));
 vi.mock("@/components/app", () => ({ DropHoverMask: () => null }));
@@ -54,8 +58,24 @@ const picture = file("封面 #1.PNG");
 const draft = { ...file("test.md"), title: "test", content: "draft", updatedAt: "2026-01-01" };
 const pdf = file("guide.pdf");
 
+const hasGetAnimations = "getAnimations" in Element.prototype;
+beforeAll(() => {
+  if (!hasGetAnimations) Element.prototype.getAnimations = () => [];
+});
+afterAll(() => {
+  if (!hasGetAnimations) Reflect.deleteProperty(Element.prototype, "getAnimations");
+});
+
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   vi.stubGlobal("api", { utils: { getLocalResourceToken: () => "window-token" } });
   useWorkspaceStore.setState({ workspacePath: "/workspace" });
   useFolderStore.setState({ folders: [{ id: "docs", name: "docs" }], selectedFolderId: "docs" });
@@ -229,4 +249,53 @@ it("retries the original spelling for case and Unicode aliases while preferring 
 it("uses a spreadsheet icon for mixed-case workbook extensions", async () => {
   await act(() => root.render(createElement(WorkspaceFileIcon, { id: "folder/sheet.XLSX" })));
   expect(host.querySelector("svg.lucide-file-spreadsheet")).not.toBeNull();
+});
+
+it("provides exactly the attachment commands for the active file and keeps the common toolbar order", async () => {
+  const actions = {
+    onShowNoteInExplorer: vi.fn(),
+    onCopyNoteRelativePath: vi.fn(),
+    onCopyNoteAbsolutePath: vi.fn(),
+    onRenameNote: vi.fn(),
+    onDuplicateNote: vi.fn(),
+    onDeleteNote: vi.fn(),
+    onPushToGitHub: vi.fn()
+  };
+  const video = file("clip.mp4");
+  useNoteStore.setState({ notes: [draft, video], selectedNoteId: video.id, openNoteIds: [draft.id, video.id] });
+  await act(() =>
+    root.render(
+      createElement(EditorArea, {
+        notes: [draft, video],
+        noteId: video.id,
+        openNoteIds: [draft.id, video.id],
+        hasNote: true,
+        ...actions
+      })
+    )
+  );
+  const toolbar = host.querySelector("[data-workspace-toolbar]")!;
+  expect(toolbar.textContent).not.toContain(video.title);
+  const buttons = Array.from(toolbar.querySelectorAll("button"));
+  expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+    i18n.t("editor:toolbar.terminal"),
+    i18n.t("editor:toolbar.more")
+  ]);
+  const items = [
+    ["openInDefaultApp", shellIpc.openPath, video.filePath],
+    ["contextMenu.showInExplorer", actions.onShowNoteInExplorer, video],
+    ["contextMenu.copyRelativePath", actions.onCopyNoteRelativePath, video],
+    ["contextMenu.copyAbsolutePath", actions.onCopyNoteAbsolutePath, video],
+    ["contextMenu.rename", actions.onRenameNote, video],
+    ["contextMenu.duplicate", actions.onDuplicateNote, video],
+    ["contextMenu.deleteFile", actions.onDeleteNote, video]
+  ] as const;
+  for (const [index, [, handler, target]] of items.entries()) {
+    await act(() => buttons[1].click());
+    const commands = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(commands.map((c) => c.textContent)).toEqual(items.map(([label]) => i18n.t("note:" + label)));
+    await act(() => commands[index].click());
+    expect(handler).toHaveBeenCalledExactlyOnceWith(target);
+  }
+  expect(actions.onPushToGitHub).not.toHaveBeenCalled();
 });

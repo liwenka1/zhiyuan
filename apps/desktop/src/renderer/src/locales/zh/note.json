@@ -1,7 +1,6 @@
 {
   "showOtherFiles": "显示其他文件",
   "hideOtherFiles": "隐藏其他文件",
-  "backToPrevious": "返回上一个文件",
   "openInDefaultApp": "用系统默认应用打开",
   "previewFailed": "无法预览此文件，可尝试用系统默认应用打开",
   "newNote": "新建笔记",

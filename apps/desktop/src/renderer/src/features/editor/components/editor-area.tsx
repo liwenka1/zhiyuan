@@ -1,5 +1,6 @@
 import { isAttachment } from "@shared/workspace-files";
-import { AttachmentPreview, AttachmentToolbar } from "./attachment-preview";
+import { FileToolbar } from "./file-toolbar";
+import { AttachmentPreview } from "./attachment-preview";
 import { useEffect, useLayoutEffect, useMemo, useCallback, memo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { EditorToolbar } from "./editor-toolbar";
@@ -17,25 +18,19 @@ import {
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
 import { TerminalPanel } from "@/features/terminal/components/terminal-panel";
 import type { Note } from "@/types";
-import type { NoteExportActions } from "@/features/export/components/note-export-menu";
+import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
 
 // 与 workspace.tsx 中的 NOTE_DRAG_PREFIX 保持一致，
 // 用于区分内部笔记拖拽与其他可能的 draggable。
 const NOTE_DRAG_PREFIX = "note-";
 
-interface EditorAreaProps {
+interface EditorAreaProps extends FileMenuActions {
   content?: string;
   onChange?: (content: string) => void;
   hasNote?: boolean;
   noteId?: string;
   openNoteIds?: string[];
   notes?: Note[];
-  onShowNoteInExplorer?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
-  onRenameNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
-  onDuplicateNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
-  exportActions?: NoteExportActions;
-  onDeleteNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
-  onPushToGitHub?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   importDestination?: MarkdownDropDestination;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onAutoOpenImportedNote?: (noteId: string) => boolean | void;
@@ -51,18 +46,13 @@ export function EditorArea({
   noteId,
   openNoteIds = [],
   notes = [],
-  onShowNoteInExplorer,
-  onRenameNote,
-  onDuplicateNote,
-  exportActions,
-  onDeleteNote,
-  onPushToGitHub,
   importDestination,
   onImportExternalMarkdownFiles,
   onAutoOpenImportedNote,
   onOpenImportedNote,
   noteDropTargetId,
-  disableNoteDrop = false
+  disableNoteDrop = false,
+  ...fileActions
 }: EditorAreaProps) {
   const editorMode = useViewStore((state) => state.editorMode);
   const isPresentationMode = useViewStore((state) => state.isPresentationMode);
@@ -207,17 +197,9 @@ export function EditorArea({
       <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
       {attachment ? (
-        <AttachmentToolbar file={attachment} onShow={onShowNoteInExplorer} />
+        <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />} />
       ) : (
-        <EditorToolbar
-          content={content}
-          onShowNoteInExplorer={onShowNoteInExplorer}
-          onRenameNote={onRenameNote}
-          onDuplicateNote={onDuplicateNote}
-          exportActions={exportActions}
-          onDeleteNote={onDeleteNote}
-          onPushToGitHub={onPushToGitHub}
-        />
+        <EditorToolbar content={content} {...fileActions} />
       )}
       <div ref={editorShellRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <ResizablePanelGroup

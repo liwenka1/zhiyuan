@@ -434,6 +434,8 @@ export function NoteWorkspace({
             noteId={selectedNoteId ?? undefined}
             openNoteIds={openNoteIds}
             notes={notes}
+            onCopyNoteRelativePath={noteHandlers.handleCopyNoteRelativePath}
+            onCopyNoteAbsolutePath={noteHandlers.handleCopyNoteAbsolutePath}
             onShowNoteInExplorer={noteHandlers.handleShowNoteInExplorer}
             onRenameNote={noteHandlers.handleRenameNote}
             onDuplicateNote={noteHandlers.handleDuplicateNote}

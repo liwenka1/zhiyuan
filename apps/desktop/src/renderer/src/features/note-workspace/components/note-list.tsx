@@ -1,22 +1,7 @@
 import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
-import {
-  Files,
-  Inbox,
-  SquarePen,
-  Pin,
-  PinOff,
-  Trash2,
-  Copy,
-  Pencil,
-  FolderOpen,
-  Volume2,
-  Link,
-  Github,
-  HardDrive,
-  ListTree
-} from "lucide-react";
+import { Files, Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
 import { motion } from "motion/react";
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -35,7 +20,7 @@ import { cn, formatDateTime } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
 import { useNoteStore } from "@/stores";
-import { NoteExportMenu, type NoteExportActions } from "@/features/export/components/note-export-menu";
+import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
 import {
   useExternalMarkdownDrop,
   type MarkdownDropDestination,
@@ -130,7 +115,7 @@ export interface NoteListSelection {
   anchorId: string | null;
 }
 
-interface NoteListProps {
+interface NoteListProps extends FileMenuActions {
   notes?: Note[];
   selectedNoteId?: string;
   selectedNoteIds?: string[];
@@ -138,20 +123,11 @@ interface NoteListProps {
   onSelectNote?: (noteId: string) => void;
   onCreateNote?: () => void;
   onCreateFromUrl?: () => void;
-  onShowNoteInExplorer?: (note: Note) => void;
-  onCopyNoteRelativePath?: (note: Note) => void | Promise<void>;
-  onCopyNoteAbsolutePath?: (note: Note) => void | Promise<void>;
   onCopyNotesRelativePaths?: (noteIds: string[]) => void | Promise<void>;
   onCopyNotesAbsolutePaths?: (noteIds: string[]) => void | Promise<void>;
-  onDeleteNote?: (note: Note) => void;
   onDeleteNotes?: (noteIds: string[]) => void | Promise<void>;
-  onRenameNote?: (note: Note) => void;
-  onDuplicateNote?: (note: Note) => void;
   onDuplicateNotes?: (noteIds: string[]) => void | Promise<void>;
-  onTogglePinNote?: (note: Note) => void;
   onPinNotes?: (noteIds: string[]) => void | Promise<void>;
-  exportActions?: NoteExportActions;
-  onPushToGitHub?: (note: Note) => void;
   importDestination?: MarkdownDropDestination;
   onImportExternalMarkdownFiles?: (sourcePaths: string[]) => Promise<MarkdownDropResult>;
   onOpenImportedNote?: OpenImportedNote;
@@ -166,24 +142,16 @@ export function NoteList({
   onSelectNote,
   onCreateNote,
   onCreateFromUrl,
-  onShowNoteInExplorer,
-  onCopyNoteRelativePath,
-  onCopyNoteAbsolutePath,
   onCopyNotesRelativePaths,
   onCopyNotesAbsolutePaths,
-  onDeleteNote,
   onDeleteNotes,
-  onRenameNote,
-  onDuplicateNote,
   onDuplicateNotes,
-  onTogglePinNote,
   onPinNotes,
-  exportActions,
-  onPushToGitHub,
   importDestination,
   onImportExternalMarkdownFiles,
   onOpenImportedNote,
-  onSelectionChange
+  onSelectionChange,
+  ...fileActions
 }: NoteListProps) {
   const { t } = useTranslation("note");
   const showOtherFiles = useViewStore((state) => state.showOtherFiles);
@@ -547,64 +515,7 @@ export function NoteList({
                           </ContextMenuItem>
                         </>
                       ) : (
-                        <>
-                          <ContextMenuItem onClick={() => onShowNoteInExplorer?.(note)}>
-                            <FolderOpen className="h-4 w-4" />
-                            <span>{t("contextMenu.showInExplorer")}</span>
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => void onCopyNoteRelativePath?.(note)}>
-                            <ListTree className="h-4 w-4" />
-                            <span>{t("contextMenu.copyRelativePath")}</span>
-                          </ContextMenuItem>
-                          <ContextMenuItem onClick={() => void onCopyNoteAbsolutePath?.(note)}>
-                            <HardDrive className="h-4 w-4" />
-                            <span>{t("contextMenu.copyAbsolutePath")}</span>
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          {!attachment && (
-                            <>
-                              <ContextMenuItem onClick={() => onTogglePinNote?.(note)}>
-                                {note.isPinned ? (
-                                  <>
-                                    <PinOff className="h-4 w-4" />
-                                    <span>{t("contextMenu.unpin")}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Pin className="h-4 w-4" />
-                                    <span>{t("contextMenu.pin")}</span>
-                                  </>
-                                )}
-                              </ContextMenuItem>
-                              <ContextMenuSeparator />
-                            </>
-                          )}
-                          <ContextMenuItem onClick={() => onRenameNote?.(note)}>
-                            <Pencil className="h-4 w-4" />
-                            <span>{t("contextMenu.rename")}</span>
-                          </ContextMenuItem>
-                          <ContextMenuItem onClick={() => onDuplicateNote?.(note)}>
-                            <Copy className="h-4 w-4" />
-                            <span>{t("contextMenu.duplicate")}</span>
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          {!attachment && (
-                            <>
-                              <ContextMenuItem onClick={() => onPushToGitHub?.(note)}>
-                                <Github className="h-4 w-4" />
-                                <span>{t("contextMenu.pushToGitHub")}</span>
-                              </ContextMenuItem>
-                              <ContextMenuSeparator />
-                              <NoteExportMenu noteId={note.id} actions={exportActions} />
-                              <ContextMenuSeparator />
-                            </>
-                          )}
-                          <ContextMenuItem onClick={() => onDeleteNote?.(note)}>
-                            <Trash2 className="h-4 w-4" />
-                            <span>{t(attachment ? "contextMenu.deleteFile" : "contextMenu.delete")}</span>
-                          </ContextMenuItem>
-                        </>
+                        <FileMenuItems file={note} {...fileActions} />
                       )}
                     </ContextMenuContent>
                   </ContextMenu>
