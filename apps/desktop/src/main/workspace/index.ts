@@ -43,6 +43,8 @@ export interface NoteInfo {
 }
 
 interface CachedNoteData {
+  dev: number;
+  ino: number;
   mtimeMs: number;
   size: number;
   cacheBytes: number;
@@ -147,12 +149,17 @@ export const workspaceManager = {
       if (!rootStat.isDirectory()) {
         throw new Error("Workspace path is not a directory");
       }
+      const root = await fs.promises.realpath(workspacePath);
       const collectDirectory = async (
         directoryPath: string,
         folder: WorkspaceFolderInfo | null,
         depth: number
-      ): Promise<number> => {
+      ): Promise<number | null> => {
+        // A selected workspace root can be an alias. Never descend into redirected children.
+        const expected = path.join(root, path.relative(workspacePath, directoryPath));
+        if ((await fs.promises.realpath(directoryPath)) !== expected) return null;
         const directoryEntries = await fs.promises.readdir(directoryPath, { withFileTypes: true });
+        if ((await fs.promises.realpath(directoryPath)) !== expected) return null;
         if (folder && directoryEntries.some((entry) => entry.name === ".rss.json" && entry.isFile())) {
           const rssPath = path.relative(folder.path, directoryPath).split(path.sep).join("/");
           if (rssPath) (folder.nestedRssPaths ??= []).push(rssPath);
@@ -164,7 +171,7 @@ export const workspaceManager = {
           (entry) => !entry.name.startsWith(".") && entry.isFile() && workspaceFileKind(entry.name)
         );
         const loadedNotes = await mapWithConcurrency(fileEntries, NOTE_READ_CONCURRENCY, (entry) =>
-          this.loadNote(path.join(directoryPath, entry.name), folder?.id ?? null, workspacePath)
+          this.loadNote(path.join(directoryPath, entry.name), folder?.id ?? null, workspacePath, root)
         );
         for (const note of loadedNotes) {
           if (note) {
@@ -178,7 +185,7 @@ export const workspaceManager = {
           if (!entry.isDirectory() || isIgnoredWorkspaceDirectory(entry.name)) continue;
           const entryPath = path.join(directoryPath, entry.name);
           if (folder) {
-            noteCount += await collectDirectory(entryPath, folder, depth + 1);
+            noteCount += (await collectDirectory(entryPath, folder, depth + 1)) ?? 0;
             continue;
           }
 
@@ -189,7 +196,9 @@ export const workspaceManager = {
             noteCount: 0,
             isRss: false
           };
-          topLevelFolder.noteCount = await collectDirectory(entryPath, topLevelFolder, depth + 1);
+          const count = await collectDirectory(entryPath, topLevelFolder, depth + 1);
+          if (count === null) continue;
+          topLevelFolder.noteCount = count;
           folders.push(topLevelFolder);
         }
 
@@ -198,6 +207,7 @@ export const workspaceManager = {
 
       // 目录列表只包含一级文件夹，子目录中的笔记归到所属的一级文件夹。
       await collectDirectory(workspacePath, null, 0);
+      if ((await fs.promises.realpath(workspacePath)) !== root) throw new Error("Workspace changed during scan");
 
       return { folders, notes };
     } catch (error) {
@@ -208,14 +218,26 @@ export const workspaceManager = {
   /**
    * 加载单个笔记文件
    */
-  async loadNote(filePath: string, folderId: string | null, workspacePath: string): Promise<NoteInfo | null> {
+  async loadNote(
+    filePath: string,
+    folderId: string | null,
+    workspacePath: string,
+    root?: string
+  ): Promise<NoteInfo | null> {
     try {
-      const stats = await fs.promises.stat(filePath);
+      const stats = await fs.promises.lstat(filePath);
+      if (!stats.isFile()) return null;
       const fileName = path.basename(filePath);
+      if (!workspaceFileKind(fileName)) return null;
+      const relative = path.relative(workspacePath, filePath);
+      if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep)) return null;
+      const expected = path.join(root ?? (await fs.promises.realpath(workspacePath)), relative);
+      if ((await fs.promises.realpath(filePath)) !== expected) return null;
+      const id = relative.split(path.sep).join("/");
       if (isAttachment(fileName)) {
         // Attachments share the file index, never the Markdown content cache.
         return {
-          id: path.relative(workspacePath, filePath).split(path.sep).join("/"),
+          id,
           title: fileName,
           fileName,
           filePath,
@@ -227,12 +249,18 @@ export const workspaceManager = {
       }
       const cacheKey = path.resolve(filePath);
       const cached = noteContentCache.get(cacheKey);
-      if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+      if (
+        cached &&
+        cached.dev === stats.dev &&
+        cached.ino === stats.ino &&
+        cached.mtimeMs === stats.mtimeMs &&
+        cached.size === stats.size
+      ) {
         // 命中后移到队尾，淘汰时优先清理长期未访问的笔记。
         noteContentCache.delete(cacheKey);
         noteContentCache.set(cacheKey, cached);
         return {
-          id: path.relative(workspacePath, filePath).split(path.sep).join("/"),
+          id,
           title: fileName.replace(/\.md$/i, ""),
           content: cached.content,
           fileName: cached.fileName,
@@ -244,19 +272,29 @@ export const workspaceManager = {
         };
       }
 
-      const content = await fs.promises.readFile(filePath, "utf-8");
+      const handle = await fs.promises.open(
+        expected,
+        fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
+      );
+      let content: string;
+      try {
+        const opened = await handle.stat();
+        if (!opened.isFile() || opened.dev !== stats.dev || opened.ino !== stats.ino) return null;
+        content = await fs.promises.readFile(handle, "utf-8");
+      } finally {
+        await handle.close();
+      }
 
       // 直接使用文件名作为标题（去掉 .md 后缀）
       const title = fileName.replace(/\.md$/i, "");
-
-      // 生成相对路径作为 ID
-      const relativePath = path.relative(workspacePath, filePath).split(path.sep).join("/");
 
       const githubMetadata = parseGitHubMetadata(content);
       removeCachedNote(cacheKey);
       const cacheBytes = Buffer.byteLength(content, "utf8");
       if (cacheBytes <= MAX_NOTE_CACHE_ENTRY_BYTES) {
         noteContentCache.set(cacheKey, {
+          dev: stats.dev,
+          ino: stats.ino,
           mtimeMs: stats.mtimeMs,
           size: stats.size,
           cacheBytes,
@@ -270,7 +308,7 @@ export const workspaceManager = {
         evictNoteCacheIfNeeded();
       }
       return {
-        id: relativePath,
+        id,
         title,
         content,
         fileName,

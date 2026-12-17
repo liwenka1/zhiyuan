@@ -26,6 +26,7 @@ describe("workspace scanning", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await rm(workspacePath, { recursive: true, force: true });
   });
 
@@ -75,6 +76,38 @@ describe("workspace scanning", () => {
     }
   });
 
+  it("does not follow a folder redirected between discovery and descent", async () => {
+    const folder = path.join(workspacePath, "media");
+    const outside = await mkdtemp(path.join(os.tmpdir(), "zhiyuan-outside-scan-"));
+    try {
+      await mkdir(folder);
+      await writeFile(path.join(outside, "private.md"), "private note");
+      await writeFile(path.join(outside, "private.png"), "private image");
+      const list = fs.promises.readdir;
+      vi.spyOn(fs.promises, "readdir").mockImplementationOnce(async (directory, options) => {
+        const entries = await list(directory, options);
+        await rm(folder, { recursive: true });
+        await fs.promises.symlink(outside, folder, process.platform === "win32" ? "junction" : "dir");
+        return entries;
+      });
+      const read = vi.spyOn(fs.promises, "readFile");
+      expect(await workspaceManager.scanWorkspace(workspacePath)).toEqual({ folders: [], notes: [] });
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("rejects files replaced by links after listing", async () => {
+    const target = path.join(workspacePath, ".private");
+    await writeFile(target, "private");
+    for (const name of ["note.md", "poster.png"]) {
+      const file = path.join(workspacePath, name);
+      await fs.promises.symlink(target, file);
+      expect(await workspaceManager.loadNote(file, null, workspacePath)).toBeNull();
+    }
+  });
+
   it("stops recursive discovery at the configured depth", async () => {
     let directoryPath = workspacePath;
     const segments: string[] = [];
@@ -92,6 +125,19 @@ describe("workspace scanning", () => {
 
     expect(result.folders).toMatchObject([{ id: "level-0", noteCount: 1 }]);
     expect(result.notes).toMatchObject([{ id: deepestNote.join("/"), folderId: "level-0" }]);
+  });
+
+  it("invalidates cached Markdown after replacement with a same-size, same-time file", async () => {
+    const note = path.join(workspacePath, "article.md");
+    const replacement = path.join(workspacePath, ".replacement");
+    const time = new Date("2026-01-01T00:00:00Z");
+    await writeFile(note, "old");
+    await utimes(note, time, time);
+    expect((await workspaceManager.scanWorkspace(workspacePath)).notes[0].content).toBe("old");
+    await writeFile(replacement, "new");
+    await utimes(replacement, time, time);
+    await fs.promises.rename(replacement, note);
+    expect((await workspaceManager.scanWorkspace(workspacePath)).notes[0].content).toBe("new");
   });
 
   it("reuses unchanged note content from the scan cache", async () => {
