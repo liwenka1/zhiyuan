@@ -1,3 +1,4 @@
+import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -168,6 +169,19 @@ export function useExternalMarkdownDrop({
             }
           }
         };
+      }
+      const hiddenFiles = !useViewStore.getState().showOtherFiles && result.importedPaths?.some(isAttachment);
+      if (hiddenFiles) {
+        const showFiles = {
+          label: t("showOtherFiles"),
+          onClick: () => {
+            if (!isCurrentWorkspace()) return;
+            useViewStore.getState().setShowOtherFiles(true);
+            destination?.reveal?.(destination.id);
+          }
+        };
+        if (firstAvailable) options.cancel = showFiles;
+        else options.action = showFiles;
       }
       if (allExisting) {
         toast.info(t("externalDrop.alreadyInWorkspace"), options);

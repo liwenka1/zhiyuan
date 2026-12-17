@@ -1,3 +1,4 @@
+import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { useMemo } from "react";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
@@ -10,7 +11,11 @@ import { resolveNoteRelativePath } from "@/lib/workspace-paths";
 export function useNoteData() {
   const folders = useFolderStore((state) => state.folders);
   const files = useNoteStore((state) => state.notes);
-  const notes = useMemo(() => files.filter((file) => !isAttachment(file.id)), [files]);
+  const showOtherFiles = useViewStore((state) => state.showOtherFiles);
+  const notes = useMemo(
+    () => (showOtherFiles ? files : files.filter((file) => !isAttachment(file.id))),
+    [files, showOtherFiles]
+  );
   const selectedFolderId = useFolderStore((state) => state.selectedFolderId);
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   // 格式化笔记列表数据（置顶笔记排在前面，相同状态下按更新时间排序）
@@ -21,6 +26,9 @@ export function useNoteData() {
 
     return [...filteredNotes]
       .sort((a, b) => {
+        // 先排列笔记，再按同样的时间顺序排列附件。
+        const byType = Number(isAttachment(a.id)) - Number(isAttachment(b.id));
+        if (byType) return byType;
         // 1. 置顶笔记优先
         if (a.isPinned && !b.isPinned) return -1;
         if (!a.isPinned && b.isPinned) return 1;

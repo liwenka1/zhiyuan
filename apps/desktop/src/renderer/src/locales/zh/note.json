@@ -1,4 +1,9 @@
 {
+  "showOtherFiles": "显示其他文件",
+  "hideOtherFiles": "隐藏其他文件",
+  "backToPrevious": "返回上一个文件",
+  "openInDefaultApp": "用系统默认应用打开",
+  "previewFailed": "无法预览此文件，可尝试用系统默认应用打开",
   "newNote": "新建笔记",
   "createFromUrl": "从 URL 新建",
   "toggleFolderSidebar": "切换文件夹列表",
@@ -8,6 +13,8 @@
   "pagesSuffix": "分页",
   "copySuffix": "Copy",
   "emptyState": {
+    "noFiles": "暂无文件",
+    "dropFiles": "拖入文件或新建笔记",
     "noNotes": "暂无笔记",
     "createOrSelect": "选择文件夹或创建新笔记"
   },

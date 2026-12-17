@@ -1,4 +1,11 @@
-import { authorizeLocalResourceUrl } from "@shared";
+import { authorizeLocalResourceUrl, localResourceUrl } from "@shared";
+
+export function workspaceMediaUrl(path: string, updatedAt?: string) {
+  const token = window.api?.utils?.getLocalResourceToken?.() ?? "";
+  const url = new URL(authorizeLocalResourceUrl(localResourceUrl(path), token));
+  if (updatedAt) url.searchParams.set("v", updatedAt);
+  return url.href.replace(/^local-resource:/, "local-media:");
+}
 
 /** 只为最终预览/导出 HTML 加入窗口凭证，笔记正文保持可移植的路径。 */
 export function authorizeLocalResourcesInHtml(html: string, token: string, allowExternalMedia = false): string {

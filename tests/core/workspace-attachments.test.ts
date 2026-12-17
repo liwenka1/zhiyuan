@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import i18n from "@/lib/i18n";
+import { useViewStore, useNoteStore, useWorkspaceStore, useFolderStore } from "@/stores";
+import { openWorkspaceFile } from "@/lib/open-workspace-file";
+import { NoteList } from "@/features/note-workspace/components/note-list";
+import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
+import { AttachmentPreview } from "@/features/editor/components/attachment-preview";
+import { fileIpc, shellIpc } from "@/ipc";
+
+vi.mock("@/ipc", () => ({
+  configIpc: {},
+  fileIpc: { read: vi.fn(), write: vi.fn(), canRead: vi.fn(async () => true) },
+  folderIpc: {},
+  watcherIpc: {},
+  workspaceIpc: {},
+  githubIpc: {},
+  themeIpc: {},
+  shellIpc: { openPath: vi.fn(async () => {}) }
+}));
+vi.mock("@/components/app", () => ({ DropHoverMask: () => null }));
+vi.mock("@/hooks", () => ({
+  useExternalMarkdownDrop: () => ({ isFileDropHover: false, isImportingExternal: false, dragHandlers: {} })
+}));
+vi.mock("@tanstack/react-virtual", () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 56,
+    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, start: index * 56 })),
+    measureElement: () => {}
+  })
+}));
+
+let host: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+const file = (fileName: string) => ({
+  id: "docs/" + fileName,
+  title: fileName,
+  fileName,
+  filePath: "/workspace/docs/" + fileName,
+  content: "",
+  folderId: "docs",
+  updatedAt: "2026-01-02"
+});
+const picture = file("封面 #1.PNG");
+const draft = { ...file("test.md"), title: "test", content: "draft", updatedAt: "2026-01-01" };
+const pdf = file("guide.pdf");
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("api", { utils: { getLocalResourceToken: () => "window-token" } });
+  useWorkspaceStore.setState({ workspacePath: "/workspace" });
+  useFolderStore.setState({ folders: [{ id: "docs", name: "docs" }], selectedFolderId: "docs" });
+  useNoteStore.setState({ notes: [picture, draft, pdf, { ...file("root.zip"), id: "root.zip", folderId: null }] });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(() => root.unmount());
+  host.remove();
+  useNoteStore.setState(useNoteStore.getInitialState());
+  useViewStore.setState(useViewStore.getInitialState());
+  useFolderStore.setState(useFolderStore.getInitialState());
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState());
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("toggles the list next to URL creation, remembers it and counts only displayed entries", async () => {
+  function TestList() {
+    const data = useNoteData();
+    return createElement(
+      "section",
+      { "data-counts": data.foldersWithCount[0].noteCount + "/" + data.totalNoteCount },
+      createElement(NoteList, { notes: data.formattedNotes, onSelectNote: openWorkspaceFile })
+    );
+  }
+  await act(() => root.render(createElement(TestList)));
+  const toggle = host.querySelector<HTMLButtonElement>("[aria-pressed]")!;
+  const counts = () => host.querySelector("section")!.dataset.counts;
+  expect(toggle.getAttribute("aria-label")).toBe(i18n.t("note:showOtherFiles"));
+  expect(toggle.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:createFromUrl"));
+  expect(counts()).toBe("1/1");
+  expect(host.textContent).not.toContain("guide.pdf");
+  await act(() => toggle.click());
+  expect(counts()).toBe("3/4");
+  const rows = host.querySelectorAll("[data-note-item]");
+  expect(rows[0].textContent).toContain("test");
+  expect(rows[1].querySelector("img")?.src).toContain("__window=window-token");
+  expect(rows[2].textContent).toContain("guide.pdf");
+  expect(JSON.parse(localStorage.getItem("view-storage")!).state.showOtherFiles).toBe(true);
+  await act(() => toggle.click());
+  expect(counts()).toBe("1/1");
+  expect(useNoteStore.getState().notes).toHaveLength(4);
+});
+
+it("opens hidden media in the workspace and documents in the default app without touching drafts", async () => {
+  expect(openWorkspaceFile(draft.id)).toBe(true);
+  expect(openWorkspaceFile(picture.id)).toBe(true);
+  const store = useNoteStore.getState();
+  expect(store.selectedNoteId).toBe(picture.id);
+  store.updateNoteContent("unsafe");
+  store.updateNoteContentById(picture.id, "unsafe");
+  await store.saveNoteToFileSystem(picture.id, "unsafe");
+  await store.togglePinNote(picture.id);
+  await store.handleFileChangedEvent(picture.id, picture.filePath);
+  await store.handleFileAddedEvent("later.png", "/workspace/later.png");
+  expect(fileIpc.read).not.toHaveBeenCalled();
+  expect(fileIpc.write).not.toHaveBeenCalled();
+  expect(useNoteStore.getState().getSelectedNote()).toMatchObject({ content: "" });
+  expect(openWorkspaceFile(pdf.id)).toBe(true);
+  expect(shellIpc.openPath).toHaveBeenCalledWith(pdf.filePath);
+  expect(useViewStore.getState().showOtherFiles).toBe(false);
+  expect(openWorkspaceFile(draft.id)).toBe(true);
+  expect(useNoteStore.getState().editorContent).toBe("draft");
+});
+
+it.each([
+  ["img", picture],
+  ["video", file("clip.mp4")],
+  ["audio", file("song.mp3")]
+] as const)("uses a window-scoped media URL for %s", async (tag, item) => {
+  await act(() => root.render(createElement(AttachmentPreview, { file: item })));
+  const media = host.querySelector(tag)!;
+  expect(media.src).toMatch(/^local-media:\/\/file\//);
+  expect(media.src).toContain("__window=window-token");
+  expect(media.src).toContain(encodeURIComponent(item.filePath));
+  expect(host.querySelector(".cm-editor")).toBeNull();
+});

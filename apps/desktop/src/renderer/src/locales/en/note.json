@@ -1,4 +1,9 @@
 {
+  "showOtherFiles": "Show other files",
+  "hideOtherFiles": "Hide other files",
+  "backToPrevious": "Back to previous file",
+  "openInDefaultApp": "Open in default app",
+  "previewFailed": "Preview unavailable. Try opening this file in the default app.",
   "newNote": "New Note",
   "createFromUrl": "Create from URL",
   "toggleFolderSidebar": "Toggle Folder List",
@@ -8,6 +13,8 @@
   "pagesSuffix": "Pages",
   "copySuffix": "Copy",
   "emptyState": {
+    "noFiles": "No files yet",
+    "dropFiles": "Drop files here or create a note",
     "noNotes": "No notes yet",
     "createOrSelect": "Select a folder or create a new note"
   },

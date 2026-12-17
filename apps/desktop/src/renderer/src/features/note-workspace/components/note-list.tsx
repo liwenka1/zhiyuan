@@ -1,5 +1,8 @@
+import { useViewStore } from "@/stores/use-view-store";
+import { isAttachment } from "@shared/workspace-files";
+import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import {
-  FileText,
+  Files,
   Inbox,
   SquarePen,
   Pin,
@@ -183,6 +186,9 @@ export function NoteList({
   onSelectionChange
 }: NoteListProps) {
   const { t } = useTranslation("note");
+  const showOtherFiles = useViewStore((state) => state.showOtherFiles);
+  const setShowOtherFiles = useViewStore((state) => state.setShowOtherFiles);
+  const toggleLabel = t(showOtherFiles ? "hideOtherFiles" : "showOtherFiles");
   const rootRef = useRef<HTMLDivElement>(null);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -377,6 +383,20 @@ export function NoteList({
         <Button
           variant="ghost"
           size="sm"
+          className="aria-pressed:bg-muted aria-pressed:text-foreground h-7 w-7 shrink-0 p-0"
+          title={toggleLabel}
+          aria-label={toggleLabel}
+          aria-pressed={showOtherFiles}
+          onClick={() => {
+            onSelectionChange?.({ noteIds: [], anchorId: null });
+            setShowOtherFiles(!showOtherFiles);
+          }}
+        >
+          <Files className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
           className="h-7 w-7 shrink-0 p-0"
           aria-label={t("createFromUrl")}
           onClick={onCreateFromUrl}
@@ -405,8 +425,10 @@ export function NoteList({
               transition={{ duration: 0.3 }}
             >
               <Inbox className="mb-3 h-10 w-10 opacity-20" />
-              <p className="text-sm font-medium">{t("emptyState.noNotes")}</p>
-              <p className="text-tertiary-foreground mt-1 text-xs">{t("emptyState.createOrSelect")}</p>
+              <p className="text-sm font-medium">{t(showOtherFiles ? "emptyState.noFiles" : "emptyState.noNotes")}</p>
+              <p className="text-tertiary-foreground mt-1 text-xs">
+                {t(showOtherFiles ? "emptyState.dropFiles" : "emptyState.createOrSelect")}
+              </p>
             </motion.div>
           ) : (
             <div className="px-0" style={{ height: rowVirtualizer.getTotalSize() + 12, position: "relative" }}>
@@ -418,7 +440,10 @@ export function NoteList({
                 const contextSelectedIds = selectedSet.has(note.id) ? selectedNoteIds : [note.id];
                 const contextSelectedCount = contextSelectedIds.length;
                 const isMultiContext = contextSelectedCount > 1;
-                const contextHasUnpinned = contextSelectedIds.some((id) => !notesById.get(id)?.isPinned);
+                const attachment = isAttachment(note.id);
+                const hasAttachments = contextSelectedIds.some(isAttachment);
+                const contextHasUnpinned =
+                  !hasAttachments && contextSelectedIds.some((id) => !notesById.get(id)?.isPinned);
                 return (
                   <ContextMenu key={note.id}>
                     <ContextMenuTrigger asChild>
@@ -435,7 +460,7 @@ export function NoteList({
                           selected={isSelected}
                           muted={!isSelected}
                           align="start"
-                          descriptionFullWidth
+                          descriptionFullWidth={!attachment}
                           onMouseEnter={() => setHoveredId(note.id)}
                           onMouseLeave={() => setHoveredId(null)}
                           onPointerDown={(event) => handleNotePointerDown(note, event)}
@@ -445,7 +470,10 @@ export function NoteList({
                             playingNoteIds.includes(note.id) ? (
                               <Volume2 className="text-primary mt-0.5 h-3.5 w-3.5 shrink-0" />
                             ) : (
-                              <FileText
+                              <WorkspaceFileIcon
+                                id={note.id}
+                                path={note.filePath}
+                                updatedAt={note.updatedAt}
                                 className={cn(
                                   "mt-0.5 h-3.5 w-3.5 shrink-0",
                                   isSelected ? "text-foreground" : "text-muted-foreground"
@@ -531,20 +559,24 @@ export function NoteList({
                             <span>{t("contextMenu.copyAbsolutePath")}</span>
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => onTogglePinNote?.(note)}>
-                            {note.isPinned ? (
-                              <>
-                                <PinOff className="h-4 w-4" />
-                                <span>{t("contextMenu.unpin")}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Pin className="h-4 w-4" />
-                                <span>{t("contextMenu.pin")}</span>
-                              </>
-                            )}
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
+                          {!attachment && (
+                            <>
+                              <ContextMenuItem onClick={() => onTogglePinNote?.(note)}>
+                                {note.isPinned ? (
+                                  <>
+                                    <PinOff className="h-4 w-4" />
+                                    <span>{t("contextMenu.unpin")}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Pin className="h-4 w-4" />
+                                    <span>{t("contextMenu.pin")}</span>
+                                  </>
+                                )}
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                            </>
+                          )}
                           <ContextMenuItem onClick={() => onRenameNote?.(note)}>
                             <Pencil className="h-4 w-4" />
                             <span>{t("contextMenu.rename")}</span>
@@ -554,13 +586,17 @@ export function NoteList({
                             <span>{t("contextMenu.duplicate")}</span>
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => onPushToGitHub?.(note)}>
-                            <Github className="h-4 w-4" />
-                            <span>{t("contextMenu.pushToGitHub")}</span>
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <NoteExportMenu noteId={note.id} actions={exportActions} />
-                          <ContextMenuSeparator />
+                          {!attachment && (
+                            <>
+                              <ContextMenuItem onClick={() => onPushToGitHub?.(note)}>
+                                <Github className="h-4 w-4" />
+                                <span>{t("contextMenu.pushToGitHub")}</span>
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                              <NoteExportMenu noteId={note.id} actions={exportActions} />
+                              <ContextMenuSeparator />
+                            </>
+                          )}
                           <ContextMenuItem onClick={() => onDeleteNote?.(note)}>
                             <Trash2 className="h-4 w-4" />
                             <span>{t("contextMenu.delete")}</span>

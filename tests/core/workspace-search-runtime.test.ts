@@ -44,7 +44,9 @@ it("navigates actual grouped search results with the keyboard", async () => {
   useNoteStore.setState({
     notes: [
       { id: "bar/Test.md", title: "Test", fileName: "Test.md", content: "" },
-      { id: "spec.md", title: "spec", fileName: "spec.md", content: "" }
+      { id: "spec.md", title: "spec", fileName: "spec.md", content: "" },
+      { id: "images/图.png", title: "图.png", fileName: "图.png", content: "" },
+      { id: "report.pdf", title: "report.pdf", fileName: "report.pdf", content: "" }
     ]
   });
   const { WorkspaceSearch } = await import("@/components/app/workspace-search");
@@ -131,6 +133,16 @@ it("navigates actual grouped search results with the keyboard", async () => {
     expect(activeTitle()).toBe("spec.md");
     await press("Enter");
     expect(file).toHaveBeenLastCalledWith("spec.md");
+
+    for (const [term, target] of [
+      ["images/图", "images/图.png"],
+      [".pdf", "report.pdf"]
+    ]) {
+      await type(term);
+      expect(activeTitle()).toBe(target);
+      await press("Enter");
+      expect(file).toHaveBeenLastCalledWith(target);
+    }
 
     await type("reports/");
     expect(activeTitle()).toBe("reports");

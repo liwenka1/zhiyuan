@@ -173,9 +173,12 @@ it("imports a mixed Markdown drop once, opens the last imported note and preserv
   ]);
   expect(onOpen).toHaveBeenCalledExactlyOnceWith("二.MD");
   expect(view.state.doc.toString()).toBe(draft.content);
-  expect(toast.success).toHaveBeenCalledWith(i18n.t("note:externalDrop.importSuccess", { count: 3 }), {
-    description: undefined
-  });
+  expect(toast.success).toHaveBeenCalledWith(
+    i18n.t("note:externalDrop.importSuccess", { count: 3 }),
+    expect.objectContaining({
+      action: expect.objectContaining({ label: i18n.t("note:showOtherFiles") })
+    })
+  );
 });
 
 it("opens the indexed workspace note only on request from an editor drop and still opens fresh imports automatically", async () => {
@@ -592,7 +595,8 @@ it("keeps an unindexed batch in its skip report without offering a picker", asyn
 it("reveals each import's destination on request, including All Notes for a root drop", async () => {
   const { namedFolder, allNotes } = await renderFolders();
   await dropFiles(namedFolder, "article.md", "photo.png");
-  const viewFolder = await findViewButton(i18n.t("note:externalDrop.viewFolder"));
+  const viewFolder = await findViewButton(i18n.t("note:showOtherFiles"));
+  expect(useViewStore.getState().showOtherFiles).toBe(false);
   await dropFiles(allNotes, "root.md");
   const viewAll = await findViewButton(i18n.t("note:externalDrop.viewAllNotes"));
   expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
@@ -602,6 +606,7 @@ it("reveals each import's destination on request, including All Notes for a root
     useViewStore.getState().setShowFolderSidebar(false);
   });
   await clickViewButton(viewFolder);
+  expect(useViewStore.getState().showOtherFiles).toBe(true);
   expect(useViewStore.getState().showFolderSidebar).toBe(true);
   expect(host.querySelector("[data-selected-folder]")).toBe(namedFolder);
   expect(document.activeElement).toBe(namedFolder);

@@ -1,3 +1,5 @@
+import { isAttachment } from "@shared/workspace-files";
+import { AttachmentPreview, AttachmentToolbar } from "./attachment-preview";
 import { useEffect, useLayoutEffect, useMemo, useCallback, memo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { EditorToolbar } from "./editor-toolbar";
@@ -172,25 +174,29 @@ export function EditorArea({
     return () => window.removeEventListener("app:set-terminal-open", handleTerminal as EventListener);
   }, []);
 
+  const attachment = noteId && isAttachment(noteId) ? openNotes.find((note) => note.id === noteId) : undefined;
   const editorMainContent =
     !hasNote && !content && notesToRender.length === 0 ? (
       <EmptyEditor />
     ) : (
       <>
-        {notesToRender.map((note) => (
-          <OpenNotePanels
-            key={note.id}
-            noteId={note.id}
-            noteTitle={note.title}
-            content={note.content}
-            notePath={note.filePath}
-            isActive={note.id === noteId}
-            editorMode={editorMode}
-            splitLayout={splitLayout}
-            setSplitLayout={(sizes) => setSplitLayout([sizes[0] ?? 50, sizes[1] ?? 50])}
-            onChange={onChange}
-          />
-        ))}
+        {attachment && <AttachmentPreview key={attachment.id + attachment.updatedAt} file={attachment} />}
+        {notesToRender
+          .filter((note) => !isAttachment(note.id))
+          .map((note) => (
+            <OpenNotePanels
+              key={note.id}
+              noteId={note.id}
+              noteTitle={note.title}
+              content={note.content}
+              notePath={note.filePath}
+              isActive={note.id === noteId}
+              editorMode={editorMode}
+              splitLayout={splitLayout}
+              setSplitLayout={(sizes) => setSplitLayout([sizes[0] ?? 50, sizes[1] ?? 50])}
+              onChange={onChange}
+            />
+          ))}
       </>
     );
 
@@ -200,15 +206,19 @@ export function EditorArea({
           作为编辑区根节点的子元素，自动跟随面板位置和尺寸。 */}
       <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
-      <EditorToolbar
-        content={content}
-        onShowNoteInExplorer={onShowNoteInExplorer}
-        onRenameNote={onRenameNote}
-        onDuplicateNote={onDuplicateNote}
-        exportActions={exportActions}
-        onDeleteNote={onDeleteNote}
-        onPushToGitHub={onPushToGitHub}
-      />
+      {attachment ? (
+        <AttachmentToolbar file={attachment} onShow={onShowNoteInExplorer} />
+      ) : (
+        <EditorToolbar
+          content={content}
+          onShowNoteInExplorer={onShowNoteInExplorer}
+          onRenameNote={onRenameNote}
+          onDuplicateNote={onDuplicateNote}
+          exportActions={exportActions}
+          onDeleteNote={onDeleteNote}
+          onPushToGitHub={onPushToGitHub}
+        />
+      )}
       <div ref={editorShellRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <ResizablePanelGroup
           orientation="vertical"

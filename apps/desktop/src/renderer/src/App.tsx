@@ -1,3 +1,4 @@
+import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Settings } from "lucide-react";
@@ -99,10 +100,7 @@ function App(): React.JSX.Element {
   const openNote = useCallback(
     (noteId: string, sessionToDismiss = settingsSession) => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return false;
-      const noteStore = useNoteStore.getState();
-      if (!noteStore.notes.some((note) => note.id === noteId)) return false;
-      if (noteStore.selectedNoteId !== noteId) noteStore.selectNote(noteId);
-      if (useNoteStore.getState().selectedNoteId !== noteId) return false;
+      if (!openWorkspaceFile(noteId)) return false;
       // Automatic opens retain the settings session in which the import started.
       if (sessionToDismiss && activeSettingsSession.current === sessionToDismiss) {
         dismissSettings();
@@ -120,7 +118,7 @@ function App(): React.JSX.Element {
       const previousFocus = document.activeElement;
       requestAnimationFrame(() => {
         if (useNoteStore.getState().selectedNoteId !== noteId) return;
-        const note = document.querySelector("[data-active-note]");
+        const note = document.querySelector<HTMLElement>("[data-active-note]");
         // Hiding the previously focused note returns focus to the document body.
         const focusLeftPreviousNote = document.activeElement === document.body && previousNote && previousNote !== note;
         if (document.activeElement !== previousFocus && !focusLeftPreviousNote) return;
@@ -129,7 +127,9 @@ function App(): React.JSX.Element {
         const editorCollapsed =
           view.isSplitMode() && editor?.closest('[data-slot="resizable-panel"]')?.clientWidth === 0;
         const destination =
-          view.isPreviewMode() || editorCollapsed ? note?.querySelector<HTMLElement>("[data-note-preview]") : editor;
+          !editor || view.isPreviewMode() || editorCollapsed
+            ? (note?.querySelector<HTMLElement>("[data-note-preview]") ?? note)
+            : editor;
         destination?.focus({ preventScroll: true });
       });
       return true;

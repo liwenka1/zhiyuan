@@ -16,6 +16,8 @@ interface ViewStore {
   exitPresentationMode: () => void;
 
   // 侧边栏显示控制（替代原来的 isFocusMode）
+  showOtherFiles: boolean;
+  setShowOtherFiles: (show: boolean) => void;
   showFolderSidebar: boolean;
   folderRevealRequest: number;
   setShowFolderSidebar: (show: boolean) => void;
@@ -51,6 +53,8 @@ export const useViewStore = create<ViewStore>()(
       // 初始状态
       editorMode: "edit",
       isPresentationMode: false,
+      showOtherFiles: false,
+      setShowOtherFiles: (showOtherFiles) => set({ showOtherFiles }),
       showFolderSidebar: true, // 默认显示文件夹侧边栏
       folderRevealRequest: 0,
       splitLayout: [50, 50],
@@ -160,6 +164,7 @@ export const useViewStore = create<ViewStore>()(
     {
       name: "view-storage",
       partialize: (state) => ({
+        showOtherFiles: state.showOtherFiles,
         splitLayout: state.splitLayout,
         terminalHeight: state.terminalHeight
       })

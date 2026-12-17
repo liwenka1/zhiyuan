@@ -161,6 +161,7 @@ export function FolderTree({
   onRenameFolder
 }: FolderTreeProps) {
   const { t } = useTranslation("sidebar");
+  const showOtherFiles = useViewStore((state) => state.showOtherFiles);
   const showFolderSidebar = useViewStore((state) => state.showFolderSidebar);
   const folderRevealRequest = useViewStore((state) => state.folderRevealRequest);
   const folderListRef = useRef<HTMLDivElement>(null);
@@ -237,7 +238,7 @@ export function FolderTree({
             folderId={null}
             isSelected={isAllSelected}
             leading={<FileStack className="h-4 w-4 shrink-0" />}
-            label={t("allNotes")}
+            label={t(showOtherFiles ? "allFiles" : "allNotes")}
             destinationName={t("workspaceRoot")}
             onRevealFolder={onRevealFolder}
             onOpenImportedNote={onOpenImportedNote}

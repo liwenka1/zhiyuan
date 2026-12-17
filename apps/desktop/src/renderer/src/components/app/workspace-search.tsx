@@ -1,6 +1,6 @@
-import { isAttachment } from "@shared/workspace-files";
+import { WorkspaceFileIcon } from "./workspace-file-icon";
 import { Combobox } from "@base-ui/react/combobox";
-import { FileText, Folder, Search } from "lucide-react";
+import { Folder, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useFolderStore, useNoteStore, useWorkspaceStore } from "@/stores";
@@ -49,11 +49,7 @@ function WorkspaceSearchInput({
 
   const groups = useMemo(() => {
     if (!open) return [];
-    const matches = findWorkspaceSearchResults(
-      folders,
-      notes.filter((file) => !isAttachment(file.id)),
-      query
-    );
+    const matches = findWorkspaceSearchResults(folders, notes, query);
     const folderGroup = { id: "folders", items: matches.folders };
     const fileGroup = { id: "files", items: matches.files };
     return (matches.filesFirst ? [fileGroup, folderGroup] : [folderGroup, fileGroup]).filter(
@@ -157,7 +153,6 @@ function WorkspaceSearchInput({
                   </Combobox.GroupLabel>
                   <Combobox.Collection>
                     {(result: WorkspaceSearchResult) => {
-                      const Icon = result.kind === "folder" ? Folder : FileText;
                       return (
                         <Combobox.Item
                           key={result.id}
@@ -165,7 +160,11 @@ function WorkspaceSearchInput({
                           title={result.id}
                           className="data-highlighted:bg-accent data-highlighted:text-accent-foreground flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm outline-none"
                         >
-                          <Icon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+                          {result.kind === "folder" ? (
+                            <Folder aria-hidden className="text-muted-foreground size-4 shrink-0" />
+                          ) : (
+                            <WorkspaceFileIcon id={result.id} className="text-muted-foreground size-4 shrink-0" />
+                          )}
                           <span className="min-w-0">
                             <span className="block truncate">{result.name}</span>
                             {result.id !== result.name && (
