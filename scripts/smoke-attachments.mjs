@@ -81,6 +81,23 @@ async function exercise(window) {
     }
   };
 
+  const checkToolbar = async (page) => {
+    const layout = await evaluate(`(() => {
+      const scope = document.querySelector("[data-settings-page]") ?? document;
+      const bar = scope.querySelector("[data-workspace-toolbar]");
+      const rect = bar.getBoundingClientRect();
+      const buttons = Array.from(bar.querySelectorAll("button"), button => button.getBoundingClientRect());
+      return {
+        height: rect.height,
+        rightInset: Math.round(rect.right - buttons.at(-1).right),
+        singleRow: buttons.every((button, index) =>
+          button.height === 28 && button.top === rect.top + 10 && button.left >= rect.left &&
+          (!index || button.left >= buttons[index - 1].right + 4))
+      };
+    })()`);
+    assert.deepEqual(layout, { height: 48, rightInset: 12, singleRow: true }, page + " toolbar");
+  };
+
   const list = "[data-note-item] button";
   const toggle = `document.querySelector('[data-note-item]').closest("aside").querySelector("button[aria-pressed]")`;
   const row = (name) =>
@@ -92,6 +109,7 @@ async function exercise(window) {
   web.focus();
   web.debugger.attach();
   try {
+    await checkToolbar("Markdown");
     await drop(list, [article]);
     await wait("imported article row", `!!${row("article")}`);
     assert.equal(await evaluate(`${body}.includes("# Start")`), true);
@@ -117,10 +135,31 @@ async function exercise(window) {
     const result = `document.querySelector('[role="option"][title="late.png"]')`;
     await wait("hidden file search", result);
     await evaluate(`${result}.click()`);
+    const picture = `document.querySelector('[data-active-note] img[alt="late.png"]')`;
+    const pictureWidth = `${picture}.getBoundingClientRect().width`;
+    await wait("attachment preview", `${picture}?.naturalWidth > 0 && ${pictureWidth} > 0`);
+    await checkToolbar("image");
+    const point = await center(picture);
+    const initialWidth = await evaluate(pictureWidth);
+    await web.debugger.sendCommand("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      ...point,
+      deltaX: 0,
+      deltaY: -100
+    });
+    await wait("wheel zoom", `${pictureWidth} > ${initialWidth} * 1.1`);
+    await evaluate(`document.querySelector("[data-settings-toggle]").click()`);
     await wait(
-      "attachment preview",
-      `document.querySelector('[data-active-note] img[alt="late.png"]')?.naturalWidth > 0`
+      "settings tabs",
+      `document.querySelectorAll('[data-settings-page]:focus-within [role="tab"]').length === 5`
     );
+    await checkToolbar("settings");
+    web.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    web.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+    await wait("return from settings", `!document.querySelector("[data-settings-page]") && ${picture}?.naturalWidth`);
+    assert.ok((await evaluate(pictureWidth)) > initialWidth * 1.1, "settings must preserve zoom");
+    await evaluate(`${picture}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    await wait("fit image again", `Math.abs(${pictureWidth} - ${initialWidth}) < 1`);
     assert.equal(await evaluate(`${toggle}.getAttribute("aria-pressed")`), "false");
     await evaluate(`${row("article")}.click()`);
     await wait("return to note", `${body}?.includes("# Article")`);
