@@ -51,6 +51,7 @@
 | **Multi-window workspaces**        | Open separate workspaces in different windows without losing a desktop-first workflow.    |
 | **Multi-format export**            | Export to HTML, PDF and long images without rebuilding the document elsewhere.            |
 | **GitHub publishing**              | Publish notes to GitHub Issues and handle local asset uploads in the same flow.           |
+| **Attachments**                    | Drag attachments into notes as relative links. Search them even when the list hides them. |
 | **Desktop-native interactions**    | Support drag-and-drop, opening Markdown from the OS and configurable shortcuts.           |
 
 ## Workflow

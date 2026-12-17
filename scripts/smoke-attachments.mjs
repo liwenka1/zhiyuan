@@ -1,0 +1,186 @@
+// Run the built app in an isolated Electron profile. Real Chromium drops exercise the preload grant.
+import { app } from "electron";
+import assert from "node:assert/strict";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-attachments-")));
+const workspace = path.join(root, "workspace");
+const article = path.join(root, "article.md");
+const image = path.join(root, "late.png");
+const folder = path.join(root, "media");
+mkdirSync(path.join(folder, "nested"), { recursive: true });
+const markdown = "# Article\n\n![Pending](./late.png)\n";
+mkdirSync(workspace);
+writeFileSync(path.join(workspace, "start.md"), "# Start\n");
+writeFileSync(article, markdown);
+copyFileSync(fileURLToPath(new URL("../apps/desktop/resources/icon.png", import.meta.url)), image);
+
+copyFileSync(image, path.join(folder, "nested", "gallery.png"));
+
+for (const key of ["appData", "userData", "sessionData", "logs"]) {
+  const directory = path.join(root, key);
+  mkdirSync(directory);
+  app.setPath(key, directory);
+}
+delete process.env.ELECTRON_RENDERER_URL;
+delete process.env.ZHIYUAN_SMOKE_TEST;
+process.argv = [process.execPath, fileURLToPath(import.meta.url), path.join(workspace, "start.md")];
+app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+
+async function exercise(window) {
+  const web = window.webContents;
+  const evaluate = (expression) => web.executeJavaScript(expression);
+  const wait = async (description, condition) => {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      if (typeof condition === "function" ? condition() : await evaluate("Boolean(" + condition + ")")) return;
+      await delay(50);
+    }
+    throw new Error("Timed out waiting for " + description);
+  };
+
+  const center = (element) =>
+    evaluate(`(() => {
+      const rect = ${element}.getBoundingClientRect();
+      return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+    })()`);
+  const drop = async (selector, files) => {
+    const coords = await center(`document.querySelector(${JSON.stringify(selector)})`);
+    for (const type of ["dragEnter", "dragOver", "drop"]) {
+      await web.debugger.sendCommand("Input.dispatchDragEvent", {
+        type,
+        ...coords,
+        data: { files, items: [], dragOperationsMask: 1 }
+      });
+    }
+  };
+
+  const list = "[data-note-item] button";
+  const toggle = `document.querySelector('[data-note-item]').closest("aside").querySelector("button[aria-pressed]")`;
+  const row = (name) =>
+    `Array.from(document.querySelectorAll('${list}')).find(el => el.textContent.includes('${name}'))`;
+  const preview = `document.querySelector('img[alt="Pending"]')`;
+  const body = `document.querySelector(".cm-content")?.textContent`;
+  await wait("startup editor", `${body}?.includes("# Start") && document.querySelector('${list}')`);
+  window.focus();
+  web.focus();
+  web.debugger.attach();
+  try {
+    await drop(list, [article]);
+    await wait("imported article row", `!!${row("article")}`);
+    assert.equal(await evaluate(`${body}.includes("# Start")`), true);
+    await evaluate(`${row("article")}.click()`);
+    await wait("Markdown drop", `${body}?.includes("# Article") && ${preview}`);
+    assert.equal(existsSync(path.join(workspace, "late.png")), false);
+    await evaluate(`${preview}.loading = "eager"`);
+    await wait("initial missing image", `${preview}.complete && !${preview}.naturalWidth`);
+    await drop(list, [image]);
+    await wait("automatic preview refresh", `${preview}?.naturalWidth > 0`);
+    assert.deepEqual(readFileSync(path.join(workspace, "late.png")), readFileSync(image));
+    assert.equal(readFileSync(path.join(workspace, "article.md"), "utf8"), markdown);
+    assert.equal(await evaluate(`!!${row("late.png")}`), false);
+    await evaluate(`${toggle}.click()`);
+    await wait("visible attachment", `!!${row("late.png")}`);
+    await evaluate(`${toggle}.click()`);
+    await wait("hidden attachment", `!${row("late.png")}`);
+    await evaluate(`document.querySelector('input[role="combobox"]').focus()`);
+    await web.insertText("late.png");
+    const result = `document.querySelector('[role="option"][title="late.png"]')`;
+    await wait("hidden file search", result);
+    await evaluate(`${result}.click()`);
+    await wait(
+      "attachment preview",
+      `document.querySelector('[data-active-note] img[alt="late.png"]')?.naturalWidth > 0`
+    );
+    assert.equal(await evaluate(`${toggle}.getAttribute("aria-pressed")`), "false");
+    await evaluate(`${row("article")}.click()`);
+    await wait("return to note", `${body}?.includes("# Article")`);
+    await drop(".cm-line", [image]);
+    await wait("relative link with collision name", `${body}?.includes("![late (1)](./late%20%281%29.png)")`);
+    assert.deepEqual(readFileSync(path.join(workspace, "late (1).png")), readFileSync(image));
+    assert.equal(readFileSync(article, "utf8"), markdown);
+
+    await drop(list, [folder]);
+    await evaluate(`${toggle}.click()`);
+    await wait("nested attachment", `!!${row("gallery.png")}`);
+    assert.deepEqual(readFileSync(path.join(workspace, "media", "nested", "gallery.png")), readFileSync(image));
+
+    // Wait until the virtualized row is actually under the pointer, even while the list reorders.
+    const gallery = row("gallery.png");
+    await wait(
+      "measured gallery row",
+      `(() => {
+      const item = ${gallery};
+      const rect = item.getBoundingClientRect();
+      return item.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })()`
+    );
+    const from = await center(gallery);
+    const to = await center('document.querySelector(".cm-line")');
+    const mouse = (type, point) =>
+      web.debugger.sendCommand("Input.dispatchMouseEvent", {
+        type,
+        ...point,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1
+      });
+    await mouse("mousePressed", from);
+    await mouse("mouseMoved", { ...from, x: from.x + 16 });
+    await wait(
+      "active attachment drag",
+      `${gallery}.closest("[data-note-item]").getAttribute("aria-pressed") === "true"`
+    );
+    await mouse("mouseMoved", to);
+    await wait(
+      "editor drop target",
+      `Array.from(document.querySelectorAll('[aria-live]')).some(el => el.textContent.includes("editor-drop-open"))`
+    );
+    await mouse("mouseReleased", to);
+    await wait("internal drag reference", `${body}?.includes("![gallery](./media/nested/gallery.png)")`);
+    assert.equal(existsSync(path.join(workspace, "gallery.png")), false);
+    await wait("saved relative references", () => {
+      const saved = readFileSync(path.join(workspace, "article.md"), "utf8");
+      return (
+        saved.includes("./late%20%281%29.png") &&
+        saved.includes("./media/nested/gallery.png") &&
+        saved.includes("![Pending](./late.png)") &&
+        !saved.includes(root)
+      );
+    });
+  } finally {
+    web.debugger.detach();
+  }
+}
+
+const fail = (error) => {
+  console.error(error);
+  app.exit(1);
+};
+const timeout = setTimeout(() => fail(new Error("Attachment smoke timed out")), 30000);
+app.once("will-quit", () => clearTimeout(timeout));
+app.once("browser-window-created", (_event, window) => {
+  window.webContents.once("did-finish-load", async () => {
+    try {
+      await exercise(window);
+      console.log("Desktop attachment smoke passed");
+      app.quit();
+    } catch (error) {
+      fail(error);
+    }
+  });
+});
+await import("../apps/desktop/out/main/index.js");
