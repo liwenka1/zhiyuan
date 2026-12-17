@@ -85,7 +85,7 @@ export function NoteWorkspace({
   });
 
   // 数据派生
-  const { formattedNotes, foldersWithCount } = useNoteData();
+  const { formattedNotes, foldersWithCount, totalNoteCount } = useNoteData();
   const importDestination =
     selectedFolderId === null
       ? { id: null, name: t("sidebar:workspaceRoot") }
@@ -364,7 +364,7 @@ export function NoteWorkspace({
           <FolderTree
             folders={foldersWithCount}
             selectedFolderId={selectedFolderId}
-            totalNoteCount={notes.length}
+            totalNoteCount={totalNoteCount}
             settingsButton={settingsButton}
             onSelectFolder={selectFolder}
             onRevealFolder={revealFolder}

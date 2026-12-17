@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { Combobox } from "@base-ui/react/combobox";
 import { FileText, Folder, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
@@ -48,7 +49,11 @@ function WorkspaceSearchInput({
 
   const groups = useMemo(() => {
     if (!open) return [];
-    const matches = findWorkspaceSearchResults(folders, notes, query);
+    const matches = findWorkspaceSearchResults(
+      folders,
+      notes.filter((file) => !isAttachment(file.id)),
+      query
+    );
     const folderGroup = { id: "folders", items: matches.folders };
     const fileGroup = { id: "files", items: matches.files };
     return (matches.filesFirst ? [fileGroup, folderGroup] : [folderGroup, fileGroup]).filter(

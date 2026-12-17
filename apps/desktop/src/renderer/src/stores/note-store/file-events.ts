@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
 import { handleFileAdded, handleFileChanged } from "@/lib/file-watcher";
 import { useWorkspaceStore } from "../use-workspace-store";
@@ -49,6 +50,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
           set((state) => {
             state.notes.push(newNote);
           });
+          if (isAttachment(newNote.id)) return;
           setLastSavedContent(newNote.id, newNote.content);
 
           if (newNote.folderId) {
@@ -99,7 +101,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
         }
       });
 
-      if (folderId) {
+      if (folderId && !isAttachment(filePath)) {
         const folderStore = useFolderStore.getState();
         folderStore.setFolders(
           folderStore.folders.map((folder) =>
@@ -115,6 +117,13 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
       const note = get().notes.find((n) => n.id === filePath);
       if (!workspacePath || !note || note.filePath !== fullPath) return;
 
+      if (isAttachment(filePath)) {
+        set((state) => {
+          const file = state.notes.find((item) => item.id === filePath);
+          if (file) file.updatedAt = new Date().toISOString();
+        });
+        return;
+      }
       let baseline = getLastSavedContent(filePath) ?? note.content;
 
       const readToken = Symbol("file-change-read");

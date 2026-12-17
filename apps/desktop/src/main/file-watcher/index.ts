@@ -1,3 +1,4 @@
+import { workspaceFileKind } from "@shared/workspace-files";
 import chokidar, { FSWatcher } from "chokidar";
 import { BrowserWindow } from "electron";
 import path from "path";
@@ -99,6 +100,7 @@ class FileWatcherManager {
 
     const watcher = chokidar.watch(workspacePath, {
       ignoreInitial: true,
+      followSymlinks: false,
       persistent: true,
       awaitWriteFinish: {
         stabilityThreshold: 100,
@@ -120,7 +122,7 @@ class FileWatcherManager {
 
     // 文件修改事件
     watcher.on("change", (filePath: string) => {
-      if (!filePath.toLowerCase().endsWith(".md")) return;
+      if (!workspaceFileKind(filePath)) return;
 
       const relativePath = path.relative(workspacePath, filePath).split(path.sep).join("/");
       this.broadcastToWorkspace(workspacePath, "file:changed", { filePath: relativePath });
@@ -128,7 +130,7 @@ class FileWatcherManager {
 
     // 文件添加事件
     watcher.on("add", (filePath: string) => {
-      if (!filePath.toLowerCase().endsWith(".md")) return;
+      if (!workspaceFileKind(filePath)) return;
 
       const relativePath = path.relative(workspacePath, filePath).split(path.sep).join("/");
       this.broadcastToWorkspace(workspacePath, "file:added", { filePath: relativePath });
@@ -136,7 +138,7 @@ class FileWatcherManager {
 
     // 文件删除事件
     watcher.on("unlink", (filePath: string) => {
-      if (!filePath.toLowerCase().endsWith(".md")) return;
+      if (!workspaceFileKind(filePath)) return;
 
       const relativePath = path.relative(workspacePath, filePath).split(path.sep).join("/");
       this.broadcastToWorkspace(workspacePath, "file:deleted", { filePath: relativePath });

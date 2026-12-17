@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { Note } from "@/types";
 import { fileIpc } from "@/ipc";
 import { parseGitHubMetadata } from "@/lib/github-metadata";
@@ -11,8 +12,9 @@ export async function handleFileAdded(filePath: string, fullPath: string, existi
   if (existingNote) return null;
 
   try {
-    // 读取文件内容
-    const { content } = await fileIpc.read(fullPath);
+    const attachment = isAttachment(filePath);
+    if (attachment && !(await fileIpc.canRead(fullPath))) return null;
+    const content = attachment ? "" : (await fileIpc.read(fullPath)).content;
 
     // 子目录中的笔记归到所属的一级文件夹，与工作区扫描一致。
     const pathParts = filePath.split("/");
@@ -22,7 +24,7 @@ export async function handleFileAdded(filePath: string, fullPath: string, existi
     const fileName = pathParts[pathParts.length - 1];
 
     // 创建新笔记对象
-    const githubMetadata = parseGitHubMetadata(content);
+    const githubMetadata = attachment ? undefined : parseGitHubMetadata(content);
     const newNote: Note = {
       id: filePath,
       title: fileName.replace(/\.md$/i, ""),

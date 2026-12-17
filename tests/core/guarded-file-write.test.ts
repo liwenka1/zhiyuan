@@ -67,6 +67,15 @@ describe("editor writes against a shared on-disk baseline", () => {
     showMessageBox.mockReset();
   });
 
+  it("keeps binary attachments out of the text read and write APIs", async () => {
+    const file = path.join(workspace, "cover.PNG");
+    const original = Buffer.from([0xff, 0x00, 0x81]);
+    await fs.writeFile(file, original);
+    expect(await handlers.get("file:read")!(event, file)).toMatchObject({ ok: false });
+    expect(await handlers.get("file:write")!(event, file, "draft")).toMatchObject({ ok: false });
+    expect(await fs.readFile(file)).toEqual(original);
+  });
+
   afterEach(async () => {
     vi.restoreAllMocks();
     await fs.rm(root, { recursive: true, force: true });

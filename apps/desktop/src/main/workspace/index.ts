@@ -1,3 +1,4 @@
+import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import { dialog, BrowserWindow } from "electron";
 import fs from "fs";
 import path from "path";
@@ -159,16 +160,16 @@ export const workspaceManager = {
         }
         let noteCount = 0;
 
-        const markdownEntries = directoryEntries.filter(
-          (entry) => !entry.name.startsWith(".") && entry.isFile() && entry.name.toLowerCase().endsWith(".md")
+        const fileEntries = directoryEntries.filter(
+          (entry) => !entry.name.startsWith(".") && entry.isFile() && workspaceFileKind(entry.name)
         );
-        const loadedNotes = await mapWithConcurrency(markdownEntries, NOTE_READ_CONCURRENCY, (entry) =>
+        const loadedNotes = await mapWithConcurrency(fileEntries, NOTE_READ_CONCURRENCY, (entry) =>
           this.loadNote(path.join(directoryPath, entry.name), folder?.id ?? null, workspacePath)
         );
         for (const note of loadedNotes) {
           if (note) {
             notes.push(note);
-            noteCount += 1;
+            if (!isAttachment(note.id)) noteCount += 1;
           }
         }
 
@@ -211,6 +212,19 @@ export const workspaceManager = {
     try {
       const stats = await fs.promises.stat(filePath);
       const fileName = path.basename(filePath);
+      if (isAttachment(fileName)) {
+        // Attachments share the file index, never the Markdown content cache.
+        return {
+          id: path.relative(workspacePath, filePath).split(path.sep).join("/"),
+          title: fileName,
+          fileName,
+          filePath,
+          folderId,
+          content: "",
+          createdAt: stats.birthtime.toISOString(),
+          updatedAt: stats.mtime.toISOString()
+        };
+      }
       const cacheKey = path.resolve(filePath);
       const cached = noteContentCache.get(cacheKey);
       if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {

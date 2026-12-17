@@ -1,31 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const mediaTypes = new Map([
-  [".apng", "image/apng"],
-  [".avif", "image/avif"],
-  [".bmp", "image/bmp"],
-  [".gif", "image/gif"],
-  [".ico", "image/x-icon"],
-  [".jpeg", "image/jpeg"],
-  [".jpg", "image/jpeg"],
-  [".png", "image/png"],
-  [".svg", "image/svg+xml"],
-  [".webp", "image/webp"],
-  [".aac", "audio/aac"],
-  [".flac", "audio/flac"],
-  [".m4a", "audio/mp4"],
-  [".mp3", "audio/mpeg"],
-  [".oga", "audio/ogg"],
-  [".ogg", "audio/ogg"],
-  [".opus", "audio/ogg"],
-  [".wav", "audio/wav"],
-  [".m4v", "video/mp4"],
-  [".mov", "video/quicktime"],
-  [".mp4", "video/mp4"],
-  [".ogv", "video/ogg"],
-  [".webm", "video/webm"]
-]);
+import { getLocalMediaType } from "@shared/workspace-files";
+
+export { getLocalMediaType };
 
 const documentExtensions = new Set([
   ".csv",
@@ -53,10 +31,6 @@ const documentExtensions = new Set([
   ".yml",
   ".zip"
 ]);
-
-export function getLocalMediaType(filePath: string): string | undefined {
-  return mediaTypes.get(path.extname(filePath).toLowerCase());
-}
 
 export function isExternalNoteFile(filePath: string): boolean {
   return !!getLocalMediaType(filePath) || documentExtensions.has(path.extname(filePath).toLowerCase());

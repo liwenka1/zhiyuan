@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
 import i18n from "@/lib/i18n";
 import { toast } from "sonner";
@@ -195,7 +196,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
     updateNoteContent: (content) => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
       const { selectedNoteId } = get();
-      if (!selectedNoteId) return;
+      if (!selectedNoteId || isAttachment(selectedNoteId)) return;
       const previousContent = get().notes.find((note) => note.id === selectedNoteId)?.content ?? get().editorContent;
 
       set((state) => {
@@ -216,6 +217,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
     },
 
     updateNoteContentById: (noteId, content) => {
+      if (isAttachment(noteId)) return;
       if (useWorkspaceStore.getState().isLoading || useOperationStore.getState().fileOperationCount > 0) return;
       const previousContent = get().notes.find((note) => note.id === noteId)?.content ?? content;
       set((state) => {
@@ -239,7 +241,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
 
     saveNoteToFileSystem: async (noteId, content, expectedFilePath?: string) => {
       const filePath = expectedFilePath ?? getCurrentFilePath(get, noteId);
-      if (!filePath) return;
+      if (!filePath || isAttachment(filePath)) return;
       try {
         assertNoSaveConflict(filePath);
         const note = get().notes.find((item) => item.id === noteId && item.filePath === filePath);

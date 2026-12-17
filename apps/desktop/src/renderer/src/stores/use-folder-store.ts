@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./note-store/operation-guard";
 import { create } from "zustand";
 import { produce } from "immer";
@@ -252,7 +253,9 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
         .map((note) => note.id);
       await configIpc.setPinnedNotes(workspacePath, pinnedNoteIds);
 
-      const movedNotes = useNoteStore.getState().notes.filter((note) => note.filePath?.startsWith(newFolderPathPrefix));
+      const movedNotes = useNoteStore
+        .getState()
+        .notes.filter((note) => !isAttachment(note.id) && note.filePath?.startsWith(newFolderPathPrefix));
       const reads = await Promise.allSettled(movedNotes.map((note) => fileIpc.read(note.filePath!)));
       if (!isCurrentWorkspaceReady(workspacePath)) return;
       const contents = new Map<string, string>();

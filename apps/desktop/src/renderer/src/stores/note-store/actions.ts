@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
 import { MAX_OPEN_NOTES } from "./constants";
 import type { Note } from "@/types";
@@ -33,6 +34,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
     return !current.isLoading && current.workspacePath === workspacePath;
   };
   const reloadNoteContent = async (noteId: string, filePath: string, workspacePath: string) => {
+    if (isAttachment(noteId)) return;
     const { content } = await fileIpc.read(filePath);
     if (!isCurrentWorkspaceReady(workspacePath)) return;
     const note = get().notes.find((item) => item.id === noteId && item.filePath === filePath);
@@ -183,7 +185,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
     formatCurrentNote: async () => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
       const { selectedNoteId, editorContent } = get();
-      if (!selectedNoteId) return;
+      if (!selectedNoteId || isAttachment(selectedNoteId)) return;
       const workspacePath = useWorkspaceStore.getState().workspacePath;
       const note = get().notes.find((item) => item.id === selectedNoteId);
       if (!note) return;
@@ -390,6 +392,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
     },
 
     togglePinNote: async (noteId: string) => {
+      if (isAttachment(noteId)) return;
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
       const workspacePath = useWorkspaceStore.getState().workspacePath;
       const note = get().notes.find((n) => n.id === noteId);

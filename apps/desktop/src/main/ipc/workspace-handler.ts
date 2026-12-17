@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { shell, BrowserWindow, app, dialog } from "electron";
 import { handleAppIpc } from "../security/app-ipc";
 import fs from "fs";
@@ -422,6 +423,7 @@ export function registerWorkspaceHandlers(): void {
       assertWorkspaceAvailable(event);
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:read");
       assertRegularFilePath(authorizedPath, "file:read");
+      if (isAttachment(authorizedPath)) throw new Error("Attachments are not text notes");
       return ipcOk(await fileSystem.readFile(authorizedPath));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -439,6 +441,7 @@ export function registerWorkspaceHandlers(): void {
       assertNotWorkspaceRoot(event, filePath, "file:write");
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:write");
       assertRegularFilePath(authorizedPath, "file:write");
+      if (isAttachment(authorizedPath)) throw new Error("Attachments are not text notes");
       return ipcOk(await writeExistingFile(authorizedPath, content, expectedContent));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

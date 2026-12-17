@@ -48,6 +48,7 @@ describe("workspace scanning", () => {
     const result = await workspaceManager.scanWorkspace(workspacePath);
 
     expect(result.notes.sort((a, b) => a.id.localeCompare(b.id))).toMatchObject([
+      { id: "1129/assets/cover.png", title: "cover.png", folderId: "1129", content: "" },
       { id: "1129/drafts/nested.md", filePath: nestedPath, folderId: "1129" },
       { id: "1129/top.md", folderId: "1129" },
       { id: "root.md", folderId: null }
@@ -56,6 +57,22 @@ describe("workspace scanning", () => {
       { id: "1129", name: "1129", noteCount: 2 },
       { id: "empty", name: "empty", noteCount: 0 }
     ]);
+  });
+
+  it("indexes supported attachments without decoding them or including hidden and executable files", async () => {
+    const files = ["图.PNG", "audio.mp3", "video.WeBM", "report.pdf", "data.xlsx", "data.7z"];
+    for (const name of [...files, ".hidden.jpg", "run.exe", "run.js"]) {
+      await writeFile(path.join(workspacePath, name), Buffer.from([0xff, 0, 0x80]));
+    }
+    const read = vi.spyOn(fs.promises, "readFile");
+    try {
+      const result = await workspaceManager.scanWorkspace(workspacePath);
+      expect(result.notes.map((file) => file.fileName).sort()).toEqual(files.sort());
+      expect(result.notes.every((file) => file.content === "" && file.title === file.fileName)).toBe(true);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("stops recursive discovery at the configured depth", async () => {

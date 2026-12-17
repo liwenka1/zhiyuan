@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import type { NoteLoadSnapshot, NoteStoreGet, NoteStoreSet } from "./types";
 import type { Note } from "@/types";
 import { parseGitHubMetadata } from "@/lib/github-metadata";
@@ -73,6 +74,7 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
           !beforeScan || !note.filePath || !initialFileStates.has(note.filePath) || currentPaths.has(note.filePath)
       );
       const notesWithPinState: Note[] = scannedNotes.map((note) => {
+        if (isAttachment(note.id)) return note;
         const existingNote = currentNotes.get(note.id);
         const localContent =
           current.selectedNoteId === note.id ? current.editorContent : (existingNote?.content ?? note.content);
@@ -104,7 +106,9 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
         if (!note.filePath.replaceAll("\\", "/").startsWith(workspacePrefix)) continue;
         const content = current.selectedNoteId === note.id ? current.editorContent : note.content;
         if (shouldPreserveContent(note, content, initialFileStates, Boolean(beforeScan))) {
-          notesWithPinState.push({ ...note, content, github: parseGitHubMetadata(content) });
+          notesWithPinState.push(
+            isAttachment(note.id) ? note : { ...note, content, github: parseGitHubMetadata(content) }
+          );
         }
       }
 

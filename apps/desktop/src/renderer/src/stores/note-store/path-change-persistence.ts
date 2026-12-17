@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import type { NoteStoreGet } from "./types";
 import { assertNoSaveConflict, clearDebouncedSave, getLastSavedContent, hasPendingSave } from "./persistence";
 
@@ -5,7 +6,7 @@ import { assertNoSaveConflict, clearDebouncedSave, getLastSavedContent, hasPendi
 export async function saveNoteBeforePathChange(get: NoteStoreGet, noteId: string): Promise<string | undefined> {
   const state = get();
   const note = state.notes.find((item) => item.id === noteId);
-  if (!note?.filePath) return;
+  if (!note?.filePath || isAttachment(noteId)) return;
   assertNoSaveConflict(note.filePath);
   const content = state.selectedNoteId === noteId ? state.editorContent : note.content;
   const savedContent = getLastSavedContent(noteId) ?? note.content;

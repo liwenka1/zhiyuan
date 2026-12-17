@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { useMemo } from "react";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { resolveNoteRelativePath } from "@/lib/workspace-paths";
@@ -8,7 +9,8 @@ import { resolveNoteRelativePath } from "@/lib/workspace-paths";
  */
 export function useNoteData() {
   const folders = useFolderStore((state) => state.folders);
-  const notes = useNoteStore((state) => state.notes);
+  const files = useNoteStore((state) => state.notes);
+  const notes = useMemo(() => files.filter((file) => !isAttachment(file.id)), [files]);
   const selectedFolderId = useFolderStore((state) => state.selectedFolderId);
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   // 格式化笔记列表数据（置顶笔记排在前面，相同状态下按更新时间排序）
@@ -55,6 +57,7 @@ export function useNoteData() {
   }, [folders, notes]);
 
   return {
+    totalNoteCount: notes.length,
     formattedNotes,
     foldersWithCount
   };

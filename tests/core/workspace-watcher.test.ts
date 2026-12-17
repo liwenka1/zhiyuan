@@ -43,6 +43,21 @@ describe("workspace watcher discovery", () => {
     expect(ignore(path.join(deepestDirectory, "deeper", "note.md"), fileStats)).toBe(true);
   });
 
+  it("reports attachment changes using the same types as the workspace scan", () => {
+    const send = vi.fn();
+    vi.mocked(BrowserWindow.fromId).mockReturnValue({
+      isDestroyed: () => false,
+      webContents: { send }
+    } as unknown as BrowserWindow);
+    fileWatcherManager.startWatching(workspace, 1);
+    const watcher = watchMock.mock.results[0].value;
+    for (const event of ["add", "change", "unlink"]) {
+      watcher.emit(event, path.join(workspace, "clip.MP4"));
+      watcher.emit(event, path.join(workspace, "run.exe"));
+    }
+    expect(send.mock.calls.map(([channel]) => channel)).toEqual(["file:added", "file:changed", "file:deleted"]);
+  });
+
   it("reports top-level folder changes and nested markdown changes", () => {
     const send = vi.fn();
     vi.mocked(BrowserWindow.fromId).mockReturnValue({
