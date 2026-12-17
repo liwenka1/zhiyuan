@@ -446,7 +446,7 @@ export function NoteWorkspace({
             onAutoOpenImportedNote={onOpenNote}
             onOpenImportedNote={onOpenImportedNote}
             noteDropTargetId={EDITOR_DROP_OPEN_ID}
-            disableNoteDrop={!!mainOverlay}
+            covered={!!mainOverlay}
           />
         }
       />

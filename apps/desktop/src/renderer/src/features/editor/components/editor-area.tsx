@@ -36,7 +36,7 @@ interface EditorAreaProps extends FileMenuActions {
   onAutoOpenImportedNote?: (noteId: string) => boolean | void;
   onOpenImportedNote?: OpenImportedNote;
   noteDropTargetId?: string;
-  disableNoteDrop?: boolean;
+  covered?: boolean;
 }
 
 export function EditorArea({
@@ -51,7 +51,7 @@ export function EditorArea({
   onAutoOpenImportedNote,
   onOpenImportedNote,
   noteDropTargetId,
-  disableNoteDrop = false,
+  covered = false,
   ...fileActions
 }: EditorAreaProps) {
   const editorMode = useViewStore((state) => state.editorMode);
@@ -76,7 +76,7 @@ export function EditorArea({
     active: editorDropActive
   } = useDroppable({
     id: noteDropTargetId ?? "editor-drop-open",
-    disabled: disableNoteDrop
+    disabled: covered
   });
   const { isFileDropHover, destinationHint, dragHandlers, cancelPendingAutoOpen } = useExternalMarkdownDrop({
     destination: importDestination,
@@ -206,7 +206,7 @@ export function EditorArea({
           )}
         </FileToolbar>
       ) : (
-        <EditorToolbar content={content} {...fileActions} />
+        <EditorToolbar content={content} covered={covered} {...fileActions} />
       )}
       <div ref={editorShellRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <ResizablePanelGroup

@@ -29,6 +29,7 @@ import { NoteExportMenu, type NoteExportActions } from "@/features/export/compon
 
 interface EditorToolbarProps {
   content?: string;
+  covered?: boolean;
   onShowNoteInExplorer?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onRenameNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onDuplicateNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
@@ -39,6 +40,7 @@ interface EditorToolbarProps {
 
 export function EditorToolbar({
   content = "",
+  covered = false,
   onShowNoteInExplorer,
   onRenameNote,
   onDuplicateNote,
@@ -79,7 +81,6 @@ export function EditorToolbar({
 
   const isPreviewMode = editorMode === "preview";
   const isSplitMode = editorMode === "split";
-  const isEditMode = editorMode === "edit";
   const hasNote = !!selectedNoteId;
   const showPreview = isPreviewMode || isSplitMode; // 预览或分栏模式下都显示预览内容
   const noteSummary = selectedNote
@@ -91,9 +92,7 @@ export function EditorToolbar({
       }
     : null;
 
-  // 编辑模式下强制关闭目录（派生状态）
-  const effectiveTocOpen = isEditMode ? false : tocOpen;
-  const effectiveIsPinned = isEditMode ? false : isPinned;
+  const tocAvailable = hasNote && showPreview && !exportPreview && !covered;
 
   const handleShowInExplorer = () => {
     if (noteSummary) {
@@ -242,45 +241,42 @@ export function EditorToolbar({
 
       {/* 目录按钮 */}
       <Popover
-        open={effectiveTocOpen}
-        onOpenChange={(nextOpen) => {
+        open={tocAvailable && tocOpen}
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen && isPinned) {
+            // Keep the outline while reading or editing, but let other controls dismiss it.
+            const target = details.event instanceof FocusEvent ? details.event.relatedTarget : details.event.target;
+            if (
+              details.reason === "escape-key" ||
+              ((details.reason === "outside-press" || details.reason === "focus-out") &&
+                target instanceof Element &&
+                target.closest("[data-active-note]"))
+            ) {
+              details.cancel();
+              return;
+            }
+          }
           setTocOpen(nextOpen);
         }}
       >
         <ToolbarHint label={t("toolbar.toc")}>
           <PopoverTrigger asChild>
-            <IconButton disabled={!hasNote || !showPreview || exportPreview}>
+            <IconButton disabled={!tocAvailable}>
               <TocIcon className="size-4" />
             </IconButton>
           </PopoverTrigger>
         </ToolbarHint>
-        <PopoverContent
-          align="end"
-          className="w-80"
-          onInteractOutside={(e) => {
-            // 如果已固定，阻止点击外部关闭
-            if (effectiveIsPinned) {
-              e.preventDefault();
-            }
-          }}
-          onEscapeKeyDown={(e) => {
-            // 如果已固定，阻止 ESC 键关闭
-            if (effectiveIsPinned) {
-              e.preventDefault();
-            }
-          }}
-        >
+        <PopoverContent align="end" className="w-80">
           <div className="space-y-2">
             {/* 头部：标题 + 固定按钮 */}
             <div className="flex items-center justify-between">
               <h4 className="leading-none font-medium">{t("toolbar.toc")}</h4>
               <IconButton
-                onClick={() => {
-                  setIsPinned(!effectiveIsPinned);
-                }}
-                aria-label={effectiveIsPinned ? t("toc.unpin") : t("toc.pin")}
+                onClick={() => setIsPinned(!isPinned)}
+                aria-pressed={isPinned}
+                aria-label={isPinned ? t("toc.unpin") : t("toc.pin")}
               >
-                {effectiveIsPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+                {isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
               </IconButton>
             </div>
             <TableOfContents content={content} noteId={selectedNoteId ?? undefined} />

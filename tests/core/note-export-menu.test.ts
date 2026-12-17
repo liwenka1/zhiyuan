@@ -172,3 +172,32 @@ it("preserves Markdown actions, their order and the terminal toggle in the share
   expect(useViewStore.getState().isTerminalOpen).toBe(true);
   expect(buttons[6].getAttribute("aria-pressed")).toBe("true");
 });
+
+it("keeps a pinned outline open for Escape and editor clicks and allows explicit dismissal", async () => {
+  const buttons = container.querySelectorAll<HTMLButtonElement>("[data-workspace-toolbar] button");
+  const [split, toc] = [buttons[1], buttons[5]];
+  await act(() => split.click());
+  await act(() => toc.click());
+  const popup = () => document.querySelector<HTMLElement>('[data-slot="popover-content"]');
+  const pin = popup()!.querySelector("button")!;
+  await act(() => pin.click());
+  expect(pin.ariaLabel).toBe(zhEditor.toc.unpin);
+  const escape = () =>
+    act(() => {
+      pin.focus();
+      pin.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+  await escape();
+  expect(toc.getAttribute("aria-expanded")).toBe("true");
+  const editor = container.appendChild(document.createElement("button"));
+  editor.setAttribute("data-active-note", "");
+  await act(() => {
+    editor.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse", button: 0 }));
+    editor.focus();
+    editor.click();
+  });
+  expect(toc.getAttribute("aria-expanded")).toBe("true");
+  await act(() => pin.click());
+  await escape();
+  expect(toc.getAttribute("aria-expanded")).toBe("false");
+});

@@ -25,15 +25,9 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
-  // 这些属性在 Base UI 中不支持，但为了兼容性保留
-  onInteractOutside: _onInteractOutside,
-  onEscapeKeyDown: _onEscapeKeyDown,
   ...props
 }: PopoverPrimitive.Popup.Props &
-  Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> & {
-    onInteractOutside?: (e: Event) => void;
-    onEscapeKeyDown?: (e: KeyboardEvent) => void;
-  }) {
+  Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
