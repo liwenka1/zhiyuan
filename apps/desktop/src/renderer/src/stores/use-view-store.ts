@@ -35,6 +35,11 @@ interface ViewStore {
   setTerminalOpen: (open: boolean) => void;
   setTerminalHeight: (height: number) => void;
 
+  // 附件音视频共用原生播放器的音量和静音偏好
+  mediaVolume: number;
+  mediaMuted: boolean;
+  setMediaVolume: (volume: number, muted: boolean) => void;
+
   // 预览配置
   previewConfig: PreviewConfig;
   setPreviewConfig: (config: Partial<PreviewConfig>) => void;
@@ -60,6 +65,9 @@ export const useViewStore = create<ViewStore>()(
       splitLayout: [50, 50],
       isTerminalOpen: false,
       terminalHeight: 240,
+      mediaVolume: 1,
+      mediaMuted: false,
+      setMediaVolume: (mediaVolume, mediaMuted) => set({ mediaVolume, mediaMuted }),
 
       previewConfig: {
         showToc: true,
@@ -166,7 +174,9 @@ export const useViewStore = create<ViewStore>()(
       partialize: (state) => ({
         showOtherFiles: state.showOtherFiles,
         splitLayout: state.splitLayout,
-        terminalHeight: state.terminalHeight
+        terminalHeight: state.terminalHeight,
+        mediaVolume: state.mediaVolume,
+        mediaMuted: state.mediaMuted
       })
     }
   )

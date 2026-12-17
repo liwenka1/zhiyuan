@@ -195,6 +195,48 @@ it.each([
   expect(host.querySelector(".cm-editor")).toBeNull();
 });
 
+it("remembers native volume and mute across audio and video previews and restores them from storage", async () => {
+  const open = async (name: string) => {
+    await act(() => root.render(createElement(AttachmentPreview, { key: name, file: file(name) })));
+    return host.querySelector<HTMLMediaElement>("audio,video")!;
+  };
+  const video = await open("review.mp4");
+  expect(video.controls).toBe(true);
+  expect(video.volume).toBe(1);
+  expect(video.muted).toBe(false);
+  await act(() => {
+    video.volume = 0.35;
+    video.muted = true;
+    video.dispatchEvent(new Event("volumechange"));
+  });
+  const storage = localStorage.getItem("view-storage")!;
+  expect(JSON.parse(storage).state).toMatchObject({ mediaVolume: 0.35, mediaMuted: true });
+  useViewStore.setState(useViewStore.getInitialState());
+  localStorage.setItem("view-storage", storage);
+  await useViewStore.persist.rehydrate();
+  const audio = await open("song.m4a");
+  expect(audio.controls).toBe(true);
+  expect(audio.volume).toBe(0.35);
+  expect(audio.muted).toBe(true);
+  await act(() => {
+    audio.muted = false;
+    audio.volume = 0;
+    audio.dispatchEvent(new Event("volumechange"));
+  });
+  const next = await open("next.mov");
+  expect(next.volume).toBe(0);
+  expect(next.muted).toBe(false);
+});
+
+it("falls back to the native volume when saved preferences are invalid", async () => {
+  localStorage.setItem("view-storage", JSON.stringify({ state: { mediaVolume: 2, mediaMuted: "false" }, version: 0 }));
+  await useViewStore.persist.rehydrate();
+  await act(() => root.render(createElement(AttachmentPreview, { file: file("clip.mp4") })));
+  const media = host.querySelector("video")!;
+  expect(media.volume).toBe(1);
+  expect(media.muted).toBe(false);
+});
+
 it("deletes an attachment without saving it as a note and leaves the draft untouched", async () => {
   let handlers!: ReturnType<typeof useNoteHandlers>;
   function Harness() {

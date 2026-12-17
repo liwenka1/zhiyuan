@@ -2,18 +2,29 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { workspaceMediaUrl } from "@/lib/local-resource";
+import { useViewStore } from "@/stores";
 import type { Note } from "@/types";
 import { ImagePreview } from "./image-preview";
+
+function restoreVolume(media: HTMLMediaElement | null) {
+  if (!media) return;
+  const { mediaVolume, mediaMuted } = useViewStore.getState();
+  if (Number.isFinite(mediaVolume) && mediaVolume >= 0 && mediaVolume <= 1) media.volume = mediaVolume;
+  media.muted = mediaMuted === true;
+}
+
+function rememberVolume({ volume, muted }: HTMLMediaElement) {
+  const state = useViewStore.getState();
+  if (state.mediaVolume !== volume || state.mediaMuted !== muted) state.setMediaVolume(volume, muted);
+}
 
 export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools?: HTMLElement | null }) {
   const { t } = useTranslation("note");
   const [failed, setFailed] = useState(false);
   const kind = workspaceFileKind(file.id);
-  const props = {
-    src: file.filePath && workspaceMediaUrl(file.filePath, file.updatedAt),
-    className: "max-h-full max-w-full object-contain",
-    onError: () => setFailed(true)
-  };
+  const Player = kind === "audio" ? "audio" : "video";
+  const src = file.filePath && workspaceMediaUrl(file.filePath, file.updatedAt);
+  const onError = () => setFailed(true);
   return (
     <div
       data-active-note
@@ -27,11 +38,17 @@ export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools
           {t("previewFailed")}
         </p>
       ) : kind === "image" ? (
-        <ImagePreview src={props.src} alt={file.title} onError={props.onError} toolbar={imageTools} />
-      ) : kind === "audio" ? (
-        <audio {...props} controls aria-label={file.title} />
+        <ImagePreview src={src} alt={file.title} onError={onError} toolbar={imageTools} />
       ) : (
-        <video {...props} controls aria-label={file.title} />
+        <Player
+          ref={restoreVolume}
+          src={src}
+          controls
+          aria-label={file.title}
+          className="max-h-full max-w-full object-contain"
+          onError={onError}
+          onVolumeChange={(event) => rememberVolume(event.currentTarget)}
+        />
       )}
     </div>
   );
