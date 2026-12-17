@@ -1,13 +1,13 @@
 import { ipcRenderer, webUtils } from "electron";
-import type { IpcResultDTO, MarkdownImportResult, WorkspaceFolderInfo } from "@shared";
+import type { IpcResultDTO, WorkspaceImportResult, WorkspaceFolderInfo } from "@shared";
 
 type ExternalOpenPayload = { workspacePath: string; filePath?: string };
 const externalOpenListeners = new Set<(payload: ExternalOpenPayload) => void>();
 const pendingExternalOpens: ExternalOpenPayload[] = [];
 let deliveringExternalOpens = false;
-let droppedMarkdownPaths = new Set<string>();
+let droppedFilePaths = new Set<string>();
 
-export function observeNativeMarkdownDrops(target: Window): void {
+export function observeNativeFileDrops(target: Window): void {
   // Capture before the renderer handles the drop. Only the isolated preload can grant these paths.
   target.addEventListener(
     "drop",
@@ -15,7 +15,6 @@ export function observeNativeMarkdownDrops(target: Window): void {
       if (!event.isTrusted) return;
       const paths = new Set<string>();
       for (const file of Array.from(event.dataTransfer?.files ?? [])) {
-        if (!file.name.toLowerCase().endsWith(".md")) continue;
         try {
           const filePath = webUtils.getPathForFile(file);
           if (filePath) paths.add(filePath);
@@ -23,7 +22,7 @@ export function observeNativeMarkdownDrops(target: Window): void {
           // An unreadable item can share a drop with other local files.
         }
       }
-      droppedMarkdownPaths = paths;
+      droppedFilePaths = paths;
       setTimeout(() => paths.clear(), 0);
     },
     true
@@ -31,10 +30,15 @@ export function observeNativeMarkdownDrops(target: Window): void {
 }
 
 function consumeDroppedPaths(paths: unknown): boolean {
-  if (!Array.isArray(paths) || paths.length === 0 || !paths.every((filePath) => droppedMarkdownPaths.has(filePath))) {
+  if (
+    !Array.isArray(paths) ||
+    paths.length === 0 ||
+    new Set(paths).size !== paths.length ||
+    !paths.every((filePath) => droppedFilePaths.has(filePath))
+  ) {
     return false;
   }
-  for (const filePath of paths) droppedMarkdownPaths.delete(filePath);
+  for (const filePath of paths) droppedFilePaths.delete(filePath);
   return true;
 }
 
@@ -105,7 +109,9 @@ export const workspaceApi = {
   approveDroppedFile: async (
     filePath: string
   ): Promise<IpcResultDTO<{ filePath: string; workspacePath: string } | null>> =>
-    consumeDroppedPaths([filePath]) ? ipcRenderer.invoke("workspace:approveDroppedFile", filePath) : dropDenied,
+    typeof filePath === "string" && filePath.toLowerCase().endsWith(".md") && consumeDroppedPaths([filePath])
+      ? ipcRenderer.invoke("workspace:approveDroppedFile", filePath)
+      : dropDenied,
 
   /**
    * 打开文件对话框，选择 .md 文件
@@ -122,9 +128,12 @@ export const workspaceApi = {
   getRecent: (): Promise<IpcResultDTO<string[]>> => ipcRenderer.invoke("workspace:getRecent"),
 
   /**
-   * 导入外部 Markdown 文件到目标目录
+   * 导入拖入的工作区文件或目录
    */
-  importMarkdownFiles: async (sourcePaths: string[], targetDir: string): Promise<IpcResultDTO<MarkdownImportResult>> =>
+  importMarkdownFiles: async (
+    sourcePaths: string[],
+    targetDir: string
+  ): Promise<IpcResultDTO<WorkspaceImportResult>> =>
     consumeDroppedPaths(sourcePaths)
       ? ipcRenderer.invoke("workspace:importMarkdownFiles", sourcePaths, targetDir)
       : dropDenied,

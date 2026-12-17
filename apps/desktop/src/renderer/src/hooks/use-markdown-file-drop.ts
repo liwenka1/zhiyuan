@@ -1,12 +1,14 @@
+import { workspaceFileKind } from "@shared/workspace-files";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import type { SkippedMarkdownFile } from "@shared";
+import type { SkippedWorkspaceFile } from "@shared";
 import { describeMarkdownImport } from "@/components/app/markdown-import-details";
 import { utilsIpc } from "@/ipc/utils";
 
 interface UseMarkdownFileDropOptions {
-  onDropMarkdownFiles: (sourcePaths: string[], skippedFiles: SkippedMarkdownFile[]) => Promise<void> | void;
+  workspaceDrop?: boolean;
+  onDropMarkdownFiles: (sourcePaths: string[], skippedFiles: SkippedWorkspaceFile[]) => Promise<void> | void;
   onHoverChange?: (hovering: boolean) => void;
 }
 
@@ -34,7 +36,11 @@ function getDroppedPath(file: File) {
   }
 }
 
-export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseMarkdownFileDropOptions) {
+export function useMarkdownFileDrop({
+  onDropMarkdownFiles,
+  onHoverChange,
+  workspaceDrop = false
+}: UseMarkdownFileDropOptions) {
   const { t } = useTranslation("note");
   const [fileHover, setFileHover] = useState<ReturnType<typeof getFileHover>>(null);
   const isFileDropHover = fileHover !== null;
@@ -68,14 +74,21 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
     };
   }, [isFileDropHover, clearHover]);
 
-  const handleDragHover = useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    const hover = getFileHover(event.dataTransfer);
-    if (!hover) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-    hoveredZone.current = event.currentTarget;
-    setFileHover(hover);
-  }, []);
+  const handleDragHover = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      const hover = getFileHover(event.dataTransfer);
+      if (!hover) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      hoveredZone.current = event.currentTarget;
+      setFileHover(
+        workspaceDrop && !(event.target instanceof Element && event.target.closest(".cm-editor"))
+          ? "maybeMarkdown"
+          : hover
+      );
+    },
+    [workspaceDrop]
+  );
 
   const handleDragLeave = useCallback(
     (event: React.DragEvent<HTMLDivElement>) => {
@@ -90,17 +103,35 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
       clearHover();
 
       const files = Array.from(event.dataTransfer?.files ?? []);
-      if (!files.some(isMarkdownFile)) return;
+      const directories = new Set<string>();
+      if (workspaceDrop) {
+        for (const item of Array.from(event.dataTransfer.items ?? [])) {
+          const entry = item.webkitGetAsEntry?.();
+          if (entry?.isDirectory) directories.add(entry.name);
+        }
+      }
+      const accepts = (file: File) =>
+        workspaceDrop ? !!workspaceFileKind(file.name) || directories.has(file.name) : isMarkdownFile(file);
+      // Standalone files dropped onto the text are inserted by CodeMirror.
+      if (
+        workspaceDrop &&
+        !directories.size &&
+        !files.some(isMarkdownFile) &&
+        event.target instanceof Element &&
+        event.target.closest(".cm-editor")
+      )
+        return;
+      if (!files.some(accepts)) return;
 
-      // 拿到 Markdown 后先于正文编辑器处理，避免同一次拖放还向当前笔记插入链接。
+      // 同一次拖放只走导入或正文插入其中一条路径。
       event.preventDefault();
       event.stopPropagation();
       setPendingDrops((count) => count + 1);
-      const skippedFiles: SkippedMarkdownFile[] = [];
+      const skippedFiles: SkippedWorkspaceFile[] = [];
       try {
         const paths: string[] = [];
         for (const file of files) {
-          if (!isMarkdownFile(file)) {
+          if (!accepts(file)) {
             skippedFiles.push({ fileName: file.name, reason: "unsupportedType" });
             continue;
           }
@@ -119,7 +150,7 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
         setPendingDrops((count) => count - 1);
       }
     },
-    [clearHover, onDropMarkdownFiles, t]
+    [clearHover, onDropMarkdownFiles, t, workspaceDrop]
   );
 
   const handleDrop = useCallback(
@@ -130,9 +161,11 @@ export function useMarkdownFileDrop({ onDropMarkdownFiles, onHoverChange }: UseM
         fileName: file.name,
         reason: "unsupportedType" as const
       }));
-      toast.error(t("externalDrop.onlyMarkdown"), { description: describeMarkdownImport(t, skippedFiles) });
+      toast.error(t(workspaceDrop ? "externalDrop.unsupported" : "externalDrop.onlyMarkdown"), {
+        description: describeMarkdownImport(t, skippedFiles)
+      });
     },
-    [t]
+    [t, workspaceDrop]
   );
 
   useEffect(() => {

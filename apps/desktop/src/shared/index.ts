@@ -20,10 +20,9 @@ export {
 export type {
   IpcError,
   IpcResultDTO,
-  MarkdownImportResult,
-  RenamedMarkdownFile,
-  SkippedMarkdownFile,
-  UnavailableImportImage,
+  WorkspaceImportResult,
+  RenamedWorkspaceFile,
+  SkippedWorkspaceFile,
   WorkspaceFolderInfo
 } from "./ipc";
 export type { GitHubConfig, GitHubProjectConfigMap, GitHubIssuePushRequest, GitHubIssuePushResult } from "./github";

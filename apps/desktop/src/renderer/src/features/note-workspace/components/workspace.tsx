@@ -1,3 +1,4 @@
+import { isAttachment } from "@shared/workspace-files";
 import { getWorkspaceRelativePath, joinWorkspacePath } from "@/lib/workspace-paths";
 import {
   DndContext,
@@ -232,15 +233,25 @@ export function NoteWorkspace({
 
       const result = await workspaceIpc.importMarkdownFiles(sourcePaths, targetDir);
       const importedNoteIds: string[] = [];
+      for (const folder of result.importedFolders ?? []) {
+        if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
+        const id = getWorkspaceRelativePath(workspacePath, folder);
+        if (id && !id.includes("/")) useFolderStore.getState().handleFolderAdded(id, folder);
+      }
       for (const filePath of result.importedPaths) {
         if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
         const id = getWorkspaceRelativePath(workspacePath, filePath);
         if (!id) continue;
         await useNoteStore.getState().handleFileAddedEvent(id, filePath);
-        importedNoteIds.push(id);
+        if (!isAttachment(id)) importedNoteIds.push(id);
       }
       if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
-      const availableIds = new Set(useNoteStore.getState().notes.map((note) => note.id));
+      const availableIds = new Set(
+        useNoteStore
+          .getState()
+          .notes.filter((note) => !isAttachment(note.id))
+          .map((note) => note.id)
+      );
       return {
         ...result,
         importedNoteIds: importedNoteIds.filter((id) => availableIds.has(id)),

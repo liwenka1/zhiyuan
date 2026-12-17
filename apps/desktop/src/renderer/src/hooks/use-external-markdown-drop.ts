@@ -1,7 +1,8 @@
+import { isAttachment } from "@shared/workspace-files";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, type ExternalToast } from "sonner";
-import type { MarkdownImportResult, SkippedMarkdownFile } from "@shared";
+import type { WorkspaceImportResult, SkippedWorkspaceFile } from "@shared";
 import {
   chooseImportedNote,
   describeMarkdownImport,
@@ -11,14 +12,14 @@ import { getWorkspaceEntryName, getWorkspaceRelativePath, joinWorkspacePath } fr
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useMarkdownFileDrop } from "./use-markdown-file-drop";
 
-export interface MarkdownDropResult extends Partial<MarkdownImportResult> {
+export interface MarkdownDropResult extends Partial<WorkspaceImportResult> {
   importedCount: number;
   skippedCount: number;
   importedNoteIds?: string[];
   existingNoteIds?: string[];
 }
 
-export function getIndexedExistingNoteIds(skippedFiles: readonly SkippedMarkdownFile[], noteIds: ReadonlySet<string>) {
+export function getIndexedExistingNoteIds(skippedFiles: readonly SkippedWorkspaceFile[], noteIds: ReadonlySet<string>) {
   const existing = new Set<string>();
   for (const file of skippedFiles) {
     if (file.reason === "alreadyInWorkspace" && file.existingNoteId && noteIds.has(file.existingNoteId)) {
@@ -60,7 +61,7 @@ function getNoteChoices(workspacePath: string | null, result: MarkdownDropResult
   const originalNames = new Map(result.renamedFiles?.map(({ savedName, originalName }) => [savedName, originalName]));
   for (const savedPath of result.importedPaths ?? []) {
     const id = getWorkspaceRelativePath(workspacePath, savedPath);
-    if (!id) continue;
+    if (!id || isAttachment(id)) continue;
     const savedName = getWorkspaceEntryName(id);
     choices.push({
       id,
@@ -87,6 +88,7 @@ export function useExternalMarkdownDrop({
   }, []);
   const hasImportHandler = typeof onImportExternalMarkdownFiles === "function";
   const { isFileDropHover, isMarkdownDropHover, isDropping, dragHandlers } = useMarkdownFileDrop({
+    workspaceDrop: true,
     onDropMarkdownFiles: async (sourcePaths, skippedBeforeImport) => {
       if (!onImportExternalMarkdownFiles) return;
 
@@ -109,7 +111,7 @@ export function useExternalMarkdownDrop({
       const skippedCount = skippedBeforeImport.length + result.skippedCount;
       const skippedFiles = [...skippedBeforeImport, ...(result.skippedFiles ?? [])];
       const options: ExternalToast = {
-        description: describeMarkdownImport(t, skippedFiles, result.renamedFiles, result.unavailableImages)
+        description: describeMarkdownImport(t, skippedFiles, result.renamedFiles)
       };
       const allExisting =
         !result.importedCount && !skippedBeforeImport.length && result.alreadyInWorkspaceCount === sourcePaths.length;
@@ -143,7 +145,7 @@ export function useExternalMarkdownDrop({
       const choices = onOpenImportedNote && !autoOpened ? getNoteChoices(workspacePath, result, allExisting) : [];
       const firstAvailable = choices.find((note) => note.available);
       if (onOpenImportedNote && firstAvailable) {
-        const choose = (allExisting ? sourcePaths.length : result.importedCount) > 1;
+        const choose = (allExisting ? sourcePaths.length : choices.length) > 1;
         const chooseLabel = allExisting ? "externalDrop.chooseExistingNote" : "externalDrop.chooseNote";
         const openLabel = allExisting ? "externalDrop.openExistingNote" : "externalDrop.openNote";
         // Sonner renders cancel as the secondary button when both actions are available.

@@ -1,5 +1,5 @@
 import { contextBridge } from "electron";
-import { observeNativeMarkdownDrops } from "./apis/workspace";
+import { observeNativeFileDrops } from "./apis/workspace";
 import { observeNativeClipboardCopies } from "./apis/export";
 import {
   themeApi,
@@ -39,7 +39,7 @@ const api = {
 };
 
 if (process.isMainFrame && process.contextIsolated) {
-  observeNativeMarkdownDrops(window);
+  observeNativeFileDrops(window);
   observeNativeClipboardCopies(window);
   contextBridge.exposeInMainWorld("api", api);
 }

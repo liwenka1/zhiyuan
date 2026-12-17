@@ -2,16 +2,15 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { TFunction } from "i18next";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { RenamedMarkdownFile, SkippedMarkdownFile, UnavailableImportImage } from "@shared";
+import type { RenamedWorkspaceFile, SkippedWorkspaceFile } from "@shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { normalizeSearchText } from "./workspace-search-matches";
 
 interface ImportDetails {
-  skippedFiles: readonly SkippedMarkdownFile[];
-  renamedFiles: readonly RenamedMarkdownFile[];
-  unavailableImages: readonly UnavailableImportImage[];
+  skippedFiles: readonly SkippedWorkspaceFile[];
+  renamedFiles: readonly RenamedWorkspaceFile[];
 }
 
 export interface ImportedNoteChoice {
@@ -40,14 +39,12 @@ export function chooseImportedNote(
 
 export function describeMarkdownImport(
   t: TFunction<"note">,
-  skippedFiles: readonly SkippedMarkdownFile[],
-  renamedFiles: readonly RenamedMarkdownFile[] = [],
-  unavailableImages: readonly UnavailableImportImage[] = []
+  skippedFiles: readonly SkippedWorkspaceFile[],
+  renamedFiles: readonly RenamedWorkspaceFile[] = []
 ) {
-  const count = skippedFiles.length + renamedFiles.length + unavailableImages.length;
+  const count = skippedFiles.length + renamedFiles.length;
   if (!count) return undefined;
   if (count === 1) {
-    if (unavailableImages.length) return t("externalDrop.imageUnavailable", { ...unavailableImages[0] });
     if (renamedFiles.length) {
       const { originalName, savedName } = renamedFiles[0];
       return `${originalName} · ${t("externalDrop.savedAs", { savedName })}`;
@@ -57,8 +54,7 @@ export function describeMarkdownImport(
   }
 
   let label = t("externalDrop.viewImportDetails");
-  if (unavailableImages.length) label = t("externalDrop.viewUnavailableImages", { count: unavailableImages.length });
-  else if (!skippedFiles.length) label = t("externalDrop.viewRenamed", { count });
+  if (!skippedFiles.length) label = t("externalDrop.viewRenamed", { count });
   else if (!renamedFiles.length) label = t("externalDrop.viewSkipped", { count });
   return (
     <button
@@ -67,7 +63,7 @@ export function describeMarkdownImport(
       className="text-foreground cursor-pointer rounded-sm underline underline-offset-2 focus-visible:outline-2"
       onClick={(event) => {
         event.currentTarget.blur();
-        details.openWithPayload({ skippedFiles, renamedFiles, unavailableImages });
+        details.openWithPayload({ skippedFiles, renamedFiles });
       }}
     >
       {label}
@@ -75,13 +71,9 @@ export function describeMarkdownImport(
   );
 }
 
-function ImportDetailsContent({ renamedFiles, skippedFiles, unavailableImages }: ImportDetails) {
+function ImportDetailsContent({ renamedFiles, skippedFiles }: ImportDetails) {
   const { t } = useTranslation("note");
   const groups = [
-    {
-      title: t("externalDrop.unavailableImagesTitle", { count: unavailableImages.length }),
-      files: unavailableImages.map(({ noteName, imagePath }) => ({ name: imagePath, detail: noteName }))
-    },
     {
       title: t("externalDrop.renamedTitle", { count: renamedFiles.length }),
       files: renamedFiles.map(({ originalName, savedName }) => ({

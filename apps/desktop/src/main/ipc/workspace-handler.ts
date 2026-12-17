@@ -22,18 +22,14 @@ import {
   getShortcutBindingKey,
   type ExportLayoutConfig,
   type IpcResultDTO,
-  type MarkdownImportResult,
-  type RenamedMarkdownFile,
-  type SkippedMarkdownFile,
-  type UnavailableImportImage,
+  type WorkspaceImportResult,
   type ShortcutBinding,
   type ShortcutConfig,
   type ShortcutId,
   DEFAULT_SHORTCUTS,
   type GitHubConfig,
   type GitHubProjectConfigMap,
-  isValidFileNameSegment,
-  isValidWorkspaceEntryName
+  isValidFileNameSegment
 } from "@shared";
 import { isIgnoredWorkspaceDirectory } from "../workspace/policy";
 import { hasExactEntryPath } from "../workspace/exact-entry-path";
@@ -41,7 +37,7 @@ import { registerWatcherHandlers } from "./watcher-handler";
 import { publicationLeases } from "../github/publication-leases";
 import { findOpenTargetWindow, focusAndSendExternalOpen } from "../external-open";
 import { resolveMarkdownOpenTarget, type MarkdownOpenTarget } from "../workspace/open-target";
-import { importMarkdownFile } from "../workspace/import-markdown";
+import { importDroppedFiles } from "../workspace/import-files";
 
 const pendingWorkspaceScans = new Map<number, symbol>();
 
@@ -127,17 +123,6 @@ function assertWorkspaceFolderPath(
     if (!stat.isDirectory()) throw new Error(`Access denied (${operation}): target is not a directory`);
   }
   return authorizedPath;
-}
-
-async function resolveDroppedMarkdownPath(filePath: string): Promise<string> {
-  if (typeof filePath !== "string" || !path.isAbsolute(filePath) || !filePath.toLowerCase().endsWith(".md")) {
-    throw new Error("Only markdown files can be opened");
-  }
-  const resolved = await fs.promises.realpath(filePath);
-  if (!resolved.toLowerCase().endsWith(".md") || !(await fs.promises.stat(resolved)).isFile()) {
-    throw new Error("Invalid markdown file");
-  }
-  return resolved;
 }
 
 function assertRegularFilePath(filePath: string, operation: string): void {
@@ -288,19 +273,15 @@ export function registerWorkspaceHandlers(): void {
     }
   });
 
-  // 导入外部 Markdown 文件到工作区内目标目录
+  // 沿用原有拖拽通道，导入工作区文件和目录。
   handleAppIpc(
     "workspace:importMarkdownFiles",
-    wrapIpcHandlerWithEvent(async (event, sourcePaths: string[], targetDir: string): Promise<MarkdownImportResult> => {
+    wrapIpcHandlerWithEvent(async (event, sourcePaths: string[], targetDir: string): Promise<WorkspaceImportResult> => {
       const authorizedTargetDir = assertPathInWorkspace(event, targetDir, "workspace:importMarkdownFiles (targetDir)");
       if (!Array.isArray(sourcePaths)) {
         throw new Error("Invalid sourcePaths");
       }
 
-      const importedPaths: string[] = [];
-      const skippedFiles: SkippedMarkdownFile[] = [];
-      const renamedFiles: RenamedMarkdownFile[] = [];
-      const unavailableImages: UnavailableImportImage[] = [];
       const workspaceScope = getCallerWorkspaceScope(event);
       const workspaceRoot = getCallerWorkspaceRoot(event);
       const assertWorkspaceCurrent = () => {
@@ -309,7 +290,7 @@ export function registerWorkspaceHandlers(): void {
           current.workspaceRevision !== workspaceScope.workspaceRevision ||
           current.workspacePath !== workspaceScope.workspacePath
         ) {
-          throw new Error("The workspace changed while importing Markdown files");
+          throw new Error("The workspace changed while importing files");
         }
       };
 
@@ -318,63 +299,18 @@ export function registerWorkspaceHandlers(): void {
       }
       const verifyTarget = (target: string) => {
         assertWorkspaceCurrent();
-        assertPathInWorkspace(event, target, "workspace:importMarkdownFiles (candidate)");
+        if (assertPathInWorkspace(event, target, "workspace:importMarkdownFiles (candidate)") !== target) {
+          throw new Error("The import destination changed");
+        }
       };
 
-      for (const sourcePath of sourcePaths) {
-        assertWorkspaceCurrent();
-        const fileName = typeof sourcePath === "string" ? path.basename(sourcePath) : "";
-        if (!fileName.toLowerCase().endsWith(".md")) {
-          skippedFiles.push({ fileName, reason: "unsupportedType" });
-          continue;
-        }
-
-        if (!isValidWorkspaceEntryName(fileName)) {
-          skippedFiles.push({ fileName, reason: fileName.startsWith(".") ? "hiddenFile" : "invalidName" });
-          continue;
-        }
-
-        const authorizedSource = await resolveDroppedMarkdownPath(sourcePath).catch(() => null);
-        if (!authorizedSource) {
-          skippedFiles.push({ fileName, reason: "sourceUnavailable" });
-          continue;
-        }
-
-        try {
-          const existing = validatePathInWorkspace(workspaceScope, authorizedSource);
-          if (existing.isValid) {
-            const existingNoteId = path.relative(workspaceRoot, existing.normalizedPath).split(path.sep).join("/");
-            skippedFiles.push({ fileName, reason: "alreadyInWorkspace", existingNoteId });
-            continue;
-          }
-
-          const { targetPath, unavailable } = await importMarkdownFile(
-            authorizedSource,
-            authorizedTargetDir,
-            fileName,
-            verifyTarget
-          );
-          const savedName = path.basename(targetPath);
-          for (const imagePath of unavailable) unavailableImages.push({ noteName: savedName, imagePath });
-          // The renderer derives note IDs from the workspace path used by its scan.
-          importedPaths.push(path.join(targetDir, savedName));
-          if (savedName !== fileName) renamedFiles.push({ originalName: fileName, savedName });
-        } catch {
-          // A workspace switch ends the batch. A failure copying one file only skips that file.
-          assertWorkspaceCurrent();
-          skippedFiles.push({ fileName, reason: "copyFailed" });
-        }
-      }
-
-      return {
-        importedCount: importedPaths.length,
-        skippedCount: skippedFiles.length,
-        alreadyInWorkspaceCount: skippedFiles.filter((file) => file.reason === "alreadyInWorkspace").length,
-        importedPaths,
-        skippedFiles,
-        renamedFiles,
-        ...(unavailableImages.length ? { unavailableImages } : {})
-      };
+      return importDroppedFiles(sourcePaths, {
+        root: workspaceRoot,
+        scope: workspaceScope,
+        dir: authorizedTargetDir,
+        displayDir: targetDir,
+        verify: verifyTarget
+      });
     }, "WORKSPACE_IMPORT_MARKDOWN_FILES_FAILED")
   );
 

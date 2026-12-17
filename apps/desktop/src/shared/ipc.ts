@@ -23,28 +23,23 @@ export interface IpcError {
  */
 export type IpcResultDTO<T> = { ok: true; value: T } | { ok: false; error: IpcError };
 
-export type SkippedMarkdownFile =
+export type SkippedWorkspaceFile =
   | { fileName: string; reason: "alreadyInWorkspace"; existingNoteId?: string }
   | { fileName: string; reason: "unsupportedType" | "hiddenFile" | "invalidName" | "sourceUnavailable" | "copyFailed" };
 
-export interface RenamedMarkdownFile {
+export interface RenamedWorkspaceFile {
   originalName: string;
   savedName: string;
 }
 
-export interface UnavailableImportImage {
-  noteName: string;
-  imagePath: string;
-}
-
-export interface MarkdownImportResult {
+export interface WorkspaceImportResult {
   importedCount: number;
   skippedCount: number;
   alreadyInWorkspaceCount: number;
   importedPaths: string[];
-  skippedFiles: SkippedMarkdownFile[];
-  renamedFiles: RenamedMarkdownFile[];
-  unavailableImages?: UnavailableImportImage[];
+  skippedFiles: SkippedWorkspaceFile[];
+  renamedFiles: RenamedWorkspaceFile[];
+  importedFolders?: string[];
 }
 
 export interface WorkspaceFolderInfo {
