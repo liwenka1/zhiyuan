@@ -16,6 +16,12 @@ async function withAvailableName<T>(requested: string, save: (candidate: string)
   while (index < 10_000) {
     const candidate = index ? path.join(dir, numberedFileName(name, ext, index, maxBytes)) : requested;
     try {
+      // Treat existing entries (including links and case variants) as collisions without following them.
+      // The exclusive copy/rename below still guards against concurrent writes.
+      if (fs.lstatSync(candidate, { throwIfNoEntry: false })) {
+        index++;
+        continue;
+      }
       return await save(candidate);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
@@ -166,6 +172,7 @@ export async function importDroppedFiles(sources: string[], destination: Destina
       skippedFiles.push({ fileName, reason: "copyFailed" });
     }
   }
+  verify(dir);
   return {
     importedCount,
     importedPaths,

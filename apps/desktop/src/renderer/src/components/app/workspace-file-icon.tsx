@@ -41,6 +41,6 @@ export function WorkspaceFileIcon({
       );
     }
   }
-  const Icon = /\\.(xlsx?|csv|tsv|ods)$/i.test(id) ? FileSpreadsheet : icons[kind ?? "markdown"];
+  const Icon = /\.(xlsx?|csv|tsv|ods)$/i.test(id) ? FileSpreadsheet : icons[kind ?? "markdown"];
   return <Icon aria-hidden className={className} />;
 }

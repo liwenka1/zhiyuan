@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import i18n from "@/lib/i18n";
 import { useViewStore, useNoteStore, useWorkspaceStore, useFolderStore } from "@/stores";
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
+import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
@@ -176,4 +177,9 @@ it("refreshes just the referenced preview when the missing image arrives, change
   expect(unrelated.src).toBe(other);
   expect(markdownToHTML).toHaveBeenCalledTimes(1);
   expect(fileIpc.write).not.toHaveBeenCalled();
+});
+
+it("uses a spreadsheet icon for mixed-case workbook extensions", async () => {
+  await act(() => root.render(createElement(WorkspaceFileIcon, { id: "folder/sheet.XLSX" })));
+  expect(host.querySelector("svg.lucide-file-spreadsheet")).not.toBeNull();
 });

@@ -183,6 +183,28 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     expect(ipc.copy).toHaveBeenCalledTimes(2);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "keeps a literal backslash in the parent path when renaming an attachment",
+    async () => {
+      const parent = "folder/escaped\\name";
+      const id = parent + "/image.jpg";
+      const filePath = path.join(root, id);
+      await fs.mkdir(path.dirname(filePath));
+      await fs.writeFile(filePath, "fixture");
+      harness.state.notes.push({
+        id,
+        filePath,
+        fileName: "image.jpg",
+        title: "image.jpg",
+        content: "",
+        folderId: "folder"
+      });
+      await harness.state.renameNote(id, "cover");
+      expect(await fs.readFile(path.join(root, parent, "cover.jpg"), "utf8")).toBe("fixture");
+      expect(harness.state.notes.some((n) => n.id === parent + "/cover.jpg")).toBe(true);
+    }
+  );
+
   async function watchBeforeExternalWrite() {
     const received: string[] = [];
     const delivered: string[] = [];

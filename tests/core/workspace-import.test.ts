@@ -132,6 +132,18 @@ describe("Markdown file import remains discoverable", () => {
     );
   });
 
+  it("numbers a dropped attachment when the original name belongs to a link", async () => {
+    const original = path.join(sourceDir, "cover.png");
+    await writeFile(original, "original");
+    await symlink(sourceDir, path.join(workspace, "cover.png"), process.platform === "win32" ? "junction" : "dir");
+    expect(await importFiles([original])).toMatchObject({
+      ok: true,
+      value: { importedCount: 1, attachmentIds: ["cover (1).png"] }
+    });
+    expect(await readFile(path.join(workspace, "cover (1).png"), "utf8")).toBe("original");
+    expect(await realpath(path.join(workspace, "cover.png"))).toBe(sourceDir);
+  });
+
   it("retries when another import wins the same destination between candidate selection and copy", async () => {
     const source = path.join(sourceDir, "note.md");
     const original = path.join(workspace, "note.md");
@@ -238,9 +250,11 @@ describe("Markdown file import remains discoverable", () => {
   it("stops before retrying a colliding name if the workspace changes during the copy attempt", async () => {
     const source = path.join(sourceDir, "note.md");
     const original = path.join(workspace, "note.md");
-    await Promise.all([writeFile(source, "new note"), writeFile(original, "original")]);
+    await writeFile(source, "new note");
     const copy = fs.promises.copyFile;
-    const writes = vi.spyOn(fs.promises, "copyFile").mockImplementationOnce((sourcePath, target, mode) => {
+    const writes = vi.spyOn(fs.promises, "copyFile").mockImplementationOnce(async (sourcePath, target, mode) => {
+      // Simulate a concurrent writer winning after the name was checked, while this copy is in flight.
+      await writeFile(original, "original");
       caller.workspaceRevision += 1;
       return copy(sourcePath, target, mode);
     });

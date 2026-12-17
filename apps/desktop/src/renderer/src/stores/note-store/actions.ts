@@ -18,7 +18,7 @@ import {
 import { isValidWorkspaceEntryName, numberedFileName } from "@shared";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./operation-guard";
 import { parseGitHubMetadata, stripGitHubMetadata } from "@/lib/github-metadata";
-import { joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
+import { getWorkspaceEntryName, joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
 import { saveNoteBeforePathChange } from "./path-change-persistence";
 
 export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
@@ -246,15 +246,12 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
           toast.error(i18n.t("note:errors.invalidName"));
           return;
         }
-        const separator = note.filePath.includes("\\") ? "\\" : "/";
-        const pathParts = note.filePath.split(/[\\/]/);
-        const oldFileName = pathParts[pathParts.length - 1];
+        const oldFileName = getWorkspaceEntryName(normalizeWorkspacePath(note.filePath));
         const attachment = isAttachment(noteId);
         const extension = oldFileName.slice(oldFileName.lastIndexOf("."));
         const newFileName = normalizedTitle + extension;
         if (oldFileName === newFileName) return;
-        pathParts[pathParts.length - 1] = newFileName;
-        const newFilePath = pathParts.join(separator);
+        const newFilePath = note.filePath.slice(0, -oldFileName.length) + newFileName;
 
         releaseOperation = beginNotePathOperation(workspacePath, note.filePath);
         if (!releaseOperation) return;
