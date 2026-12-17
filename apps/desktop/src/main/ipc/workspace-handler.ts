@@ -31,7 +31,7 @@ import {
   type GitHubProjectConfigMap,
   isValidFileNameSegment
 } from "@shared";
-import { isIgnoredWorkspaceDirectory } from "../workspace/policy";
+import { isIgnoredWorkspaceDirectory, MAX_WORKSPACE_DEPTH } from "../workspace/policy";
 import { hasExactEntryPath } from "../workspace/exact-entry-path";
 import { registerWatcherHandlers } from "./watcher-handler";
 import { publicationLeases } from "../github/publication-leases";
@@ -69,12 +69,45 @@ function assertPathInWorkspace(event: Electron.IpcMainInvokeEvent, filePath: str
   return validation.normalizedPath;
 }
 
-function getWorkspaceEntryPath(event: Electron.IpcMainInvokeEvent, filePath: string, operation: string): string {
-  assertPathInWorkspace(event, filePath, operation);
+// Only the workspace root may be an alias. A replaced subfolder must never redirect a stale list action.
+function assertWorkspaceLocation(event: Electron.IpcMainInvokeEvent, requested: string, resolved: string): string {
+  const { workspacePath, scannedWorkspacePath } = getCallerWorkspaceScope(event);
+  const relative = path.relative(workspacePath, resolved);
+  if (
+    path.relative(workspacePath, requested) !== relative &&
+    (!scannedWorkspacePath || path.relative(scannedWorkspacePath, requested) !== relative)
+  ) {
+    throw new Error("Workspace entry was redirected");
+  }
+  return relative;
+}
+
+function getEntryInWorkspaceParent(event: Electron.IpcMainInvokeEvent, filePath: string, operation: string): string {
+  if (!path.isAbsolute(filePath) || filePath.includes("\0")) throw new Error("Invalid file path");
   const absolutePath = path.resolve(filePath);
   const parent = assertPathInWorkspace(event, path.dirname(absolutePath), operation);
   // Keep the requested final name, including casing on a case-only rename.
   return path.join(parent, path.basename(absolutePath));
+}
+
+function getWorkspaceEntryPath(event: Electron.IpcMainInvokeEvent, filePath: string, operation: string): string {
+  assertPathInWorkspace(event, filePath, operation);
+  const entry = getEntryInWorkspaceParent(event, filePath, operation);
+  assertWorkspaceLocation(event, filePath, entry);
+  return entry;
+}
+
+function assertFileExtension(source: string, destination: string): void {
+  if (!workspaceFileKind(source) || path.extname(source).toLowerCase() !== path.extname(destination).toLowerCase()) {
+    throw new Error("Workspace file operations must preserve the file extension");
+  }
+}
+
+function assertIndexedDirectory(relative: string): void {
+  const segments = relative.split(path.sep).filter(Boolean);
+  if (segments.length > MAX_WORKSPACE_DEPTH || segments.some(isIgnoredWorkspaceDirectory)) {
+    throw new Error("The directory is not indexed by the workspace");
+  }
 }
 
 function assertWorkspaceAvailable(event: Electron.IpcMainInvokeEvent): void {
@@ -278,6 +311,7 @@ export function registerWorkspaceHandlers(): void {
     "workspace:importMarkdownFiles",
     wrapIpcHandlerWithEvent(async (event, sourcePaths: string[], targetDir: string): Promise<WorkspaceImportResult> => {
       const authorizedTargetDir = assertPathInWorkspace(event, targetDir, "workspace:importMarkdownFiles (targetDir)");
+      assertIndexedDirectory(assertWorkspaceLocation(event, targetDir, authorizedTargetDir));
       if (!Array.isArray(sourcePaths)) {
         throw new Error("Invalid sourcePaths");
       }
@@ -323,6 +357,7 @@ export function registerWorkspaceHandlers(): void {
       const validate = (filePath: string) => {
         const target = getWorkspaceEntryPath(event, filePath, "workspace:startDragOut");
         if (!workspaceFileKind(target) || path.basename(target).startsWith(".")) throw new Error("Unsupported file");
+        assertIndexedDirectory(path.relative(getCallerWorkspace(event), path.dirname(target)));
         assertRegularFilePath(target, "workspace:startDragOut");
         return target;
       };
@@ -336,7 +371,8 @@ export function registerWorkspaceHandlers(): void {
   handleAppIpc(
     "file:canRead",
     wrapIpcHandlerWithEvent(async (event, filePath: string) => {
-      const entryPath = getWorkspaceEntryPath(event, filePath, "file:canRead");
+      assertPathInWorkspace(event, filePath, "file:canRead");
+      const entryPath = getEntryInWorkspaceParent(event, filePath, "file:canRead");
       const { workspacePath, scannedWorkspacePath } = getCallerWorkspaceScope(event);
       // A redirected folder can lead to a readable file with a different scanned note ID.
       const requestedId = path.relative(scannedWorkspacePath ?? workspacePath, filePath);
@@ -357,7 +393,7 @@ export function registerWorkspaceHandlers(): void {
       assertWorkspaceAvailable(event);
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:read");
       assertRegularFilePath(authorizedPath, "file:read");
-      if (isAttachment(authorizedPath)) throw new Error("Attachments are not text notes");
+      if (workspaceFileKind(authorizedPath) !== "markdown") throw new Error("Only Markdown notes can be read as text");
       return ipcOk(await fileSystem.readFile(authorizedPath));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -375,7 +411,7 @@ export function registerWorkspaceHandlers(): void {
       assertNotWorkspaceRoot(event, filePath, "file:write");
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:write");
       assertRegularFilePath(authorizedPath, "file:write");
-      if (isAttachment(authorizedPath)) throw new Error("Attachments are not text notes");
+      if (workspaceFileKind(authorizedPath) !== "markdown") throw new Error("Only Markdown notes can be edited");
       return ipcOk(await writeExistingFile(authorizedPath, content, expectedContent));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -390,6 +426,7 @@ export function registerWorkspaceHandlers(): void {
     "file:create",
     wrapIpcHandlerWithEvent(async (event, filePath: string, content: string) => {
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:create");
+      if (workspaceFileKind(authorizedPath) !== "markdown") throw new Error("Only Markdown notes can be created");
       return await fileSystem.createFile(authorizedPath, content);
     }, "FILE_CREATE_FAILED")
   );
@@ -465,6 +502,7 @@ export function registerWorkspaceHandlers(): void {
       oldPath = getWorkspaceEntryPath(event, oldPath, "file:rename (source)");
       newPath = getWorkspaceEntryPath(event, newPath, "file:rename (dest)");
       assertRegularFilePath(oldPath, "file:rename (source)");
+      assertFileExtension(oldPath, newPath);
       const sourcePath = fs.realpathSync.native(oldPath);
       const finishChange = publicationLeases.beginPathChange(sourcePath);
       try {
@@ -491,6 +529,7 @@ export function registerWorkspaceHandlers(): void {
       sourcePath = getWorkspaceEntryPath(event, sourcePath, "file:copy (source)");
       destPath = getWorkspaceEntryPath(event, destPath, "file:copy (dest)");
       assertRegularFilePath(sourcePath, "file:copy (source)");
+      assertFileExtension(sourcePath, destPath);
       return await fileSystem.copyFile(sourcePath, destPath);
     }, "FILE_COPY_FAILED")
   );
@@ -499,8 +538,10 @@ export function registerWorkspaceHandlers(): void {
   handleAppIpc(
     "file:exists",
     wrapIpcHandlerWithEvent(async (event, filePath: string) => {
-      const authorizedPath = assertPathInWorkspace(event, filePath, "file:exists");
-      return await fileSystem.exists(authorizedPath);
+      // Test the name itself, including a broken or outbound link. Do not resolve the final component.
+      const entry = getEntryInWorkspaceParent(event, filePath, "file:exists");
+      assertWorkspaceLocation(event, filePath, entry);
+      return !!fs.lstatSync(entry, { throwIfNoEntry: false });
     }, "FILE_EXISTS_FAILED")
   );
 
@@ -561,11 +602,16 @@ export function registerWorkspaceHandlers(): void {
     }
   });
 
-  // 在文件管理器中打开文件夹
+  // 只允许打开工作区目录或受支持的附件，拒绝被链接替换的条目。
   handleAppIpc(
     "shell:openPath",
     wrapIpcHandlerWithEvent(async (event, fullPath: string) => {
       const authorizedPath = assertPathInWorkspace(event, fullPath, "shell:openPath");
+      assertWorkspaceLocation(event, fullPath, authorizedPath);
+      const stat = fs.lstatSync(authorizedPath);
+      if (!stat.isDirectory() && !(stat.isFile() && isAttachment(authorizedPath))) {
+        throw new Error("Unsupported workspace file");
+      }
       const errorMessage = await shell.openPath(authorizedPath);
       if (errorMessage) {
         throw new Error(errorMessage);
@@ -578,7 +624,11 @@ export function registerWorkspaceHandlers(): void {
     wrapIpcHandlerWithEvent(async (event, fullPath: string) => {
       const validation = validatePathInWorkspace(getCallerWorkspaceScope(event), fullPath);
       const filePath = validation.isValid ? validation.normalizedPath : resolveLocalRegularFile(fullPath);
-      if (!filePath || (!validation.isValid && !isExternalNoteFile(filePath))) {
+      if (
+        !filePath ||
+        (!isExternalNoteFile(filePath) &&
+          !(validation.isValid && (isAttachment(filePath) || fs.statSync(filePath).isDirectory())))
+      ) {
         throw new Error("Unsupported local file link");
       }
       const error = await shell.openPath(filePath);

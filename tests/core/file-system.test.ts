@@ -137,6 +137,20 @@ describe("atomic note writes", () => {
     expect((await readdir(root)).sort()).toEqual(["Note.md", "Notes"]);
   });
 
+  it("renames an attachment exclusively even when only its case changes", async () => {
+    const source = path.join(root, "image.png");
+    const target = path.join(root, "Image.png");
+    const bytes = Buffer.from([0xff, 0, 0x81]);
+    await writeFile(source, bytes);
+    const verify = vi.fn();
+    const exclusive = vi.spyOn(exclusiveRename, "renameExclusive");
+    await fileSystem.renameFile(source, target, verify);
+    expect(verify).toHaveBeenCalledOnce();
+    expect(exclusive).toHaveBeenCalledExactlyOnceWith(source, target);
+    expect(await readdir(root)).toEqual(["Image.png"]);
+    expect(await readFile(target)).toEqual(bytes);
+  });
+
   it("keeps the source and rolls back the rebased copy if a move races an external edit", async () => {
     const source = path.join(root, "note.md");
     const dir = path.join(root, "dest");

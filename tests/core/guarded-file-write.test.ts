@@ -26,7 +26,7 @@ const { handlers, caller, saveDialog, showMessageBox } = vi.hoisted(() => ({
 
 vi.mock("electron", () => ({
   ipcMain: { handle: (channel: string, handler: WriteHandler) => handlers.set(channel, handler) },
-  shell: { trashItem: vi.fn() },
+  shell: { trashItem: vi.fn(), openPath: vi.fn(async () => "") },
   BrowserWindow: { fromWebContents: () => ({ id: 1 }) },
   dialog: { showSaveDialog: saveDialog, showMessageBox },
   app: { getPath: () => os.tmpdir() }
@@ -74,6 +74,65 @@ describe("editor writes against a shared on-disk baseline", () => {
     expect(await handlers.get("file:read")!(event, file)).toMatchObject({ ok: false });
     expect(await handlers.get("file:write")!(event, file, "draft")).toMatchObject({ ok: false });
     expect(await fs.readFile(file)).toEqual(original);
+  });
+
+  it("only creates and edits Markdown and preserves attachment extensions across IPC operations", async () => {
+    const binary = path.join(workspace, "cover.PNG");
+    const bytes = Buffer.from([0xff, 0x00, 0x81]);
+    await fs.writeFile(binary, bytes);
+    for (const channel of ["file:copy", "file:rename"]) {
+      for (const name of ["binary.md", "binary.exe", "binary.jpg"]) {
+        expect((await handlers.get(channel)!(event, binary, path.join(workspace, name))).ok).toBe(false);
+      }
+      expect((await handlers.get(channel)!(event, filePath, path.join(workspace, "draft.png"))).ok).toBe(false);
+    }
+    const unknown = path.join(workspace, "data.bin");
+    await fs.writeFile(unknown, bytes);
+    for (const channel of ["file:read", "file:write"]) {
+      expect((await handlers.get(channel)!(event, unknown, "unsafe")).ok).toBe(false);
+    }
+    expect((await handlers.get("file:create")!(event, path.join(workspace, "draft.png"), "unsafe")).ok).toBe(false);
+    expect((await fs.readdir(workspace)).sort()).toEqual(["cover.PNG", "data.bin", "note.md"]);
+    expect(await fs.readFile(binary)).toEqual(bytes);
+    expect(await fs.readFile(unknown)).toEqual(bytes);
+  });
+
+  it("rejects a redirected attachment folder for opening, copying, moving or deleting", async () => {
+    const { shell } = await import("electron");
+    const folder = path.join(workspace, "docs");
+    const alias = path.join(workspace, "old");
+    const document = path.join(folder, "guide.pdf");
+    await fs.mkdir(folder);
+    await fs.writeFile(document, "original");
+    await fs.symlink(folder, alias, process.platform === "win32" ? "junction" : "dir");
+    const redirected = path.join(alias, "guide.pdf");
+    for (const channel of ["shell:openPath", "file:copy", "file:rename", "file:delete"]) {
+      expect((await handlers.get(channel)!(event, redirected, path.join(workspace, "other.pdf"))).ok).toBe(false);
+    }
+    const script = path.join(workspace, "run.exe");
+    await fs.writeFile(script, "unsupported");
+    expect((await handlers.get("shell:openPath")!(event, script)).ok).toBe(false);
+    expect((await handlers.get("shell:openNoteLink")!(event, script)).ok).toBe(false);
+    expect(shell.openPath).not.toHaveBeenCalled();
+    expect((await handlers.get("shell:openPath")!(event, document)).ok).toBe(true);
+    expect((await handlers.get("shell:openPath")!(event, folder)).ok).toBe(true);
+    const archive = path.join(workspace, "archive.7z");
+    await fs.writeFile(archive, "data");
+    expect((await handlers.get("shell:openNoteLink")!(event, archive)).ok).toBe(true);
+    expect(await fs.readFile(document, "utf8")).toBe("original");
+  });
+
+  it("counts dangling and outbound links as occupied names without opening their targets", async () => {
+    const link = path.join(workspace, "photo (1).png");
+    const outside = path.join(root, "other");
+    await fs.mkdir(outside);
+    await fs.symlink(outside, link, process.platform === "win32" ? "junction" : "dir");
+    const exists = handlers.get("file:exists")!;
+    expect(await exists(event, link)).toEqual({ ok: true, value: true });
+    await fs.rmdir(outside);
+    expect(await exists(event, link)).toEqual({ ok: true, value: true });
+    expect((await exists(event, path.join(root, "secret.png"))).ok).toBe(false);
+    expect((await exists(event, path.join(link, "secret.png"))).ok).toBe(false);
   });
 
   afterEach(async () => {

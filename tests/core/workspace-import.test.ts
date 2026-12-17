@@ -514,6 +514,19 @@ describe("Markdown file import remains discoverable", () => {
     });
   });
 
+  it("does not import through a redirected subfolder or into an ignored directory", async () => {
+    const source = path.join(sourceDir, "photo.png");
+    const archive = path.join(workspace, "Archive");
+    const ignored = path.join(workspace, ".git");
+    const alias = path.join(workspace, "redirected");
+    await Promise.all([writeFile(source, "original"), mkdir(archive), mkdir(ignored)]);
+    await symlink(archive, alias, process.platform === "win32" ? "junction" : "dir");
+    for (const target of [alias, ignored]) {
+      expect((await handlers.get("workspace:importMarkdownFiles")!(event, [source], target)).ok).toBe(false);
+      expect(await readdir(target)).toEqual([]);
+    }
+  });
+
   it("allows single and mixed drag-out only when every entry is a supported workspace file", async () => {
     const startDrag = vi.fn();
     const drag = handlers.get("workspace:startDragOut") as unknown as (
@@ -525,12 +538,14 @@ describe("Markdown file import remains discoverable", () => {
     const note = path.join(workspace, "article.md");
     const outside = path.join(sourceDir, "outside.jpg");
     const script = path.join(workspace, "run.exe");
-    for (const p of [image, note, outside, script]) await writeFile(p, "data");
+    const hidden = path.join(workspace, ".private", "data.json");
+    await mkdir(path.dirname(hidden));
+    for (const p of [image, note, outside, script, hidden]) await writeFile(p, "data");
     expect((await drag(sender, image)).ok).toBe(true);
     expect(startDrag).toHaveBeenLastCalledWith({ file: image, icon: "icon" });
     expect((await drag(sender, [note, image])).ok).toBe(true);
     expect(startDrag).toHaveBeenLastCalledWith({ file: note, files: [note, image], icon: "icon" });
-    for (const path of [script, outside, workspace]) expect((await drag(sender, [image, path])).ok).toBe(false);
+    for (const path of [script, outside, workspace, hidden]) expect((await drag(sender, [image, path])).ok).toBe(false);
     expect(startDrag).toHaveBeenCalledTimes(2);
   });
 

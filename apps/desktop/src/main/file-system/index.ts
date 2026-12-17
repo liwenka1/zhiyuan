@@ -178,13 +178,15 @@ export const fileSystem = {
     if ((await this.exists(newPath)) && !caseOnly) {
       throw new Error("Target file already exists");
     }
-    if (caseOnly) {
-      await renameCaseOnly(oldPath, newPath);
-      return;
-    }
     if (isAttachment(oldPath)) {
+      // Also use the no-replace operation for case changes. A temporary rename followed
+      // by a replacing rename could overwrite a file created in between.
       verifyPaths?.();
       await renameExclusive(oldPath, newPath);
+      return;
+    }
+    if (caseOnly) {
+      await renameCaseOnly(oldPath, newPath);
       return;
     }
     if (path.dirname(oldPath) !== path.dirname(newPath) && path.extname(oldPath).toLowerCase() === ".md") {
