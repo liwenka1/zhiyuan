@@ -8,7 +8,7 @@
 - `pnpm test:unit:coverage`：生成 V8 覆盖率文本、JSON 摘要和 HTML 报告。当前先报告，不设置全局阈值。
 - `pnpm verify:desktop-build`：确认 main、preload、renderer 入口和应用版本都存在且有效。
 - `pnpm smoke:desktop`：通过真实路径与符号链接别名冷启动生产产物，确认指定的临时笔记自动选中、工作区外图片能通过实际协议请求显示、媒体协议能返回正确的字节范围，编辑后核对实际落盘并等待应用正常退出。传入打包应用的可执行文件路径可验证 PNG 和 HTML 资源包导出，macOS 应用包还会验证终端能启动 shell 并返回命令输出。
-- 构建后运行 `pnpm smoke:attachments`，在隔离的 Electron 工作区拖入 Markdown、同级图片和嵌套目录，检查缺图恢复、列表开关、隐藏文件搜索、重名处理及正文相对引用的保存。
+- 构建后运行 `pnpm smoke:attachments`，在隔离的 Electron 工作区拖入 Markdown、同级图片和嵌套目录，检查分栏预览缺图恢复、正文与磁盘内容不变、列表开关持久化、隐藏文件搜索、重名处理及正文相对引用的保存。
 - `pnpm build:desktop`：执行桌面端类型检查和生产构建。
 
 新增涉及持久化、文件系统、工作区切换、IPC 或窗口生命周期的代码时，应优先补运行时行为测试；只有输入策略或源码结构约束才使用 `test:core` 的静态检查。

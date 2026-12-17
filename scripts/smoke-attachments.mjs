@@ -52,11 +52,24 @@ async function exercise(window) {
     throw new Error("Timed out waiting for " + description);
   };
 
-  const center = (element) =>
-    evaluate(`(() => {
-      const rect = ${element}.getBoundingClientRect();
-      return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
-    })()`);
+  // The opening sidebar animation can move a row all the way across the editor.
+  // Require the intended element to own the same point on consecutive frames.
+  const center = async (element) => {
+    const deadline = Date.now() + 5000;
+    let previous;
+    while (Date.now() < deadline) {
+      const point = await evaluate(`new Promise(resolve => requestAnimationFrame(() => {
+        const item = ${element};
+        if (!item) return resolve(null);
+        const rect = item.getBoundingClientRect();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        resolve(item.contains(document.elementFromPoint(x, y)) ? { x, y } : null);
+      }))`);
+      if (point && previous && Math.abs(point.x - previous.x) < 1 && Math.abs(point.y - previous.y) < 1) return point;
+      previous = point;
+    }
+    throw new Error("No stable drop target for " + element);
+  };
   const drop = async (selector, files) => {
     const coords = await center(`document.querySelector(${JSON.stringify(selector)})`);
     for (const type of ["dragEnter", "dragOver", "drop"]) {
@@ -85,15 +98,18 @@ async function exercise(window) {
     await evaluate(`${row("article")}.click()`);
     await wait("Markdown drop", `${body}?.includes("# Article") && ${preview}`);
     assert.equal(existsSync(path.join(workspace, "late.png")), false);
-    await evaluate(`${preview}.loading = "eager"`);
+    await evaluate(`document.querySelector("button:has(.lucide-columns-2)").click()`);
+    await wait("visible split preview", `${preview}.closest("[data-note-preview]").clientWidth > 0`);
     await wait("initial missing image", `${preview}.complete && !${preview}.naturalWidth`);
     await drop(list, [image]);
-    await wait("automatic preview refresh", `${preview}?.naturalWidth > 0`);
+    await wait("automatic preview refresh", `${preview}?.naturalWidth > 0 && ${preview}.clientWidth > 0`);
+    assert.equal(await evaluate(body), "# Article![Pending](./late.png)");
     assert.deepEqual(readFileSync(path.join(workspace, "late.png")), readFileSync(image));
     assert.equal(readFileSync(path.join(workspace, "article.md"), "utf8"), markdown);
     assert.equal(await evaluate(`!!${row("late.png")}`), false);
     await evaluate(`${toggle}.click()`);
     await wait("visible attachment", `!!${row("late.png")}`);
+    assert.equal(await evaluate('JSON.parse(localStorage.getItem("view-storage")).state.showOtherFiles'), true);
     await evaluate(`${toggle}.click()`);
     await wait("hidden attachment", `!${row("late.png")}`);
     await evaluate(`document.querySelector('input[role="combobox"]').focus()`);
@@ -118,18 +134,10 @@ async function exercise(window) {
     await wait("nested attachment", `!!${row("gallery.png")}`);
     assert.deepEqual(readFileSync(path.join(workspace, "media", "nested", "gallery.png")), readFileSync(image));
 
-    // Wait until the virtualized row is actually under the pointer, even while the list reorders.
     const gallery = row("gallery.png");
-    await wait(
-      "measured gallery row",
-      `(() => {
-      const item = ${gallery};
-      const rect = item.getBoundingClientRect();
-      return item.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    })()`
-    );
+    // Drop on the empty final line, never inside the previous link on a narrow split panel.
+    const to = await center('document.querySelector(".cm-content > .cm-line:last-child")');
     const from = await center(gallery);
-    const to = await center('document.querySelector(".cm-line")');
     const mouse = (type, point) =>
       web.debugger.sendCommand("Input.dispatchMouseEvent", {
         type,
