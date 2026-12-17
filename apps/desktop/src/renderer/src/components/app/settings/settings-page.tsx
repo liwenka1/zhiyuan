@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef } from "react";
 import { Tabs } from "@base-ui/react/tabs";
-import { ArrowLeft, Github, Info, Keyboard, Share2, SlidersHorizontal } from "lucide-react";
+import { Github, Info, Keyboard, Share2, SlidersHorizontal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
+import { ToolbarHint, WorkspaceToolbar } from "@/components/app/workspace-toolbar";
+import { IconButton } from "@/components/ui/button";
+import { toggleVariants } from "@/components/ui/toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AboutTab } from "./tabs/about-tab";
 import { ExportTab } from "./tabs/export/export-tab";
@@ -49,41 +51,34 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         onBack();
       }}
     >
-      <header className="border-border shrink-0 border-b">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 @lg:px-6">
-          <h1
-            id={titleId}
-            ref={titleRef}
-            tabIndex={-1}
-            className="text-foreground text-base font-semibold outline-none"
-          >
-            {t("settings.title")}
-          </h1>
-          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-            <ArrowLeft aria-hidden="true" />
-            {t("settings.backToNotes")}
-          </Button>
-        </div>
-      </header>
-
+      <h1 id={titleId} ref={titleRef} tabIndex={-1} className="sr-only">
+        {t("settings.title")}
+      </h1>
       <Tabs.Root defaultValue="general" className="flex min-h-0 flex-1 flex-col">
-        <div className="border-border shrink-0 border-b">
-          <Tabs.List
-            aria-labelledby={titleId}
-            className="mx-auto flex max-w-3xl flex-wrap items-center gap-1 px-4 py-2 @lg:px-6"
-          >
+        <WorkspaceToolbar>
+          <Tabs.List aria-labelledby={titleId} className="mr-auto flex min-w-0 items-center gap-1">
             {tabs.map(({ id, icon: Icon }) => (
-              <Tabs.Tab
-                key={id}
-                value={id}
-                className="text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring/50 data-active:bg-accent data-active:text-accent-foreground inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap outline-none focus-visible:ring-2"
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                {t(`settings.${id}`)}
-              </Tabs.Tab>
+              <ToolbarHint key={id} label={t(`settings.${id}`)}>
+                <Tabs.Tab
+                  value={id}
+                  className={toggleVariants({
+                    size: "icon-sm",
+                    className:
+                      "text-muted-foreground data-active:bg-muted data-active:text-foreground @min-[25rem]:w-auto @min-[25rem]:px-1.5"
+                  })}
+                >
+                  <Icon aria-hidden="true" className="size-4 @min-[25rem]:hidden @lg:block" />
+                  <span className="hidden @min-[25rem]:inline">{t(`settings.${id}`)}</span>
+                </Tabs.Tab>
+              </ToolbarHint>
             ))}
           </Tabs.List>
-        </div>
+          <ToolbarHint label={t("settings.close")}>
+            <IconButton onClick={onBack}>
+              <X aria-hidden="true" />
+            </IconButton>
+          </ToolbarHint>
+        </WorkspaceToolbar>
 
         {tabs.map(({ id, Content }) => (
           <Tabs.Panel

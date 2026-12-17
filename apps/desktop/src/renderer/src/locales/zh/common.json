@@ -25,7 +25,7 @@
   },
   "settings": {
     "title": "设置",
-    "backToNotes": "返回",
+    "close": "关闭设置",
     "general": "通用",
     "theme": "主题",
     "language": "语言",

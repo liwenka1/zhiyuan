@@ -25,7 +25,7 @@
   },
   "settings": {
     "title": "Settings",
-    "backToNotes": "Back",
+    "close": "Close settings",
     "general": "General",
     "theme": "Theme",
     "language": "Language",
