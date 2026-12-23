@@ -6,8 +6,9 @@ const repoRoot = path.resolve(__dirname);
 export default defineConfig({
   resolve: {
     alias: {
-      // Desktop hooks and test mocks must resolve the same React package, including JSX subpaths.
+      // Keep React and its renderer on the desktop versions even if pnpm hoists the landing page versions.
       react: path.join(repoRoot, "apps/desktop/node_modules/react"),
+      "react-dom": path.join(repoRoot, "apps/desktop/node_modules/react-dom"),
       "@": path.join(repoRoot, "apps/desktop/src/renderer/src"),
       "@shared": path.join(repoRoot, "apps/desktop/src/shared")
     }
