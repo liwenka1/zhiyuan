@@ -128,9 +128,9 @@ it("toggles the list next to URL creation, remembers it and counts only displaye
   await act(() => toggle.click());
   expect(counts()).toBe("3/4");
   const rows = host.querySelectorAll("[data-note-item]");
-  expect(rows[0].textContent).toContain("test");
-  expect(rows[1].querySelector("img")?.src).toContain("__window=window-token");
-  expect(rows[2].textContent).toContain("guide.pdf");
+  expect(rows[0].querySelector("img")?.src).toContain("__window=window-token");
+  expect(rows[1].textContent).toContain("guide.pdf");
+  expect(rows[2].textContent).toContain("test");
   expect(JSON.parse(localStorage.getItem("view-storage")!).state.showOtherFiles).toBe(true);
   await act(() => toggle.click());
   expect(counts()).toBe("1/1");
