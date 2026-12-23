@@ -3,7 +3,8 @@ import { isAttachment } from "@shared/workspace-files";
 import { useMemo } from "react";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { resolveNoteRelativePath } from "@/lib/workspace-paths";
-import { defaultFileSort, sortWorkspaceFiles } from "../lib/file-sort";
+import { useFileSort } from "./use-file-sort";
+import { sortWorkspaceFiles } from "../lib/file-sort";
 
 /**
  * 笔记数据派生 Hook
@@ -19,12 +20,13 @@ export function useNoteData() {
   );
   const selectedFolderId = useFolderStore((state) => state.selectedFolderId);
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
+  const { fileSort, setFileSort } = useFileSort(workspacePath);
   const formattedNotes = useMemo(() => {
     const filteredNotes = selectedFolderId ? notes.filter((note) => note.folderId === selectedFolderId) : notes;
     const titleCounts = new Map<string, number>();
     for (const note of filteredNotes) titleCounts.set(note.title, (titleCounts.get(note.title) ?? 0) + 1);
 
-    return sortWorkspaceFiles(filteredNotes, defaultFileSort).map((note) => ({
+    return sortWorkspaceFiles(filteredNotes, fileSort).map((note) => ({
       id: note.id,
       title: note.title,
       filePath: note.filePath,
@@ -32,10 +34,11 @@ export function useNoteData() {
         (titleCounts.get(note.title) ?? 0) > 1
           ? (resolveNoteRelativePath(note, workspacePath) ?? undefined)
           : undefined,
+      createdAt: note.createdAt,
       updatedAt: note.updatedAt,
       isPinned: note.isPinned
     }));
-  }, [notes, selectedFolderId, workspacePath]);
+  }, [notes, selectedFolderId, workspacePath, fileSort]);
 
   // 单次遍历建立计数，避免每个文件夹都重新扫描全部笔记（O(F*N)）。
   const foldersWithCount = useMemo(() => {
@@ -51,6 +54,8 @@ export function useNoteData() {
   }, [folders, notes]);
 
   return {
+    fileSort,
+    setFileSort,
     totalNoteCount: notes.length,
     formattedNotes,
     foldersWithCount

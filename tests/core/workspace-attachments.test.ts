@@ -101,6 +101,7 @@ afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
   observers.clear();
+  localStorage.clear();
   useNoteStore.setState(useNoteStore.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
   useFolderStore.setState(useFolderStore.getInitialState());
@@ -135,6 +136,59 @@ it("toggles the list next to URL creation, remembers it and counts only displaye
   await act(() => toggle.click());
   expect(counts()).toBe("1/1");
   expect(useNoteStore.getState().notes).toHaveLength(4);
+});
+
+it("persists sorting per workspace and reapplies it on folder changes, reload and switching back", async () => {
+  let data!: ReturnType<typeof useNoteData>;
+  function Harness() {
+    data = useNoteData();
+    return null;
+  }
+  const ids = () => data.formattedNotes.map((file) => file.id);
+  useViewStore.setState({ showOtherFiles: true });
+  await act(() => root.render(createElement(Harness)));
+  expect(ids()).toEqual([picture.id, pdf.id, draft.id]);
+  await act(() => data.setFileSort({ field: "name", direction: "desc" }));
+  expect(ids()).toEqual([draft.id, pdf.id, picture.id]);
+  await act(() => useFolderStore.setState({ selectedFolderId: null }));
+  expect(ids()).toEqual([draft.id, "root.zip", pdf.id, picture.id]);
+  await act(() => useWorkspaceStore.setState({ workspacePath: "/other" }));
+  expect(data.fileSort).toEqual({ field: "updatedAt", direction: "desc" });
+  await act(() => data.setFileSort({ field: "createdAt", direction: "asc" }));
+  await act(() => useWorkspaceStore.setState({ workspacePath: "/workspace/" }));
+  expect(data.fileSort).toEqual({ field: "name", direction: "desc" });
+  await act(() => root.render(null));
+  await act(() => root.render(createElement(Harness)));
+  expect(data.fileSort).toEqual({ field: "name", direction: "desc" });
+  await act(() => useWorkspaceStore.setState({ workspacePath: "/other" }));
+  expect(data.fileSort).toEqual({ field: "createdAt", direction: "asc" });
+});
+
+it("validates saved sorting and tracks only the active workspace's preference from other windows", async () => {
+  let data!: ReturnType<typeof useNoteData>;
+  function Harness() {
+    data = useNoteData();
+    return null;
+  }
+  const key = "file-sort:/workspace";
+  localStorage.setItem(key, JSON.stringify({ state: { field: "size", direction: "bad" }, version: 0 }));
+  await act(() => root.render(createElement(Harness)));
+  expect(data.fileSort).toEqual({ field: "updatedAt", direction: "desc" });
+  const sort = { field: "name", direction: "asc" };
+  localStorage.setItem(key, JSON.stringify({ state: sort, version: 0 }));
+  await act(() => {
+    window.dispatchEvent(new StorageEvent("storage", { key: "file-sort:/other" }));
+  });
+  expect(data.fileSort.field).toBe("updatedAt");
+  await act(() => {
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  });
+  expect(data.fileSort).toEqual(sort);
+  localStorage.removeItem(key);
+  await act(() => {
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  });
+  expect(data.fileSort).toEqual({ field: "updatedAt", direction: "desc" });
 });
 
 it("opens hidden media in the workspace and documents in the default app without touching drafts", async () => {
