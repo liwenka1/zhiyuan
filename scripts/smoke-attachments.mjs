@@ -149,8 +149,11 @@ async function exercise(window) {
       const tooltip = `Array.from(document.querySelectorAll("[role=tooltip][data-open]")).find(
         el => el.textContent === ${button}.ariaLabel
       )`;
-      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await center(button)) });
-      await wait("toolbar tooltip", tooltip);
+      // Enter the button and move within it so delayed hover receives a move after entry.
+      const { x, y } = await center(button);
+      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x - 5, y });
+      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await wait(index === 3 ? "fit image tooltip" : "terminal tooltip", tooltip);
       if (index === 4) assert.equal(await evaluate(`${tooltip}.dataset.instant`), "delay", "shared toolbar hints");
     }
     const point = await center(picture);
@@ -222,6 +225,38 @@ async function exercise(window) {
         !saved.includes(root)
       );
     });
+
+    // Reordering a scrolled, virtualized list must not restore its previous measured offset.
+    const collection = path.join(root, "chapters");
+    mkdirSync(collection);
+    for (let i = 1; i <= 80; i++) writeFileSync(path.join(collection, `part-${i}.txt`), String(i));
+    await drop(list, [collection]);
+    const viewport = `document.querySelector('[data-note-item]').closest('[data-slot="scroll-area-viewport"]')`;
+    await wait("long file list", `${viewport}.scrollHeight > 4200`);
+    await evaluate(`${viewport}.scrollTop = 1800`);
+    await wait("scrolled rows", `Number(document.querySelector("[data-note-item]").dataset.index) > 10`);
+    await evaluate(`document.querySelector("[data-file-sort-trigger]").click()`);
+    const options = `document.querySelectorAll('[data-file-sort-menu] [role="menuitemradio"]')`;
+    await wait("sort options", `${options}.length === 5`);
+    assert.equal(await evaluate(`${options}[2].ariaChecked`), "true");
+    assert.equal(await evaluate(`${options}[4].ariaChecked`), "true");
+    await evaluate(`${options}[0].click()`);
+    await wait(
+      "name descending from top",
+      `${viewport}.scrollTop === 0 && ${row("start")}?.closest("[data-note-item]").dataset.index === "0"`
+    );
+    await evaluate(`${options}[3].click()`);
+    const titles = `Array.from(document.querySelectorAll('${list} .truncate'), el => el.textContent)`;
+    await wait("ascending names", `${titles}[0] === "article"`);
+    assert.deepEqual(await evaluate(`${titles}.slice(0, 6)`), [
+      "article",
+      "gallery.png",
+      "late (1).png",
+      "late.png",
+      "part-1.txt",
+      "part-2.txt"
+    ]);
+    assert.ok(await evaluate(`${body}.includes("# Article")`), "sorting must preserve the open note");
   } finally {
     web.debugger.detach();
   }
