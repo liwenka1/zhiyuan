@@ -191,6 +191,82 @@ it("validates saved sorting and tracks only the active workspace's preference fr
   expect(data.fileSort).toEqual({ field: "updatedAt", direction: "desc" });
 });
 
+it("changes both sort options from the list, preserves selections and keeps media URLs tied to edits", async () => {
+  const onSelectionChange = vi.fn();
+  const onSelectNote = vi.fn();
+  const selection = [picture.id, draft.id];
+  function Harness() {
+    const { formattedNotes, fileSort, setFileSort } = useNoteData();
+    return createElement(NoteList, {
+      notes: formattedNotes,
+      fileSort,
+      onFileSortChange: setFileSort,
+      selectedNoteIds: selection,
+      selectionAnchorId: draft.id,
+      onSelectionChange,
+      onSelectNote
+    });
+  }
+  useViewStore.setState({ showOtherFiles: true });
+  useNoteStore.setState({
+    notes: [
+      { ...picture, createdAt: "2025-01-02" },
+      { ...pdf, createdAt: "2025-01-01" },
+      { ...draft, createdAt: "2025-01-03" }
+    ]
+  });
+  await act(() => root.render(createElement(Harness)));
+  const rows = () => Array.from(host.querySelectorAll<HTMLElement>("[data-note-item]"));
+  const titles = () => rows().map((row) => row.querySelector(".truncate")?.textContent);
+  const trigger = host.querySelector<HTMLButtonElement>("[data-file-sort-trigger]")!;
+  expect(trigger.ariaLabel).toBe(i18n.t("note:sort.label"));
+  expect(trigger.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:hideOtherFiles"));
+  expect(titles()).toEqual([picture.title, pdf.title, draft.title]);
+  const imageUrl = host.querySelector("img")!.src;
+  const click = async (target: HTMLElement) => {
+    await act(() => {
+      target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      target.click();
+    });
+  };
+  await click(trigger);
+  const options = () => [...document.querySelectorAll<HTMLElement>('[data-file-sort-menu] [role="menuitemradio"]')];
+  const checked = () =>
+    options()
+      .filter((item) => item.ariaChecked === "true")
+      .map((item) => item.textContent);
+  expect(options().map((item) => item.textContent)).toEqual(
+    ["name", "createdAt", "updatedAt", "asc", "desc"].map((key) => i18n.t("note:sort." + key))
+  );
+  expect(checked()).toEqual([i18n.t("note:sort.updatedAt"), i18n.t("note:sort.desc")]);
+  await click(options()[1]);
+  expect(titles()).toEqual([draft.title, picture.title, pdf.title]);
+  expect(rows().map((row) => row.querySelector("time")!.dateTime)).toEqual(["2025-01-03", "2025-01-02", "2025-01-01"]);
+  expect(host.querySelector("img")!.src).toBe(imageUrl);
+  await click(options()[3]);
+  expect(titles()).toEqual([pdf.title, picture.title, draft.title]);
+  expect(checked()).toEqual([i18n.t("note:sort.createdAt"), i18n.t("note:sort.asc")]);
+  await click(options()[0]);
+  expect(titles()).toEqual([picture.title, pdf.title, draft.title]);
+  expect(rows()[0].querySelector("time")!.dateTime).toBe(picture.updatedAt);
+  await act(() => {
+    options()[0].focus();
+    options()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  expect(trigger.ariaExpanded).toBe("false");
+  expect(onSelectionChange).not.toHaveBeenCalled();
+  expect(onSelectNote).not.toHaveBeenCalled();
+  await act(() => {
+    rows()[0]
+      .querySelector("button")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+  });
+  expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith({
+    anchorId: draft.id,
+    noteIds: [picture.id, pdf.id, draft.id]
+  });
+});
+
 it("opens hidden media in the workspace and documents in the default app without touching drafts", async () => {
   expect(openWorkspaceFile(draft.id)).toBe(true);
   expect(openWorkspaceFile(picture.id)).toBe(true);

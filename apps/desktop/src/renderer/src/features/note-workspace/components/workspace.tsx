@@ -88,7 +88,7 @@ export function NoteWorkspace({
   });
 
   // 数据派生
-  const { formattedNotes, foldersWithCount, totalNoteCount } = useNoteData();
+  const { formattedNotes, foldersWithCount, totalNoteCount, fileSort, setFileSort } = useNoteData();
   const importDestination =
     selectedFolderId === null
       ? { id: null, name: t("sidebar:workspaceRoot") }
@@ -394,6 +394,8 @@ export function NoteWorkspace({
             key={selectedFolderId ?? ""}
             importDestination={importDestination}
             notes={formattedNotes}
+            fileSort={fileSort}
+            onFileSortChange={setFileSort}
             selectedNoteId={selectedNoteId ?? undefined}
             selectedNoteIds={effectiveSelectedNoteIds}
             selectionAnchorId={selectionAnchorId}

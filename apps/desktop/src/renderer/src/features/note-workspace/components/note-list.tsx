@@ -29,12 +29,15 @@ import {
 } from "@/hooks";
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
+import { defaultFileSort, type FileSort } from "../lib/file-sort";
+import { FileSortMenu } from "./file-sort-menu";
 
 interface Note {
   id: string;
   title: string;
   filePath?: string;
   relativePath?: string;
+  createdAt?: string;
   updatedAt?: string;
   isPinned?: boolean;
 }
@@ -117,6 +120,8 @@ export interface NoteListSelection {
 
 interface NoteListProps extends FileMenuActions {
   notes?: Note[];
+  fileSort?: FileSort;
+  onFileSortChange?: (sort: FileSort) => void;
   selectedNoteId?: string;
   selectedNoteIds?: string[];
   selectionAnchorId?: string | null;
@@ -136,6 +141,8 @@ interface NoteListProps extends FileMenuActions {
 
 export function NoteList({
   notes = [],
+  fileSort = defaultFileSort,
+  onFileSortChange,
   selectedNoteId,
   selectedNoteIds = [],
   selectionAnchorId = null,
@@ -255,7 +262,8 @@ export function NoteList({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest("[data-file-sort-menu]")) return;
       onSelectionChange?.({ noteIds: [], anchorId: null });
     };
     window.addEventListener("keydown", handleEscape);
@@ -273,8 +281,7 @@ export function NoteList({
       const isContextMenuInteraction = !!targetElement?.closest('[data-slot^="context-menu"]');
       if (isContextMenuInteraction) return;
       if (target && root.contains(target)) {
-        const isClickingNoteItem = !!targetElement?.closest('[data-note-item="true"]');
-        if (isClickingNoteItem) return;
+        if (targetElement?.closest('[data-note-item="true"], [data-file-sort-trigger]')) return;
       }
       onSelectionChange?.({ noteIds: [], anchorId: null });
     };
@@ -331,9 +338,13 @@ export function NoteList({
     };
   }, [t, selectedSet, selectedNoteIds, notesById]);
 
+  const getItemKey = useCallback((index: number) => notes[index].id, [notes]);
+  const timeField = fileSort.field === "createdAt" ? "createdAt" : "updatedAt";
+
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
     count: notes.length,
+    getItemKey,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 56,
     overscan: 6
@@ -350,6 +361,15 @@ export function NoteList({
           <span role="status" className="text-muted-foreground mr-auto truncate text-xs">
             {t("externalDrop.importingHint")}
           </span>
+        )}
+        {onFileSortChange && (
+          <FileSortMenu
+            sort={fileSort}
+            onChange={(sort) => {
+              onFileSortChange(sort);
+              if (parentRef.current) parentRef.current.scrollTop = 0;
+            }}
+          />
         )}
         <Button
           variant="ghost"
@@ -412,6 +432,8 @@ export function NoteList({
                 const contextSelectedCount = contextSelectedIds.length;
                 const isMultiContext = contextSelectedCount > 1;
                 const attachment = isAttachment(note.id);
+                const time = note[timeField];
+                const displayTime = time && Number.isFinite(Date.parse(time)) ? time : undefined;
                 const hasAttachments = contextSelectedIds.some(isAttachment);
                 const contextHasUnpinned =
                   !hasAttachments && contextSelectedIds.some((id) => !notesById.get(id)?.isPinned);
@@ -455,7 +477,7 @@ export function NoteList({
                           label={note.title}
                           labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
                           description={
-                            note.updatedAt || note.relativePath ? (
+                            displayTime || note.isPinned || note.relativePath ? (
                               <div
                                 className={cn(
                                   "mt-1.5 space-y-0.5 text-xs leading-tight",
@@ -467,14 +489,18 @@ export function NoteList({
                                     {note.relativePath}
                                   </div>
                                 )}
-                                {note.updatedAt && (
+                                {(displayTime || note.isPinned) && (
                                   <div className="flex items-center gap-2.5">
                                     {note.isPinned ? (
                                       <Pin
                                         className={cn("h-3 w-3", isSelected ? "text-highlight" : "text-highlight/70")}
                                       />
                                     ) : null}
-                                    <span>{formatDateTime(note.updatedAt)}</span>
+                                    {displayTime && (
+                                      <time dateTime={displayTime} title={t(`sort.${timeField}`)}>
+                                        {formatDateTime(displayTime)}
+                                      </time>
+                                    )}
                                   </div>
                                 )}
                               </div>

@@ -1,4 +1,14 @@
 {
+  "sort": {
+    "label": "文件排序",
+    "field": "排序依据",
+    "direction": "排序方向",
+    "name": "文件名称",
+    "createdAt": "创建时间",
+    "updatedAt": "修改时间",
+    "asc": "升序",
+    "desc": "降序"
+  },
   "showOtherFiles": "显示其他文件",
   "hideOtherFiles": "隐藏其他文件",
   "openInDefaultApp": "用系统默认应用打开",

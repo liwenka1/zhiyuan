@@ -1,4 +1,14 @@
 {
+  "sort": {
+    "label": "Sort files",
+    "field": "Sort by",
+    "direction": "Sort order",
+    "name": "File name",
+    "createdAt": "Created",
+    "updatedAt": "Modified",
+    "asc": "Ascending",
+    "desc": "Descending"
+  },
   "showOtherFiles": "Show other files",
   "hideOtherFiles": "Hide other files",
   "openInDefaultApp": "Open in default app",
