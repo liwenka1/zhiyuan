@@ -3,7 +3,7 @@ import { isAttachment } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { Files, Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
 import { motion } from "motion/react";
-import { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ListRow } from "@/components/app/list-row";
 import { DropHoverMask } from "@/components/app";
@@ -350,6 +350,11 @@ export function NoteList({
     overscan: 6
   });
 
+  // Wait until rows have their new keys. Earlier scrolls can be undone by the previous size corrections.
+  useLayoutEffect(() => {
+    if (parentRef.current?.scrollTop) rowVirtualizer.scrollToIndex(0, { align: "start" });
+  }, [fileSort.field, fileSort.direction, rowVirtualizer]);
+
   return (
     <div ref={rootRef} className="relative flex h-full flex-col" {...dragHandlers}>
       {/* 外部文件拖入时的提示遮罩：作为面板内部子元素，
@@ -362,15 +367,7 @@ export function NoteList({
             {t("externalDrop.importingHint")}
           </span>
         )}
-        {onFileSortChange && (
-          <FileSortMenu
-            sort={fileSort}
-            onChange={(sort) => {
-              onFileSortChange(sort);
-              if (parentRef.current) parentRef.current.scrollTop = 0;
-            }}
-          />
-        )}
+        {onFileSortChange && <FileSortMenu sort={fileSort} onChange={onFileSortChange} />}
         <Button
           variant="ghost"
           size="sm"
