@@ -23,7 +23,6 @@ interface InputDialogProps {
   onConfirm: (value: string) => void;
 }
 
-// 内部组件，通过 key 重置状态
 function InputDialogContent({
   title,
   description,
@@ -49,6 +48,7 @@ function InputDialogContent({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) return;
     if (e.key === "Enter") {
       e.preventDefault();
       handleConfirm();
@@ -87,32 +87,13 @@ function InputDialogContent({
   );
 }
 
-export function InputDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  placeholder,
-  defaultValue = "",
-  allowEmpty = false,
-  onConfirm
-}: InputDialogProps) {
+export function InputDialog({ open, onOpenChange, ...props }: InputDialogProps) {
+  // Release the modal backdrop with the form even if the native window interrupts its exit animation.
+  if (!open) return null;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-106.25">
-        {/* 使用 key 在每次打开时重置内部状态 */}
-        {open && (
-          <InputDialogContent
-            key={`${defaultValue}-${open}`}
-            title={title}
-            description={description}
-            placeholder={placeholder}
-            defaultValue={defaultValue}
-            allowEmpty={allowEmpty}
-            onConfirm={onConfirm}
-            onOpenChange={onOpenChange}
-          />
-        )}
+        <InputDialogContent {...props} onOpenChange={onOpenChange} />
       </DialogContent>
     </Dialog>
   );
