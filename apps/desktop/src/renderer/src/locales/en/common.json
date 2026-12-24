@@ -18,10 +18,25 @@
     "selectFailed": "Failed to select workspace, please try again"
   },
   "workspaceSearch": {
-    "placeholder": "Search folders, files, or relative paths",
+    "all": "All",
+    "content": "Content",
+    "attachments": "Attachments",
+    "names": "Names",
+    "scope": "This folder",
+    "line": "Line {{line}}",
+    "loading": "Searching notes…",
+    "recent": "Recent searches",
+    "clear": "Clear",
+    "more": "Showing the first {{count}} content matches",
+    "navigate": "Navigate",
+    "open": "Open",
+    "close": "Close",
+    "empty": "No matching text",
+    "scopeHelp": "Search {{folder}} and its subfolders",
+    "placeholder": "Search files, folders, paths or content",
     "folders": "Folders",
     "files": "Files",
-    "noResults": "No matching folders or files"
+    "noResults": "No matches"
   },
   "settings": {
     "title": "Settings",

@@ -1,12 +1,37 @@
+import { buildBindingParts } from "./settings/tabs/shortcuts/shortcuts-utils";
 import { WorkspaceFileIcon } from "./workspace-file-icon";
-import { Combobox } from "@base-ui/react/combobox";
-import { Folder, Search } from "lucide-react";
+import { Autocomplete } from "@base-ui/react/autocomplete";
+import { isAttachment } from "@shared/workspace-files";
+import { inFolder } from "@/lib/workspace-paths";
+import { cn } from "@/lib/utils";
+import { CONTENT_LIMIT, type ContentMatch } from "./content-search";
+import { useContentSearch } from "./use-content-search";
+import { Folder, Search, FolderSearch, History } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useFolderStore, useNoteStore, useWorkspaceStore } from "@/stores";
+import { useFolderStore, useNoteStore, useShortcutsStore, useWorkspaceStore } from "@/stores";
 import { findWorkspaceSearchResults, type WorkspaceSearchResult } from "./workspace-search-matches";
 
+type SearchItem = WorkspaceSearchResult | ContentMatch;
+type SearchGroup = { id: "files" | "folders" | "content"; items: SearchItem[] };
+const filters = ["all", "names", "content", "folders", "attachments"] as const;
+type Filter = (typeof filters)[number];
+const HIGHLIGHT = "rounded-[3px] bg-amber-200/75 text-inherit dark:bg-amber-400/30 dark:text-amber-100";
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const start = text.toLowerCase().indexOf(query.toLowerCase());
+  if (start === -1 || !query) return text;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark className={HIGHLIGHT}>{text.slice(start, start + query.length)}</mark>
+      {text.slice(start + query.length)}
+    </>
+  );
+}
+
 interface WorkspaceSearchProps {
+  onSelectMatch?: (result: ContentMatch) => void;
   onSelectFolder: (folderId: string) => void;
   onSelectNote: (noteId: string) => void;
   focusRequest?: number;
@@ -31,6 +56,7 @@ export function WorkspaceSearch({ disabled = false, ...props }: WorkspaceSearchP
 }
 
 function WorkspaceSearchInput({
+  onSelectMatch,
   onSelectFolder,
   onSelectNote,
   focusRequest = 0,
@@ -38,24 +64,59 @@ function WorkspaceSearchInput({
   revision
 }: WorkspaceSearchProps & { revision: number }) {
   const { t } = useTranslation("common");
+  const shortcut = useShortcutsStore((state) => state.shortcuts.toggleNoteSearch);
+  const shortcutLabel = buildBindingParts(shortcut, /mac/i.test(navigator.userAgent), "toggleNoteSearch").join(" + ");
   const folders = useFolderStore((state) => state.folders);
   const notes = useNoteStore((state) => state.notes);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const lastFocusRequest = useRef(focusRequest);
-  const isComposing = useRef(false);
-  const open = !disabled && query.trim().length > 0;
+  const [isComposing, setIsComposing] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [local, setLocal] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [showRecent, setShowRecent] = useState(false);
+  const selected = useFolderStore((state) => state.selectedFolderId);
+  const scope = local ? selected : null;
+  const term = isComposing ? "" : query.trim();
+  const history = !query && showRecent && recent.length > 0;
+  const open = !disabled && (!!term || history);
+  const scopedNotes = useMemo(() => (scope ? notes.filter((note) => inFolder(note.id, scope)) : notes), [notes, scope]);
+  const bodyQuery = filter === "all" || filter === "content" ? term : "";
+  const content = useContentSearch(scopedNotes, bodyQuery);
+  const searching = !!bodyQuery && content === null;
+  const groups = useMemo<SearchGroup[]>(() => {
+    if (!term) return [];
+    const result: SearchGroup[] = [];
+    if (filter !== "content") {
+      const targets =
+        filter === "folders"
+          ? []
+          : filter === "all"
+            ? scopedNotes
+            : scopedNotes.filter((note) => isAttachment(note.id) === (filter === "attachments"));
+      const directories =
+        filter === "folders" || filter === "all"
+          ? scope
+            ? folders.filter((folder) => inFolder(folder.id, scope))
+            : folders
+          : [];
+      const matches = findWorkspaceSearchResults(directories, targets, query);
+      if (matches.folders.length) result.push({ id: "folders", items: matches.folders });
+      if (matches.files.length) result.push({ id: "files", items: matches.files });
+      if (matches.filesFirst) result.reverse();
+    }
+    if (bodyQuery && content?.length) result.push({ id: "content", items: content.slice(0, CONTENT_LIMIT) });
+    return result;
+  }, [folders, scopedNotes, filter, scope, term, query, bodyQuery, content]);
 
-  const groups = useMemo(() => {
-    if (!open) return [];
-    const matches = findWorkspaceSearchResults(folders, notes, query);
-    const folderGroup = { id: "folders", items: matches.folders };
-    const fileGroup = { id: "files", items: matches.files };
-    return (matches.filesFirst ? [fileGroup, folderGroup] : [folderGroup, fileGroup]).filter(
-      ({ items }) => items.length > 0
-    );
-  }, [folders, notes, open, query]);
+  const close = () => {
+    setQuery("");
+    setShowRecent(false);
+    setFilter("all");
+    setLocal(false);
+  };
 
   useEffect(() => {
     if (lastFocusRequest.current === focusRequest) return;
@@ -65,12 +126,15 @@ function WorkspaceSearchInput({
     inputRef.current?.select();
   }, [disabled, focusRequest]);
 
-  const selectResult = (result: WorkspaceSearchResult | null) => {
+  const selectResult = (result: SearchItem | null) => {
     const workspace = useWorkspaceStore.getState();
     if (!result || disabled || workspace.isLoading || workspace.revision !== revision) return;
 
-    setQuery("");
-    if (result.kind === "folder") {
+    setRecent((items) => [term, ...items.filter((item) => item !== term)].slice(0, 5));
+    close();
+    if (result.kind === "content" && onSelectMatch) {
+      onSelectMatch(result);
+    } else if (result.kind === "folder") {
       onSelectFolder(result.id);
     } else {
       onSelectNote(result.id);
@@ -78,8 +142,13 @@ function WorkspaceSearchInput({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (isComposing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+    if (isComposing || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
       // Let the input method handle these keys before the result list sees them.
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === "Enter" && searching && !groups.length) {
+      event.preventDefault();
       event.stopPropagation();
       return;
     }
@@ -87,100 +156,220 @@ function WorkspaceSearchInput({
 
     event.preventDefault();
     event.stopPropagation();
-    setQuery("");
+    close();
     const previousFocus = previousFocusRef.current;
     if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     if (document.activeElement === inputRef.current) inputRef.current?.blur();
   };
 
   return (
-    <Combobox.Root<WorkspaceSearchResult>
+    <Autocomplete.Root
       items={groups}
       filter={null}
       open={open}
       openOnInputClick={false}
       disabled={disabled}
-      inputValue={disabled ? "" : query}
-      value={null}
-      autoHighlight
-      onInputValueChange={(value, details) => {
+      value={disabled ? "" : query}
+      itemToStringValue={(item: SearchItem) => item.name}
+      autoHighlight="always"
+      keepHighlight
+      onValueChange={(value, details) => {
         if (details.reason === "input-change" || details.reason === "input-clear") setQuery(value);
       }}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) setQuery("");
+        if (!nextOpen) close();
       }}
-      onValueChange={selectResult}
     >
-      <div className="relative w-full min-w-0" style={NO_DRAG}>
+      <div className="@container/search relative w-full min-w-0" style={NO_DRAG}>
         <Search
           aria-hidden="true"
           className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
         />
-        <Combobox.Input
+        <Autocomplete.Input
           ref={inputRef}
           aria-label={t("workspaceSearch.placeholder")}
           placeholder={t("workspaceSearch.placeholder")}
           className="border-border bg-muted/50 text-foreground placeholder:text-muted-foreground focus-visible:border-ring h-7 w-full min-w-0 rounded-md border py-1 pr-2.5 pl-8 text-sm transition-colors outline-none disabled:opacity-50"
           onFocus={(event) => {
+            setShowRecent(true);
             previousFocusRef.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
           }}
           onCompositionStart={() => {
-            isComposing.current = true;
+            setIsComposing(true);
           }}
           onCompositionEnd={() => {
-            isComposing.current = false;
+            setIsComposing(false);
           }}
           onKeyDownCapture={handleKeyDown}
         />
+        {!query && (
+          <kbd className="text-muted-foreground bg-muted pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded px-1.5 py-0.5 font-sans text-[10px] leading-snug select-none @min-[23rem]/search:block">
+            {shortcutLabel}
+          </kbd>
+        )}
       </div>
 
-      <Combobox.Portal>
-        <Combobox.Positioner sideOffset={14} className="z-40 w-(--anchor-width)" style={NO_DRAG}>
-          <Combobox.Popup
+      <Autocomplete.Portal>
+        <Autocomplete.Positioner
+          align="center"
+          sideOffset={10}
+          className="z-40 w-[min(35rem,calc(100vw-2rem))]"
+          style={NO_DRAG}
+        >
+          <Autocomplete.Popup
             initialFocus={false}
             finalFocus={false}
-            className="border-border bg-popover text-popover-foreground max-h-[min(26rem,var(--available-height))] overflow-y-auto rounded-lg border p-1 shadow-md"
+            className="border-border bg-popover text-popover-foreground flex max-h-[min(32rem,var(--available-height))] flex-col overflow-hidden rounded-xl border shadow-xl"
+            onMouseDown={(event) => {
+              if ((event.target as Element).closest("button")) event.preventDefault();
+            }}
           >
-            <Combobox.Empty className="px-2.5 py-2 text-sm empty:hidden">
-              {t("workspaceSearch.noResults")}
-            </Combobox.Empty>
-            {/* Re-register item order when a more exact match moves its group to the top. */}
-            <Combobox.List key={groups[0]?.id}>
-              {(group: (typeof groups)[number]) => (
-                <Combobox.Group key={group.id} items={group.items}>
-                  <Combobox.GroupLabel className="text-muted-foreground px-2.5 pt-2 pb-1 text-xs font-medium">
-                    {t(group.id === "folders" ? "workspaceSearch.folders" : "workspaceSearch.files")}
-                  </Combobox.GroupLabel>
-                  <Combobox.Collection>
-                    {(result: WorkspaceSearchResult) => {
-                      return (
-                        <Combobox.Item
-                          key={result.id}
-                          value={result}
-                          title={result.id}
-                          className="data-highlighted:bg-accent data-highlighted:text-accent-foreground flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm outline-none"
-                        >
-                          {result.kind === "folder" ? (
-                            <Folder aria-hidden className="text-muted-foreground size-4 shrink-0" />
-                          ) : (
-                            <WorkspaceFileIcon id={result.id} className="text-muted-foreground size-4 shrink-0" />
-                          )}
-                          <span className="min-w-0">
-                            <span className="block truncate">{result.name}</span>
-                            {result.id !== result.name && (
-                              <span className="text-muted-foreground block truncate text-xs">{result.id}</span>
+            {history ? (
+              <div className="p-2">
+                <div className="text-muted-foreground flex items-center justify-between px-2 py-1 text-xs">
+                  {t("workspaceSearch.recent")}
+                  <button type="button" className="hover:text-foreground" onClick={() => setRecent([])}>
+                    {t("workspaceSearch.clear")}
+                  </button>
+                </div>
+                {recent.map((item) => (
+                  <button
+                    type="button"
+                    key={item}
+                    className="hover:bg-accent flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm"
+                    onClick={() => {
+                      setQuery(item);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    <History className="text-muted-foreground size-3.5 shrink-0" />
+                    <span className="truncate">{item}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="border-divider flex shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
+                {filters.map((key) => (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={key === filter}
+                    onClick={() => {
+                      setFilter(key);
+                      inputRef.current?.focus();
+                    }}
+                    className="text-muted-foreground hover:bg-muted aria-pressed:bg-accent aria-pressed:text-foreground rounded-md px-2.5 py-1 text-xs font-medium"
+                  >
+                    {t(`workspaceSearch.${key}`)}
+                  </button>
+                ))}
+                {selected && (
+                  <button
+                    type="button"
+                    aria-pressed={local}
+                    title={t("workspaceSearch.scopeHelp", { folder: selected })}
+                    onClick={() => {
+                      setLocal(!local);
+                      inputRef.current?.focus();
+                    }}
+                    className="text-muted-foreground hover:bg-muted aria-pressed:text-foreground aria-pressed:bg-accent ml-auto flex max-w-40 items-center gap-1 rounded-md px-2 py-1 text-xs"
+                  >
+                    <FolderSearch className="size-3.5 shrink-0" />
+                    <span className="truncate">
+                      {local ? selected.slice(selected.lastIndexOf("/") + 1) : t("workspaceSearch.scope")}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+            {!history && (
+              <Autocomplete.Empty className="text-muted-foreground px-3 py-6 text-center text-sm empty:hidden">
+                {searching
+                  ? t("workspaceSearch.loading")
+                  : filter === "content"
+                    ? t("workspaceSearch.empty")
+                    : t("workspaceSearch.noResults")}
+              </Autocomplete.Empty>
+            )}
+            <Autocomplete.List
+              key={groups[0]?.id}
+              className={cn("min-h-0 overflow-y-auto overscroll-contain", groups.length > 0 && "p-1.5")}
+            >
+              {(group: SearchGroup) => (
+                <Autocomplete.Group key={group.id} items={group.items}>
+                  <Autocomplete.GroupLabel className="text-muted-foreground px-2.5 pt-2 pb-1 text-xs font-medium">
+                    {t(`workspaceSearch.${group.id}`)}{" "}
+                    <span className="ml-1 tabular-nums">
+                      {group.items.length}
+                      {group.id === "content" && content && content.length > CONTENT_LIMIT && "+"}
+                    </span>
+                  </Autocomplete.GroupLabel>
+                  <Autocomplete.Collection>
+                    {(result: SearchItem) => (
+                      <Autocomplete.Item
+                        key={result.kind === "content" ? `${result.id}:${result.line}` : result.id}
+                        value={result}
+                        title={result.id}
+                        onClick={() => selectResult(result)}
+                        className="data-highlighted:bg-accent data-highlighted:text-accent-foreground flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none"
+                      >
+                        {result.kind === "folder" ? (
+                          <Folder aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                        ) : (
+                          <WorkspaceFileIcon id={result.id} className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline gap-2">
+                            <span className="max-w-full truncate font-medium">
+                              <Highlight text={result.name} query={term} />
+                            </span>
+                            {result.kind === "content" && result.id.includes("/") && (
+                              <span className="text-muted-foreground truncate text-xs">
+                                {result.id.split("/").slice(0, -1).join(" / ")}
+                              </span>
+                            )}
+                            {result.kind === "content" && (
+                              <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums">
+                                {t("workspaceSearch.line", { line: result.line })}
+                              </span>
                             )}
                           </span>
-                        </Combobox.Item>
-                      );
-                    }}
-                  </Combobox.Collection>
-                </Combobox.Group>
+                          {result.kind !== "content" && result.id !== result.name && (
+                            <span className="text-muted-foreground block truncate text-xs">
+                              <Highlight text={result.id} query={term} />
+                            </span>
+                          )}
+                          {result.kind === "content" && (
+                            <span className="mt-1 block truncate text-[13px]">
+                              {result.before}
+                              <mark className={HIGHLIGHT}>{result.match}</mark>
+                              {result.after}
+                            </span>
+                          )}
+                        </span>
+                      </Autocomplete.Item>
+                    )}
+                  </Autocomplete.Collection>
+                </Autocomplete.Group>
               )}
-            </Combobox.List>
-          </Combobox.Popup>
-        </Combobox.Positioner>
-      </Combobox.Portal>
-    </Combobox.Root>
+            </Autocomplete.List>
+            {!history && (
+              <div className="border-divider text-muted-foreground flex shrink-0 items-center gap-3 border-t px-4 py-2 text-xs">
+                <span className="mr-auto truncate">
+                  {searching && groups.length > 0
+                    ? t("workspaceSearch.loading")
+                    : content && content.length > CONTENT_LIMIT
+                      ? t("workspaceSearch.more", { count: CONTENT_LIMIT })
+                      : null}
+                </span>
+                <span className="shrink-0">↑ ↓ {t("workspaceSearch.navigate")}</span>
+                <span className="shrink-0">↵ {t("workspaceSearch.open")}</span>
+                <span className="shrink-0">Esc {t("workspaceSearch.close")}</span>
+              </div>
+            )}
+          </Autocomplete.Popup>
+        </Autocomplete.Positioner>
+      </Autocomplete.Portal>
+    </Autocomplete.Root>
   );
 }

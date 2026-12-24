@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { useCodemirrorExtensions, useEditorSearch } from "../hooks";
+import { useWorkspaceMatch } from "../hooks/use-workspace-match";
 import { SearchPanel } from "./search-panel";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useThemeStore } from "@/stores";
@@ -32,6 +33,7 @@ export function EditorContent({ content, onChange, noteId }: EditorContentProps)
 
   // 搜索功能
   const search = useEditorSearch(editorView);
+  useWorkspaceMatch(editorView, noteId, isSelected);
 
   // 处理编辑器创建，获取 EditorView 实例
   const handleCreateEditor = useCallback((view: EditorView) => {

@@ -53,9 +53,17 @@ it("navigates actual grouped search results with the keyboard", async () => {
   const root = createRoot(browser.document.getElementById("root")!);
   const folder = vi.fn();
   const file = vi.fn();
+  const match = vi.fn();
   const render = async (focusRequest = 0) =>
     await act(() =>
-      root.render(createElement(WorkspaceSearch, { onSelectFolder: folder, onSelectNote: file, focusRequest }))
+      root.render(
+        createElement(WorkspaceSearch, {
+          onSelectFolder: folder,
+          onSelectNote: file,
+          onSelectMatch: match,
+          focusRequest
+        })
+      )
     );
 
   try {
@@ -149,8 +157,44 @@ it("navigates actual grouped search results with the keyboard", async () => {
     await press("Enter");
     expect(folder).toHaveBeenLastCalledWith("reports");
 
+    await act(() => {
+      useNoteStore.setState({
+        notes: [
+          { id: "Reading/Notes/Walk.md", title: "Walk", content: "标题\r\n在鸭川散步。\n另一个鸭川" },
+          { id: "Other/Walk.md", title: "Walk", content: "鸭川" },
+          { id: "photo.png", title: "photo.png", content: "鸭川" }
+        ]
+      });
+      useFolderStore.setState({ selectedFolderId: "Reading" });
+    });
+    const waitForSearch = async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 180));
+      });
+    };
+    await type("鸭川");
+    await waitForSearch();
+    expect(browser.document.querySelectorAll("[role=option]")).toHaveLength(3);
+    const scope = Array.from(browser.document.querySelectorAll("button")).find((b) => b.textContent === "当前目录");
+    await act(() => scope?.click());
+    await waitForSearch();
+    expect(browser.document.querySelectorAll("[role=option]")).toHaveLength(2);
+    expect(activeTitle()).toBe("Reading/Notes/Walk.md");
+    await press("Enter");
+    expect(match).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: "Reading/Notes/Walk.md",
+        line: 2,
+        column: 1,
+        match: "鸭川"
+      })
+    );
+    await type("鸭川");
     await type("missing");
-    expect(browser.document.querySelector("[role=status]")?.textContent).toBe("没有匹配的文件夹或文件");
+    expect(browser.document.querySelector("[role=status]")?.textContent).toBe("正在搜索正文…");
+    await waitForSearch();
+    expect(browser.document.querySelector("[role=status]")?.textContent).toBe("没有匹配结果");
+    expect(browser.document.querySelectorAll("[role=option]")).toHaveLength(0);
     await press("Escape");
     expect(browser.document.activeElement).toBe(previous);
   } finally {

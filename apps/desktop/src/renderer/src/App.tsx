@@ -25,6 +25,8 @@ import { useWindowClose } from "@/hooks/use-window-close";
 import { SaveConflictDialog } from "@/components/app/save-conflict-dialog";
 import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-details";
 import { SettingsPage, TitleBar } from "@/components/app";
+import { parentFolderId } from "@/lib/workspace-paths";
+import { requestWorkspaceMatch } from "@/features/editor/hooks/use-workspace-match";
 import { WorkspaceSearch } from "@/components/app/workspace-search";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
 import type { ShortcutId } from "@shared";
@@ -340,7 +342,16 @@ function App(): React.JSX.Element {
               focusRequest={searchFocusRequest}
               disabled={isOperationPending || isPresentationMode}
               onSelectFolder={revealFolder}
-              onSelectNote={openAndFocusNote}
+              onSelectNote={(id) => {
+                if (openAndFocusNote(id)) revealFolder(parentFolderId(id), false);
+              }}
+              onSelectMatch={(match) => {
+                if (!openAndFocusNote(match.id)) return;
+                const view = useViewStore.getState();
+                if (view.isPreviewMode() || (view.isSplitMode() && !view.splitLayout[0])) view.setExclusiveMode("edit");
+                revealFolder(parentFolderId(match.id), false);
+                requestWorkspaceMatch(match);
+              }}
             />
           )}
         </TitleBar>

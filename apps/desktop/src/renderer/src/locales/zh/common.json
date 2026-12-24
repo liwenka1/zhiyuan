@@ -18,10 +18,25 @@
     "selectFailed": "选择工作区失败，请重试"
   },
   "workspaceSearch": {
-    "placeholder": "搜索文件夹名、文件名或相对路径",
+    "all": "全部",
+    "content": "正文",
+    "attachments": "附件",
+    "names": "文件名",
+    "scope": "当前目录",
+    "line": "第 {{line}} 行",
+    "loading": "正在搜索正文…",
+    "recent": "最近搜索",
+    "clear": "清空",
+    "more": "仅显示前 {{count}} 条正文匹配",
+    "navigate": "选择",
+    "open": "打开",
+    "close": "关闭",
+    "empty": "没有匹配的正文",
+    "scopeHelp": "仅搜索「{{folder}}」及子目录",
+    "placeholder": "搜索文件、文件夹、路径或正文",
     "folders": "文件夹",
     "files": "文件",
-    "noResults": "没有匹配的文件夹或文件"
+    "noResults": "没有匹配结果"
   },
   "settings": {
     "title": "设置",
