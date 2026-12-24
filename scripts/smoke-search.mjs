@@ -1,0 +1,165 @@
+// Run the production editor against a temporary profile and a virtualized, nested note list.
+import { app } from "electron";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-search-")));
+const workspace = path.join(root, "workspace");
+const start = path.join(workspace, "start.md");
+const folder = path.join(workspace, "旅行", "京都", "散步");
+const target = path.join(folder, "末尾.md");
+const outside = path.join(workspace, "旅行集.md");
+const content = "清晨沿河步行。\n".repeat(160) + "深处的文字";
+mkdirSync(folder, { recursive: true });
+writeFileSync(start, "# 开始阅读");
+writeFileSync(outside, "深处的文字");
+writeFileSync(target, content);
+// Newer siblings should put the target outside the initially rendered rows.
+await delay(50);
+for (let n = 0; n < 260; n++) writeFileSync(path.join(folder, n + ".md"), "旅行手记");
+for (const key of ["appData", "userData", "sessionData", "logs"]) {
+  const directory = path.join(root, key);
+  mkdirSync(directory);
+  app.setPath(key, directory);
+}
+delete process.env.ELECTRON_RENDERER_URL;
+delete process.env.ZHIYUAN_SMOKE_TEST;
+process.argv = [process.execPath, fileURLToPath(import.meta.url), start];
+app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+
+async function exercise(win) {
+  const web = win.webContents;
+  win.setIgnoreMouseEvents(true);
+  web.setBackgroundThrottling(false);
+  const evaluate = (expression) => web.executeJavaScript(expression);
+  const wait = async (expression) => {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (await evaluate("Boolean(" + expression + ")")) return;
+      await delay(50);
+    }
+    throw new Error("Timed out waiting for " + expression);
+  };
+  const click = async (expression) => {
+    await wait(expression);
+    await evaluate("(" + expression + ").click()");
+  };
+  const row = (name) => "document.querySelector(" + JSON.stringify('button[title="' + name + '"]') + ")";
+  const mouse = async (name, type, button = "left") => {
+    const target = row(name);
+    await wait(target);
+    const point = await evaluate(`(() => {
+      const element = ${target};
+      const rect = element.getBoundingClientRect();
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      return {x, y, available: element.contains(document.elementFromPoint(x, y))};
+    })()`);
+    // The native context menu may already cover the row on right-button release.
+    if (type === "mousePressed") assert(point.available, "Folder obscured: " + name);
+    const buttons = type === "mouseReleased" ? 0 : button === "right" ? 2 : 1;
+    await web.debugger.sendCommand("Input.dispatchMouseEvent", {
+      type,
+      x: point.x,
+      y: point.y,
+      button,
+      buttons,
+      clickCount: 1
+    });
+    await delay(100);
+  };
+  const input = "document.querySelector('input[role=\"combobox\"]')";
+  const options = 'document.querySelectorAll("[role=option]")';
+  const keyPress = async (key, code) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await web.debugger.sendCommand("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+    }
+  };
+  win.focus();
+  web.focus();
+  web.debugger.attach();
+  try {
+    await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await wait('document.querySelector(".cm-content")?.textContent.includes("开始阅读")');
+    // Create a child, then immediately reuse the sidebar. A stale dialog backdrop would swallow this drag.
+    await wait(row("旅行"));
+    await delay(450);
+    await mouse("旅行", "mousePressed", "right");
+    await mouse("旅行", "mouseReleased", "right");
+    await click(
+      'Array.from(document.querySelectorAll("[role=menuitem]")).find(item => item.textContent.includes("新建子文件夹"))'
+    );
+    await wait('document.activeElement.matches("[role=dialog] input")');
+    await web.insertText("备份");
+    await evaluate(
+      'document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }))'
+    );
+    assert(await evaluate('document.activeElement.matches("[role=dialog] input")'));
+    await keyPress("Enter", 13);
+    await wait('!document.querySelector("[role=dialog],[data-slot=dialog-overlay]")');
+    await wait(row("旅行/备份"));
+    const created = path.join(workspace, "旅行", "备份");
+    assert(existsSync(created));
+    await mouse("旅行/备份", "mousePressed");
+    await mouse("旅行/京都", "mouseMoved");
+    await mouse("旅行/京都", "mouseMoved");
+    await wait(row("旅行/京都/散步"));
+    await mouse("旅行/京都/散步", "mouseMoved");
+    await mouse("旅行/京都/散步", "mouseReleased");
+    await wait(row("旅行/京都/散步/备份"));
+    assert(existsSync(path.join(folder, "备份")));
+    assert(!existsSync(created));
+    await click(row("旅行"));
+    await wait('document.querySelector("[data-selected-folder]")?.title === "旅行"');
+    await evaluate(input + ".focus()");
+    await web.debugger.sendCommand("Input.imeSetComposition", { text: "shenchu", selectionStart: 7, selectionEnd: 7 });
+    await delay(150);
+    assert.equal(await evaluate(options + ".length"), 0);
+    await web.insertText("深处的文字");
+    await wait(options + ".length === 2");
+    await click('Array.from(document.querySelectorAll("button")).find(button => button.textContent === "当前目录")');
+    await wait(options + ".length === 1 && " + options + '[0].title === "旅行/京都/散步/末尾.md"');
+    assert.match(await evaluate(options + "[0].textContent"), /第 161 行/);
+    await keyPress("Enter", 13);
+    await wait('window.getSelection().toString() === "深处的文字"');
+    await wait('document.querySelector("[data-selected-folder]")?.title === "旅行/京都/散步"');
+    await wait(
+      'Array.from(document.querySelectorAll("[data-note-item]")).some(row => row.textContent.includes("末尾"))'
+    );
+    await wait("((y) => y > 0 && y < innerHeight)(window.getSelection().getRangeAt(0).getBoundingClientRect().top)");
+    assert.equal(readFileSync(target, "utf8"), content);
+
+    await web.insertText("新草稿");
+    await evaluate(input + ".focus()");
+    await web.insertText("新草稿");
+    await wait(options + ".length === 1 && " + options + '[0].title === "旅行/京都/散步/末尾.md"');
+    await keyPress("Escape", 27);
+    await wait(input + '.value === ""');
+    await evaluate(input + ".focus()");
+    await web.insertText("深处的文字");
+    await wait(
+      options +
+        ".length === 1 && " +
+        options +
+        '[0].title === "旅行集.md" && !document.body.innerText.includes("正在搜索")'
+    );
+    assert.equal(readFileSync(outside, "utf8"), "深处的文字");
+    console.log("Desktop search smoke passed");
+  } finally {
+    web.debugger.detach();
+  }
+}
+
+function fail(error) {
+  console.error(error);
+  app.exit(1);
+}
+setTimeout(() => fail(new Error("Search smoke timed out")), 60000).unref();
+app.once("browser-window-created", (_event, win) => {
+  win.webContents.once("did-finish-load", () => exercise(win).then(() => app.quit(), fail));
+});
+await import("../apps/desktop/out/main/index.js");
