@@ -2,7 +2,6 @@ import "./assets/main.css";
 import "./lib/i18n";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Tooltip } from "@base-ui/react/tooltip";
 import { enableMapSet } from "immer";
 import App from "./App";
 
@@ -32,9 +31,6 @@ enableMapSet();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {/* Portaled image controls and the toolbar must share the same React provider. */}
-    <Tooltip.Provider delay={400}>
-      <App />
-    </Tooltip.Provider>
+    <App />
   </StrictMode>
 );

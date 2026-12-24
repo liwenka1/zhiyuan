@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { EllipsisVertical, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ToolbarHint, WorkspaceToolbar } from "@/components/app/workspace-toolbar";
+import { WorkspaceToolbar } from "@/components/app/workspace-toolbar";
 import { IconButton } from "@/components/ui/button";
 import { ContextMenuContent } from "@/components/ui/context-menu";
 import { Toggle } from "@/components/ui/toggle";
@@ -31,17 +31,19 @@ export function FileToolbar({ children, menu, disabled = false }: FileToolbarPro
   return (
     <WorkspaceToolbar>
       {children}
-      <ToolbarHint label={t("toolbar.terminal")}>
-        <Toggle size="icon-sm" pressed={terminal} onPressedChange={setTerminal} disabled={presenting}>
-          <Terminal />
-        </Toggle>
-      </ToolbarHint>
+      <Toggle
+        aria-label={t("toolbar.terminal")}
+        size="icon-sm"
+        pressed={terminal}
+        onPressedChange={setTerminal}
+        disabled={presenting}
+      >
+        <Terminal />
+      </Toggle>
       <Menu.Root open={moreOpen && !disabled} onOpenChange={setMoreOpen} modal={false}>
-        <ToolbarHint label={t("toolbar.more")}>
-          <Menu.Trigger render={<IconButton />} disabled={disabled}>
-            <EllipsisVertical />
-          </Menu.Trigger>
-        </ToolbarHint>
+        <Menu.Trigger aria-label={t("toolbar.more")} render={<IconButton />} disabled={disabled}>
+          <EllipsisVertical />
+        </Menu.Trigger>
         <ContextMenuContent side="bottom" align="end" sideOffset={4} alignOffset={0} className="w-56">
           {menu}
         </ContextMenuContent>

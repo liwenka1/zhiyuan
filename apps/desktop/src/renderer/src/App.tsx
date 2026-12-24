@@ -310,7 +310,6 @@ function App(): React.JSX.Element {
       data-settings-toggle
       aria-label={t("settings.title")}
       aria-pressed={settingsOpen}
-      title={t("settings.title")}
       disabled={isOperationPending}
       onMouseDown={(event) => {
         if (!settingsOpen) event.preventDefault();

@@ -87,7 +87,9 @@ it("expands ancestors to reveal a nested RSS folder and offers actions on its ow
       )
     );
     const row = container.querySelector<HTMLElement>("[data-selected-folder]")!;
-    expect(row.title).toBe(subscription.id);
+    expect(row.dataset.folderId).toBe(subscription.id);
+    expect(row.getAttribute("aria-description")).toBe(subscription.id);
+    expect(container.querySelector("button[title]")).toBeNull();
     expect(container.querySelectorAll('[data-slot="context-menu-trigger"]')).toHaveLength(3);
 
     const openSubscriptions = async () => {

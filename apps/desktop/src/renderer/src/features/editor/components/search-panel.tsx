@@ -69,21 +69,26 @@ export function SearchPanel({ search }: SearchPanelProps) {
         <IconButton
           onClick={findPrevious}
           disabled={!state.searchText || state.matchCount === 0}
-          title={t("search.previous")}
+          aria-label={t("search.previous")}
         >
           <ChevronUp className="size-4" />
         </IconButton>
-        <IconButton onClick={findNext} disabled={!state.searchText || state.matchCount === 0} title={t("search.next")}>
+        <IconButton
+          onClick={findNext}
+          disabled={!state.searchText || state.matchCount === 0}
+          aria-label={t("search.next")}
+        >
           <ChevronDown className="size-4" />
         </IconButton>
         <IconButton
           className={state.showReplace ? "bg-muted text-foreground" : ""}
           onClick={toggleReplace}
-          title={t("search.toggleReplace")}
+          aria-label={t("search.toggleReplace")}
+          aria-expanded={state.showReplace}
         >
           <Replace className="size-4" />
         </IconButton>
-        <IconButton onClick={close} title={t("search.close")}>
+        <IconButton onClick={close} aria-label={t("search.close")}>
           <X className="size-4" />
         </IconButton>
       </div>

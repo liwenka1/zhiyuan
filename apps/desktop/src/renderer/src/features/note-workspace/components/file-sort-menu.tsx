@@ -1,7 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { ArrowUpDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ToolbarHint } from "@/components/app/workspace-toolbar";
 import { IconButton } from "@/components/ui/button";
 import {
   ContextMenuContent,
@@ -20,11 +19,9 @@ export function FileSortMenu({ sort, onChange }: FileSortMenuProps) {
   const { t } = useTranslation("note");
   return (
     <Menu.Root modal={false}>
-      <ToolbarHint label={t("sort.label")}>
-        <Menu.Trigger data-file-sort-trigger render={<IconButton />}>
-          <ArrowUpDown />
-        </Menu.Trigger>
-      </ToolbarHint>
+      <Menu.Trigger aria-label={t("sort.label")} data-file-sort-trigger render={<IconButton />}>
+        <ArrowUpDown />
+      </Menu.Trigger>
       <ContextMenuContent
         data-file-sort-menu
         side="bottom"

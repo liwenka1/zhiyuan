@@ -274,7 +274,7 @@ function WorkspaceSearchInput({
                   <button
                     type="button"
                     aria-pressed={local}
-                    title={t("workspaceSearch.scopeHelp", { folder: selected })}
+                    aria-description={t("workspaceSearch.scopeHelp", { folder: selected })}
                     onClick={() => {
                       setLocal(!local);
                       inputRef.current?.focus();
@@ -318,7 +318,7 @@ function WorkspaceSearchInput({
                       <Autocomplete.Item
                         key={result.kind === "content" ? `${result.id}:${result.line}` : result.id}
                         value={result}
-                        title={result.id}
+                        data-result-id={result.id}
                         onClick={() => selectResult(result)}
                         className="data-highlighted:bg-accent data-highlighted:text-accent-foreground flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none"
                       >

@@ -86,8 +86,10 @@ it("navigates actual grouped search results with the keyboard", async () => {
           new browser.KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true })
         );
       });
-    const activeTitle = () =>
-      browser.document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.getAttribute("title");
+    const activeResultId = () =>
+      browser.document
+        .getElementById(input.getAttribute("aria-activedescendant") ?? "")
+        ?.getAttribute("data-result-id");
 
     await type("test");
     expect([...browser.document.querySelectorAll("[role=option]")].map((item) => item.textContent)).toEqual([
@@ -120,12 +122,11 @@ it("navigates actual grouped search results with the keyboard", async () => {
       });
     });
     await type("bar/Test.m");
-    expect(browser.document.querySelector("[role=option]")?.getAttribute("title")).toBe("bar/Test.md-backup");
+    expect(browser.document.querySelector("[role=option]")?.getAttribute("data-result-id")).toBe("bar/Test.md-backup");
     await type("bar/Test.md");
-    expect([...browser.document.querySelectorAll("[role=option]")].map((item) => item.getAttribute("title"))).toEqual([
-      "bar/Test.md",
-      "bar/Test.md-backup"
-    ]);
+    expect(
+      [...browser.document.querySelectorAll("[role=option]")].map((item) => item.getAttribute("data-result-id"))
+    ).toEqual(["bar/Test.md", "bar/Test.md-backup"]);
     await press("Enter");
     expect(file).toHaveBeenCalledTimes(2);
     expect(file).toHaveBeenLastCalledWith("bar/Test.md");
@@ -136,9 +137,9 @@ it("navigates actual grouped search results with the keyboard", async () => {
     expect(folder).toHaveBeenLastCalledWith("bar/Test.md-backup");
 
     await type("spec.md");
-    expect(activeTitle()).toBe("archive/spec.md-backup");
+    expect(activeResultId()).toBe("archive/spec.md-backup");
     await type("./spec.md");
-    expect(activeTitle()).toBe("spec.md");
+    expect(activeResultId()).toBe("spec.md");
     await press("Enter");
     expect(file).toHaveBeenLastCalledWith("spec.md");
 
@@ -147,13 +148,13 @@ it("navigates actual grouped search results with the keyboard", async () => {
       [".pdf", "report.pdf"]
     ]) {
       await type(term);
-      expect(activeTitle()).toBe(target);
+      expect(activeResultId()).toBe(target);
       await press("Enter");
       expect(file).toHaveBeenLastCalledWith(target);
     }
 
     await type("reports/");
-    expect(activeTitle()).toBe("reports");
+    expect(activeResultId()).toBe("reports");
     await press("Enter");
     expect(folder).toHaveBeenLastCalledWith("reports");
 
@@ -176,10 +177,12 @@ it("navigates actual grouped search results with the keyboard", async () => {
     await waitForSearch();
     expect(browser.document.querySelectorAll("[role=option]")).toHaveLength(3);
     const scope = Array.from(browser.document.querySelectorAll("button")).find((b) => b.textContent === "当前目录");
+    expect(scope?.getAttribute("aria-description")).toContain("Reading");
+    expect(browser.document.querySelector("button[title], [role=option][title]")).toBeNull();
     await act(() => scope?.click());
     await waitForSearch();
     expect(browser.document.querySelectorAll("[role=option]")).toHaveLength(2);
-    expect(activeTitle()).toBe("Reading/Notes/Walk.md");
+    expect(activeResultId()).toBe("Reading/Notes/Walk.md");
     await press("Enter");
     expect(match).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

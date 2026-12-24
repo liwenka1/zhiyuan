@@ -60,6 +60,7 @@ it("shows the file paths of same-titled notes together in their top-level folder
     await act(() => root.render(createElement(SelectedNotes)));
     const rows = container.querySelectorAll<HTMLElement>("[data-note-item]");
     expect(rows).toHaveLength(3);
+    expect(container.querySelector("button[title], button [title]")).toBeNull();
     expect(rows[0].textContent).toContain("Notes/A/index.md");
     expect(rows[1].textContent).toContain("Notes/B/index.md");
     expect(rows[2].textContent).toContain("unique");

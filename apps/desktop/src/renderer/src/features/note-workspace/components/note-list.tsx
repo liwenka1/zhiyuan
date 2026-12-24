@@ -395,7 +395,6 @@ export function NoteList({
           variant="ghost"
           size="sm"
           className="aria-pressed:bg-muted aria-pressed:text-foreground h-7 w-7 shrink-0 p-0"
-          title={toggleLabel}
           aria-label={toggleLabel}
           aria-pressed={showOtherFiles}
           onClick={() => {
@@ -427,14 +426,13 @@ export function NoteList({
 
       {folderId && (
         <div className="text-muted-foreground mx-3 mb-1.5 flex h-7 shrink-0 items-center gap-1 text-xs">
-          <span className="min-w-0 flex-1 truncate text-left" dir="rtl" title={folderId}>
+          <span className="min-w-0 flex-1 truncate text-left" dir="rtl">
             <bdi dir="ltr">{folderId.split("/").join(" / ")}</bdi>
           </span>
           {hasChildren && (
             <button
               type="button"
               aria-pressed={includeChildren}
-              title={t(includeChildren ? "directOnly" : "includeChildren")}
               onClick={() => {
                 onSelectionChange?.({ noteIds: [], anchorId: null });
                 toggleChildren();
@@ -527,18 +525,10 @@ export function NoteList({
                                   isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
                                 )}
                               >
-                                {note.relativePath && (
-                                  <div className="truncate" title={note.relativePath}>
-                                    {note.relativePath}
-                                  </div>
-                                )}
+                                {note.relativePath && <div className="truncate">{note.relativePath}</div>}
                                 {(displayTime || note.isPinned || childPath) && (
                                   <div className="flex items-center gap-2">
-                                    {childPath && (
-                                      <span className="truncate" title={note.id}>
-                                        {childPath}
-                                      </span>
-                                    )}
+                                    {childPath && <span className="truncate">{childPath}</span>}
                                     {childPath && displayTime && <span aria-hidden>·</span>}
                                     {note.isPinned ? (
                                       <Pin
@@ -546,7 +536,11 @@ export function NoteList({
                                       />
                                     ) : null}
                                     {displayTime && (
-                                      <time className="shrink-0" dateTime={displayTime} title={t(`sort.${timeField}`)}>
+                                      <time
+                                        className="shrink-0"
+                                        dateTime={displayTime}
+                                        aria-description={t(`sort.${timeField}`)}
+                                      >
                                         {formatDateTime(displayTime)}
                                       </time>
                                     )}

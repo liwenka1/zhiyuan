@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import { Github, Info, Keyboard, Share2, SlidersHorizontal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ToolbarHint, WorkspaceToolbar } from "@/components/app/workspace-toolbar";
+import { WorkspaceToolbar } from "@/components/app/workspace-toolbar";
 import { IconButton } from "@/components/ui/button";
 import { toggleVariants } from "@/components/ui/toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -58,26 +58,24 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         <WorkspaceToolbar>
           <Tabs.List aria-labelledby={titleId} className="mr-auto flex min-w-0 items-center gap-1">
             {tabs.map(({ id, icon: Icon }) => (
-              <ToolbarHint key={id} label={t(`settings.${id}`)}>
-                <Tabs.Tab
-                  value={id}
-                  className={toggleVariants({
-                    size: "icon-sm",
-                    className:
-                      "text-muted-foreground data-active:bg-muted data-active:text-foreground @min-[25rem]:w-auto @min-[25rem]:px-1.5"
-                  })}
-                >
-                  <Icon aria-hidden="true" className="size-4 @min-[25rem]:hidden @lg:block" />
-                  <span className="hidden @min-[25rem]:inline">{t(`settings.${id}`)}</span>
-                </Tabs.Tab>
-              </ToolbarHint>
+              <Tabs.Tab
+                key={id}
+                aria-label={t(`settings.${id}`)}
+                value={id}
+                className={toggleVariants({
+                  size: "icon-sm",
+                  className:
+                    "text-muted-foreground data-active:bg-muted data-active:text-foreground @min-[25rem]:w-auto @min-[25rem]:px-1.5"
+                })}
+              >
+                <Icon aria-hidden="true" className="size-4 @min-[25rem]:hidden @lg:block" />
+                <span className="hidden @min-[25rem]:inline">{t(`settings.${id}`)}</span>
+              </Tabs.Tab>
             ))}
           </Tabs.List>
-          <ToolbarHint label={t("settings.close")}>
-            <IconButton onClick={onBack}>
-              <X aria-hidden="true" />
-            </IconButton>
-          </ToolbarHint>
+          <IconButton aria-label={t("settings.close")} onClick={onBack}>
+            <X aria-hidden="true" />
+          </IconButton>
         </WorkspaceToolbar>
 
         {tabs.map(({ id, Content }) => (

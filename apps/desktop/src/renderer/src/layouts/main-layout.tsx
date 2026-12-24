@@ -92,7 +92,6 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
         aria-label={sidebarLabel}
         aria-expanded={showFolderSidebar}
         aria-controls="workspace-folders"
-        title={sidebarLabel}
         onClick={toggleFolderSidebar}
       >
         {showFolderSidebar ? <PanelLeftClose /> : <PanelLeftOpen />}

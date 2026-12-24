@@ -48,8 +48,8 @@ async function exercise(win) {
     await wait(expression);
     await evaluate("(" + expression + ").click()");
   };
-  const row = (name) => "document.querySelector(" + JSON.stringify('button[title="' + name + '"]') + ")";
-  const mouse = async (name, type, button = "left") => {
+  const row = (name) => "document.querySelector(" + JSON.stringify('button[data-folder-id="' + name + '"]') + ")";
+  const mouse = async (name, type, button = "left", offsetX = 0) => {
     const target = row(name);
     await wait(target);
     const point = await evaluate(`(() => {
@@ -64,7 +64,7 @@ async function exercise(win) {
     const buttons = type === "mouseReleased" ? 0 : button === "right" ? 2 : 1;
     await web.debugger.sendCommand("Input.dispatchMouseEvent", {
       type,
-      x: point.x,
+      x: point.x + offsetX,
       y: point.y,
       button,
       buttons,
@@ -85,6 +85,8 @@ async function exercise(win) {
   try {
     await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
     await wait('document.querySelector(".cm-content")?.textContent.includes("开始阅读")');
+    // Keep physical pointer movements out of the emulated drag while the destination expands.
+    win.hide();
     // Create a child, then immediately reuse the sidebar. A stale dialog backdrop would swallow this drag.
     await wait(row("旅行"));
     await delay(450);
@@ -105,7 +107,8 @@ async function exercise(win) {
     const created = path.join(workspace, "旅行", "备份");
     assert(existsSync(created));
     await mouse("旅行/备份", "mousePressed");
-    await mouse("旅行/京都", "mouseMoved");
+    // Cross the drag activation threshold before entering the destination row.
+    await mouse("旅行/备份", "mouseMoved", "left", 12);
     await mouse("旅行/京都", "mouseMoved");
     await wait(row("旅行/京都/散步"));
     await mouse("旅行/京都/散步", "mouseMoved");
@@ -114,7 +117,7 @@ async function exercise(win) {
     assert(existsSync(path.join(folder, "备份")));
     assert(!existsSync(created));
     await click(row("旅行"));
-    await wait('document.querySelector("[data-selected-folder]")?.title === "旅行"');
+    await wait('document.querySelector("[data-selected-folder]")?.dataset.folderId === "旅行"');
     await evaluate(input + ".focus()");
     await web.debugger.sendCommand("Input.imeSetComposition", { text: "shenchu", selectionStart: 7, selectionEnd: 7 });
     await delay(150);
@@ -122,11 +125,11 @@ async function exercise(win) {
     await web.insertText("深处的文字");
     await wait(options + ".length === 2");
     await click('Array.from(document.querySelectorAll("button")).find(button => button.textContent === "当前目录")');
-    await wait(options + ".length === 1 && " + options + '[0].title === "旅行/京都/散步/末尾.md"');
+    await wait(options + ".length === 1 && " + options + '[0].dataset.resultId === "旅行/京都/散步/末尾.md"');
     assert.match(await evaluate(options + "[0].textContent"), /第 161 行/);
     await keyPress("Enter", 13);
     await wait('window.getSelection().toString() === "深处的文字"');
-    await wait('document.querySelector("[data-selected-folder]")?.title === "旅行/京都/散步"');
+    await wait('document.querySelector("[data-selected-folder]")?.dataset.folderId === "旅行/京都/散步"');
     await wait(
       'Array.from(document.querySelectorAll("[data-note-item]")).some(row => row.textContent.includes("末尾"))'
     );
@@ -136,7 +139,7 @@ async function exercise(win) {
     await web.insertText("新草稿");
     await evaluate(input + ".focus()");
     await web.insertText("新草稿");
-    await wait(options + ".length === 1 && " + options + '[0].title === "旅行/京都/散步/末尾.md"');
+    await wait(options + ".length === 1 && " + options + '[0].dataset.resultId === "旅行/京都/散步/末尾.md"');
     await keyPress("Escape", 27);
     await wait(input + '.value === ""');
     await evaluate(input + ".focus()");
@@ -145,7 +148,7 @@ async function exercise(win) {
       options +
         ".length === 1 && " +
         options +
-        '[0].title === "旅行集.md" && !document.body.innerText.includes("正在搜索")'
+        '[0].dataset.resultId === "旅行集.md" && !document.body.innerText.includes("正在搜索")'
     );
     assert.equal(readFileSync(outside, "utf8"), "深处的文字");
     console.log("Desktop search smoke passed");

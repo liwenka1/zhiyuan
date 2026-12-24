@@ -135,7 +135,6 @@ function DroppableFolderRow({
       <ListRow
         ref={setDragRef}
         {...listeners}
-        title={folderId ?? undefined}
         style={{ paddingLeft: folderId ? indent + 22 : 10 }}
         onKeyDown={(event) => {
           if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(event.key)) return;
@@ -146,6 +145,7 @@ function DroppableFolderRow({
         data-selected-folder={isSelected || undefined}
         data-file-drop-hover={isFileDropHover || undefined}
         aria-label={destinationHint}
+        aria-description={folderId?.includes("/") ? folderId : undefined}
         hovered={isHovered || isOver || isFileDropHover}
         selected={isSelected}
         muted={!isSelected}
@@ -266,7 +266,6 @@ export function FolderTree({
           size="sm"
           className="h-7 w-7 shrink-0 p-0 @max-[120px]/folders:w-6"
           aria-label={t("newFolder")}
-          title={t("newFolder")}
           onClick={() => onCreateFolder?.()}
         >
           <FolderPlus className="h-4 w-4" />

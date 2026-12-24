@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ToolbarHint } from "@/components/app/workspace-toolbar";
 import { Button, IconButton } from "@/components/ui/button";
 
 const MAX_SCALE = 8;
@@ -141,38 +140,33 @@ export function ImagePreview({ src, alt, onError, toolbar }: ImagePreviewProps) 
       {toolbar &&
         createPortal(
           <>
-            <ToolbarHint label={t("image.zoomOut")}>
-              <IconButton
-                disabled={!ready || zoom <= min}
-                onClick={() => setView((prev) => zoomBy(prev, 1 / ZOOM_STEP))}
-              >
-                <Minus />
-              </IconButton>
-            </ToolbarHint>
-            <ToolbarHint label={t("image.actualSize")}>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-14 px-1 text-xs tabular-nums"
-                disabled={!ready}
-                onClick={() => setView((prev) => ({ ...prev, scale: 1, ...center }))}
-              >
-                {ready ? (zoom < 0.01 ? "<1" : Math.round(zoom * 100)) + "%" : "—"}
-              </Button>
-            </ToolbarHint>
-            <ToolbarHint label={t("image.zoomIn")}>
-              <IconButton
-                disabled={!ready || zoom >= MAX_SCALE}
-                onClick={() => setView((prev) => zoomBy(prev, ZOOM_STEP))}
-              >
-                <Plus />
-              </IconButton>
-            </ToolbarHint>
-            <ToolbarHint label={t("image.fit")}>
-              <IconButton disabled={!ready} onClick={fit}>
-                <Maximize />
-              </IconButton>
-            </ToolbarHint>
+            <IconButton
+              aria-label={t("image.zoomOut")}
+              disabled={!ready || zoom <= min}
+              onClick={() => setView((prev) => zoomBy(prev, 1 / ZOOM_STEP))}
+            >
+              <Minus />
+            </IconButton>
+            <Button
+              aria-label={t("image.actualSize")}
+              variant="ghost"
+              size="sm"
+              className="h-7 w-14 px-1 text-xs tabular-nums"
+              disabled={!ready}
+              onClick={() => setView((prev) => ({ ...prev, scale: 1, ...center }))}
+            >
+              {ready ? (zoom < 0.01 ? "<1" : Math.round(zoom * 100)) + "%" : "—"}
+            </Button>
+            <IconButton
+              aria-label={t("image.zoomIn")}
+              disabled={!ready || zoom >= MAX_SCALE}
+              onClick={() => setView((prev) => zoomBy(prev, ZOOM_STEP))}
+            >
+              <Plus />
+            </IconButton>
+            <IconButton aria-label={t("image.fit")} disabled={!ready} onClick={fit}>
+              <Maximize />
+            </IconButton>
           </>,
           toolbar
         )}

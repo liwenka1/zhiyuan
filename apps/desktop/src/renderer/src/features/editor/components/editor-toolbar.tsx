@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { ToolbarHint } from "@/components/app/workspace-toolbar";
 import { FileToolbar } from "./file-toolbar";
 import {
   Eye,
@@ -182,62 +181,60 @@ export function EditorToolbar({
   return (
     <FileToolbar disabled={!hasNote} menu={menu}>
       {/* 预览按钮 */}
-      <ToolbarHint label={t("toolbar.preview")}>
-        <Toggle
-          size="icon-sm"
-          className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
-          pressed={editorMode === "preview" && !exportPreview && !isPresentationMode}
-          onPressedChange={handleTogglePreviewMode}
-          disabled={!hasNote || isPresentationMode}
-        >
-          <Eye className="size-4" />
-        </Toggle>
-      </ToolbarHint>
+      <Toggle
+        aria-label={t("toolbar.preview")}
+        size="icon-sm"
+        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
+        pressed={editorMode === "preview" && !exportPreview && !isPresentationMode}
+        onPressedChange={handleTogglePreviewMode}
+        disabled={!hasNote || isPresentationMode}
+      >
+        <Eye className="size-4" />
+      </Toggle>
 
       {/* 分栏按钮 */}
-      <ToolbarHint label={t("toolbar.split")}>
-        <Toggle
-          size="icon-sm"
-          className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
-          pressed={editorMode === "split" && !isPresentationMode}
-          onPressedChange={handleToggleSplitMode}
-          disabled={!hasNote || isPresentationMode}
-        >
-          <Columns2 className="size-4" />
-        </Toggle>
-      </ToolbarHint>
+      <Toggle
+        aria-label={t("toolbar.split")}
+        size="icon-sm"
+        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
+        pressed={editorMode === "split" && !isPresentationMode}
+        onPressedChange={handleToggleSplitMode}
+        disabled={!hasNote || isPresentationMode}
+      >
+        <Columns2 className="size-4" />
+      </Toggle>
 
-      <ToolbarHint label={t("toolbar.exportPreview")}>
-        <Toggle
-          size="icon-sm"
-          className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
-          pressed={exportPreview && !isPresentationMode}
-          onPressedChange={handleToggleExportPreview}
-          disabled={!hasNote || isPresentationMode}
-        >
-          <FileOutput className="size-4" />
-        </Toggle>
-      </ToolbarHint>
+      <Toggle
+        aria-label={t("toolbar.exportPreview")}
+        size="icon-sm"
+        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
+        pressed={exportPreview && !isPresentationMode}
+        onPressedChange={handleToggleExportPreview}
+        disabled={!hasNote || isPresentationMode}
+      >
+        <FileOutput className="size-4" />
+      </Toggle>
 
       {/* 演示按钮 */}
-      <ToolbarHint label={t("toolbar.presentation")}>
-        <Toggle
-          size="icon-sm"
-          className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
-          pressed={isPresentationMode}
-          onPressedChange={handleTogglePresentationMode}
-          disabled={!hasNote}
-        >
-          <Presentation className="size-4" />
-        </Toggle>
-      </ToolbarHint>
+      <Toggle
+        aria-label={t("toolbar.presentation")}
+        size="icon-sm"
+        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
+        pressed={isPresentationMode}
+        onPressedChange={handleTogglePresentationMode}
+        disabled={!hasNote}
+      >
+        <Presentation className="size-4" />
+      </Toggle>
 
       {/* 格式化按钮 */}
-      <ToolbarHint label={t("toolbar.format")}>
-        <IconButton onClick={handleFormat} disabled={!hasNote || editorMode === "preview"}>
-          <Wand2 className="size-4" />
-        </IconButton>
-      </ToolbarHint>
+      <IconButton
+        aria-label={t("toolbar.format")}
+        onClick={handleFormat}
+        disabled={!hasNote || editorMode === "preview"}
+      >
+        <Wand2 className="size-4" />
+      </IconButton>
 
       {/* 目录按钮 */}
       <Popover
@@ -259,13 +256,11 @@ export function EditorToolbar({
           setTocOpen(nextOpen);
         }}
       >
-        <ToolbarHint label={t("toolbar.toc")}>
-          <PopoverTrigger asChild>
-            <IconButton disabled={!tocAvailable}>
-              <TocIcon className="size-4" />
-            </IconButton>
-          </PopoverTrigger>
-        </ToolbarHint>
+        <PopoverTrigger aria-label={t("toolbar.toc")} asChild>
+          <IconButton disabled={!tocAvailable}>
+            <TocIcon className="size-4" />
+          </IconButton>
+        </PopoverTrigger>
         <PopoverContent align="end" className="w-80">
           <div className="space-y-2">
             {/* 头部：标题 + 固定按钮 */}

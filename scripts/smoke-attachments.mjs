@@ -42,7 +42,6 @@ app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 
 
 async function exercise(window) {
   const web = window.webContents;
-  // Only the debugger should drive the pointer, even if the desktop hides the test window.
   window.setIgnoreMouseEvents(true);
   web.setBackgroundThrottling(false);
   const evaluate = (expression) => web.executeJavaScript(expression);
@@ -85,12 +84,15 @@ async function exercise(window) {
   };
 
   const checkToolbar = async (page) => {
+    const toolbar =
+      '(document.querySelector("[data-settings-page]") ?? document).querySelector("[data-workspace-toolbar]")';
     const layout = await evaluate(`(() => {
-      const scope = document.querySelector("[data-settings-page]") ?? document;
-      const bar = scope.querySelector("[data-workspace-toolbar]");
+      const bar = ${toolbar};
       const rect = bar.getBoundingClientRect();
-      const buttons = Array.from(bar.querySelectorAll("button"), button => button.getBoundingClientRect());
+      const controls = Array.from(bar.querySelectorAll("button"));
+      const buttons = controls.map(button => button.getBoundingClientRect());
       return {
+        labeled: controls.every(button => button.ariaLabel?.trim()),
         height: rect.height,
         rightInset: Math.round(rect.right - buttons.at(-1).right),
         singleRow: buttons.every((button, index) =>
@@ -98,7 +100,21 @@ async function exercise(window) {
           (!index || button.left >= buttons[index - 1].right + 4))
       };
     })()`);
-    assert.deepEqual(layout, { height: 48, rightInset: 12, singleRow: true }, page + " toolbar");
+    assert.deepEqual(layout, { labeled: true, height: 48, rightInset: 12, singleRow: true }, page + " toolbar");
+    const nativeHints = await evaluate(
+      'Array.from(document.querySelectorAll("button[title], button [title], [role=button][title]"), element => element.getAttribute("title"))'
+    );
+    assert.deepEqual(nativeHints, [], page + " button titles");
+    // Exercise both the portaled image controls and the shared terminal button past the former hover delay.
+    for (const index of page === "image" ? [3, 4] : [0]) {
+      const button = `${toolbar}.querySelectorAll("button")[${index}]`;
+      const { x, y } = await center(button);
+      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x - 5, y });
+      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await delay(550);
+      assert.equal(await evaluate(`${button}.matches(":hover")`), true, page + " button hovered");
+      assert.equal(await evaluate('document.querySelectorAll("[role=tooltip]").length'), 0, page + " hover");
+    }
   };
 
   const list = "[data-note-item] button";
@@ -113,6 +129,8 @@ async function exercise(window) {
   web.debugger.attach();
   try {
     await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    // macOS can forward physical pointer movements through a click-through window.
+    window.hide();
     await checkToolbar("Markdown");
     await drop(list, [article]);
     await wait("imported article row", `!!${row("article")}`);
@@ -136,26 +154,13 @@ async function exercise(window) {
     await wait("hidden attachment", `!${row("late.png")}`);
     await evaluate(`document.querySelector('input[role="combobox"]').focus()`);
     await web.insertText("late.png");
-    const result = `document.querySelector('[role="option"][title="late.png"]')`;
+    const result = `document.querySelector('[role="option"][data-result-id="late.png"]')`;
     await wait("hidden file search", result);
     await evaluate(`${result}.click()`);
     const picture = `document.querySelector('[data-active-note] img[alt="late.png"]')`;
     const pictureWidth = `${picture}.getBoundingClientRect().width`;
     await wait("attachment preview", `${picture}?.naturalWidth > 0 && ${pictureWidth} > 0`);
     await checkToolbar("image");
-    // Cross the portal boundary from Fit to Terminal. Check the shared delay group without a timing threshold.
-    for (const index of [3, 4]) {
-      const button = `document.querySelectorAll("[data-workspace-toolbar] button")[${index}]`;
-      const tooltip = `Array.from(document.querySelectorAll("[role=tooltip][data-open]")).find(
-        el => el.textContent === ${button}.ariaLabel
-      )`;
-      // Enter the button and move within it so delayed hover receives a move after entry.
-      const { x, y } = await center(button);
-      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x - 5, y });
-      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-      await wait(index === 3 ? "fit image tooltip" : "terminal tooltip", tooltip);
-      if (index === 4) assert.equal(await evaluate(`${tooltip}.dataset.instant`), "delay", "shared toolbar hints");
-    }
     const point = await center(picture);
     const initialWidth = await evaluate(pictureWidth);
     await web.debugger.sendCommand("Input.dispatchMouseEvent", {
