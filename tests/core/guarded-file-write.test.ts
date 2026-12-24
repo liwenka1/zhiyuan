@@ -25,6 +25,11 @@ const { handlers, caller, saveDialog, showMessageBox } = vi.hoisted(() => ({
   }
 }));
 
+vi.mock("../../apps/desktop/src/main/workspace/open-with", () => ({
+  openWith: vi.fn(async (_win: unknown, validate: () => string) => {
+    validate();
+  })
+}));
 vi.mock("electron", () => ({
   ipcMain: { handle: (channel: string, handler: WriteHandler) => handlers.set(channel, handler) },
   shell: { trashItem: vi.fn(), openPath: vi.fn(async () => "") },
@@ -212,9 +217,14 @@ describe("editor writes against a shared on-disk baseline", () => {
     expect(shell.openPath).not.toHaveBeenCalled();
     expect((await handlers.get("shell:openPath")!(event, document)).ok).toBe(true);
     expect((await handlers.get("shell:openPath")!(event, folder)).ok).toBe(true);
+    const { openWith } = await import("../../apps/desktop/src/main/workspace/open-with");
+    vi.mocked(openWith).mockClear();
     const archive = path.join(workspace, "archive.7z");
     await fs.writeFile(archive, "data");
     expect((await handlers.get("shell:openNoteLink")!(event, archive)).ok).toBe(true);
+    expect((await handlers.get("shell:openWith")!(event, archive)).ok).toBe(true);
+    expect(openWith).toHaveBeenCalledTimes(2);
+    expect(shell.openPath).not.toHaveBeenCalledWith(archive);
     expect(await fs.readFile(document, "utf8")).toBe("original");
   });
 

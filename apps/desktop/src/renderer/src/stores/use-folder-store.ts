@@ -1,4 +1,4 @@
-import { isReadOnlyFile } from "@shared/workspace-files";
+import { isReadOnlyFile, isAttachment } from "@shared/workspace-files";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./note-store/operation-guard";
 import { create } from "zustand";
 import { produce } from "immer";
@@ -295,7 +295,7 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
         notes: state.notes.map((note) => {
           const content = contents.get(note.id);
           if (content === undefined) return note;
-          return { ...note, content, github: parseGitHubMetadata(content) };
+          return { ...note, content, github: isAttachment(note.id) ? undefined : parseGitHubMetadata(content) };
         }),
         editorContent: (state.selectedNoteId && contents.get(state.selectedNoteId)) ?? state.editorContent
       }));

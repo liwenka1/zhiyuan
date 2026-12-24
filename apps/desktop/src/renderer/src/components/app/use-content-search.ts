@@ -90,7 +90,8 @@ export function createSearchSession() {
           candidates.push(note);
           if (resident.get(note.id)?.version === (note.deferred ?? note.content)) continue;
           if (note.deferred) needed.push(note.id);
-          copied += note.deferred?.bytes ?? note.content.length;
+          // Files just observed by the watcher have not been stat-ed. Bound that batch too.
+          copied += note.deferred ? note.deferred.bytes || BATCH_CHARS / 8 : note.content.length;
         }
         const texts = needed.length ? await read(needed).catch(() => []) : [];
         // A worker failure restarts the scan while an older disk read can still be pending.

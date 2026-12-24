@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { lazy, Suspense } from "react";
-import { FileLoading, FileUnavailable } from "./file-preview/file-unavailable";
+import { useState, lazy, Suspense } from "react";
+import { FileLoading, FileUnavailable, PreviewBoundary } from "./file-preview/file-unavailable";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { workspaceMediaUrl } from "@/lib/local-resource";
 import { useViewStore } from "@/stores";
@@ -21,7 +20,7 @@ function rememberVolume({ volume, muted }: HTMLMediaElement) {
   if (state.mediaVolume !== volume || state.mediaMuted !== muted) state.setMediaVolume(volume, muted);
 }
 
-export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools?: HTMLElement | null }) {
+export function AttachmentPreview({ file, fileTools }: { file: Note; fileTools?: HTMLElement | null }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const kind = workspaceFileKind(file.id);
   const Player = kind === "audio" ? "audio" : "video";
@@ -36,15 +35,17 @@ export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools
       className={`flex h-full min-w-0 items-center justify-center outline-none ${kind === "document" ? "" : "p-6"}`}
     >
       {kind === "document" ? (
-        <Suspense fallback={<FileLoading />}>
-          <DocumentPreview key={file.updatedAt} file={file} tools={imageTools} />
-        </Suspense>
+        <PreviewBoundary key={file.updatedAt} file={file}>
+          <Suspense fallback={<FileLoading />}>
+            <DocumentPreview file={file} tools={fileTools} />
+          </Suspense>
+        </PreviewBoundary>
       ) : kind === "archive" || kind === "text" || !kind ? (
         <FileUnavailable file={file} failed={!!file.unavailable} />
       ) : !src || failedSource === src ? (
         <FileUnavailable file={file} failed />
       ) : kind === "image" ? (
-        <ImagePreview src={src} alt={file.title} onError={onError} toolbar={imageTools} />
+        <ImagePreview src={src} alt={file.title} onError={onError} toolbar={fileTools} />
       ) : (
         <Player
           key={src}

@@ -13,7 +13,7 @@ import { useWorkspaceMatch, useHasPendingMatch } from "../hooks/use-workspace-ma
 import { useEditorSearch } from "../hooks/use-editor-search";
 import { SearchPanel } from "./search-panel";
 
-import { FileLoading } from "./file-preview/file-unavailable";
+import { FileLoading, PreviewBoundary } from "./file-preview/file-unavailable";
 const SourcePreview = lazy(() => import("./file-preview/source-preview"));
 
 function useLanguage(file: string) {
@@ -82,7 +82,13 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
   );
 
   return (
-    <div data-active-note data-source-file className="relative h-full min-w-0">
+    <div
+      data-active-note
+      data-source-file
+      data-source-preview={rendered || undefined}
+      tabIndex={-1}
+      className="relative h-full min-w-0 outline-none"
+    >
       {tools &&
         createPortal(
           <div className="bg-muted flex items-center gap-0.5 rounded-md p-0.5 text-xs">
@@ -102,9 +108,11 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
           tools
         )}
       {rendered && (
-        <Suspense fallback={<FileLoading />}>
-          <SourcePreview source={content} ext={ext} />
-        </Suspense>
+        <PreviewBoundary file={file}>
+          <Suspense fallback={<FileLoading />}>
+            <SourcePreview source={content} ext={ext} />
+          </Suspense>
+        </PreviewBoundary>
       )}
       <div className={rendered ? "hidden" : "h-full"}>
         <SearchPanel search={search} />

@@ -148,7 +148,11 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
             return { ...existingNote, isPinned: pinnedNoteIdSet.has(note.id) };
           }
           setLastSavedContent(note.id, undefined);
-          return { ...note, isPinned: pinnedNoteIdSet.has(note.id) };
+          return {
+            ...note,
+            ...(existingNote?.unavailable && existingNote.filePath === note.filePath && { unavailable: true }),
+            isPinned: pinnedNoteIdSet.has(note.id)
+          };
         }
         const localContent =
           current.selectedNoteId === note.id ? current.editorContent : (existingNote?.content ?? note.content);

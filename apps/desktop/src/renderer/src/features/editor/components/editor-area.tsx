@@ -65,7 +65,7 @@ export function EditorArea({
   const terminalHeight = useViewStore((state) => state.terminalHeight);
   const setTerminalHeight = useViewStore((state) => state.setTerminalHeight);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
-  const [imageTools, setImageTools] = useState<HTMLDivElement | null>(null);
+  const [fileTools, setFileTools] = useState<HTMLDivElement | null>(null);
   const editorShellRef = useRef<HTMLDivElement>(null);
   const outerGroupRef = useGroupRef();
   const isOuterProgrammaticRef = useRef(false);
@@ -178,11 +178,11 @@ export function EditorArea({
               key={attachment.filePath ?? attachment.id}
               file={attachment}
               content={content}
-              tools={imageTools}
+              tools={fileTools}
               onChange={onChange}
             />
           ) : (
-            <AttachmentPreview key={attachment.filePath ?? attachment.id} file={attachment} imageTools={imageTools} />
+            <AttachmentPreview key={attachment.filePath ?? attachment.id} file={attachment} fileTools={fileTools} />
           ))}
         {notesToRender
           .filter((note) => !isAttachment(note.id))
@@ -211,7 +211,12 @@ export function EditorArea({
 
       {attachment ? (
         <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
-          <div ref={setImageTools} className="flex min-w-0 items-center gap-1" />
+          {(workspaceFileKind(attachment.id) === "text" || workspaceFileKind(attachment.id) === "document") && (
+            <span data-file-name className="text-muted-foreground mr-auto min-w-0 truncate pl-1 text-sm" dir="auto">
+              {attachment.fileName ?? attachment.title}
+            </span>
+          )}
+          <div ref={setFileTools} className="flex shrink-0 items-center gap-1" />
         </FileToolbar>
       ) : (
         <EditorToolbar content={content} covered={covered} {...fileActions} />

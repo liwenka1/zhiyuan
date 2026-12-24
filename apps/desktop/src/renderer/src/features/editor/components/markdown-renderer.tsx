@@ -195,7 +195,14 @@ export function MarkdownRenderer({
               const root = useWorkspaceStore.getState().workspacePath;
               const id = root && getWorkspaceRelativePath(root, localPath);
               if (id && openWorkspaceFile(id)) return;
-              await shellIpc.openNoteLink(localPath);
+              // A link to an unindexed or external file must not silently open another app.
+              toast.info(localPath, {
+                action: {
+                  label: t("note:fileView.choose"),
+                  onClick: () =>
+                    void shellIpc.openNoteLink(localPath).catch(() => toast.error(t("errors.openLocalFileFailed")))
+                }
+              });
             } catch {
               toast.error(t("errors.openLocalFileFailed"));
             }

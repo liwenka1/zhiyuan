@@ -86,6 +86,28 @@ async function exercise(win) {
   const web = win.webContents;
   win.setIgnoreMouseEvents(true);
   web.setBackgroundThrottling(false);
+  web.session.webRequest.onBeforeRequest({ urls: ["https://invalid.test/*"] }, (details, callback) => {
+    unexpected.push(details.url);
+    callback({ cancel: true });
+  });
+  // Find rendered text across process boundaries without running JS in the sandbox.
+  const renderedFrame = async (expected) => {
+    for (let i = 0; i < 40; i++) {
+      const matches = await new Promise((resolve) => {
+        const request = web.findInPage(expected);
+        const receive = (_event, result) => {
+          if (result.requestId !== request || !result.finalUpdate) return;
+          web.removeListener("found-in-page", receive);
+          resolve(result.matches);
+        };
+        web.on("found-in-page", receive);
+      });
+      web.stopFindInPage("clearSelection");
+      if (matches) return;
+      await delay(50);
+    }
+    throw new Error("Missing rendered frame content: " + expected);
+  };
   const evaluate = (source) => web.executeJavaScript(source);
   const wait = async (source) => {
     const until = Date.now() + 12000;
@@ -105,7 +127,10 @@ async function exercise(win) {
   const input = query("input[role=combobox]");
   const open = async (name, text = name) => {
     console.log("Opening", name);
+    // Let the previous row hand focus to its new editor before the next independent search.
+    await evaluate("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
     await evaluate(input + ".focus();" + input + ".select()");
+    await wait(`document.activeElement===${input}`);
     await web.insertText(text);
     await click('[role=option][data-result-id="' + name + '"]');
     await wait('!document.querySelector("[role=option]")');
@@ -126,12 +151,18 @@ async function exercise(win) {
     assert.equal(readFileSync(file("memo.txt"), "utf8"), "\uFEFFhello\r\nchanged\r\n");
     await open("source.ts");
     await wait(cm + '?.textContent.includes("secret")');
+    await wait(`${query("[data-file-name]")}?.textContent==="source.ts"`);
     await open("grid.csv");
     await wait(`${query("[data-table-preview]")}?.textContent.includes("Hello, world")`);
     await click('[data-source-mode="edit"]');
     await wait(cm + '?.textContent.includes("001")');
     await click('[data-source-mode="preview"]');
     await wait(query("[data-table-preview]"));
+    await open("grid.csv", "Hello, world");
+    await wait(`${cm}?.isContentEditable && getSelection()?.toString()==="Hello, world"`);
+    await web.insertText("Edited, cell");
+    await click('[data-source-mode="preview"]');
+    await wait(`${query("[data-table-preview]")}?.textContent.includes("Edited, cell")`);
     await open("tabs.tsv");
     await wait(`document.querySelectorAll("[data-table-preview] td").length===6`);
     await open("web.html");
@@ -139,6 +170,7 @@ async function exercise(win) {
     await click('[data-source-mode="preview"]');
     await wait(`${query("[data-static-html]")}?.srcdoc.includes("Static example")`);
     assert.equal(await evaluate(query("[data-static-html]") + ".srcdoc.includes('invalid.test')"), false);
+    await renderedFrame("Static example");
     await open("post.mdx");
     await wait(cm + '?.textContent.includes("Widget")');
     await click('[data-source-mode="preview"]');
@@ -170,12 +202,14 @@ async function exercise(win) {
       const frame = query('[data-office-preview] iframe[aria-label="' + name + '"]');
       await wait(frame + '?.srcdoc.includes("Local Sample")');
       assert.equal(await evaluate(frame + '.getAttribute("sandbox")'), "");
+      await renderedFrame("Local Sample");
     }
-    for (const name of ["broken.pdf", "broken.docx", "broken.xls", "bad.txt", "backup.zip"]) {
+    for (const name of ["broken.pdf", "broken.docx", "broken.xls", "backup.zip", "bad.txt"]) {
       await open(name);
       await wait(`${query("[data-file-unavailable]")}?.textContent.includes(${JSON.stringify(name)})`);
       await wait(query("[data-file-unavailable] button"));
     }
+    assert.equal(readFileSync(file("grid.csv"), "utf8"), 'name,score\r\n"Edited, cell",001\r\n');
     assert.deepEqual(unexpected, []);
     assert.deepEqual(readFileSync(file("bad.txt")), Buffer.from([255, 0, 1]));
     console.log("Desktop document smoke passed");

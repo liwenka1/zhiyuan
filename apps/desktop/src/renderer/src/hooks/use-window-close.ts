@@ -21,6 +21,7 @@ export function useWindowClose(): void {
         if (
           selectedNoteId &&
           !isReadOnlyFile(selectedNoteId) &&
+          !selectedNote?.deferred &&
           editorContent !== undefined &&
           (!selectedNote || editorContent !== getLastSavedContent(selectedNoteId))
         ) {

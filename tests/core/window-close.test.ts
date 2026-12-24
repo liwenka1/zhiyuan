@@ -8,7 +8,11 @@ const { saveMock, flushMock, readyMock, onPrepareCloseMock, unsubscribeMock, err
     onPrepareCloseMock: vi.fn(),
     unsubscribeMock: vi.fn(),
     errorMock: vi.fn(),
-    noteState: { selectedNoteId: null as string | null, editorContent: "" }
+    noteState: {
+      selectedNoteId: null as string | null,
+      editorContent: "",
+      notes: [] as Array<{ id: string; deferred?: { bytes: number } }>
+    }
   })
 );
 
@@ -23,7 +27,10 @@ vi.mock("sonner", () => ({ toast: { error: errorMock } }));
 vi.mock("@/stores/note-store", () => ({
   useNoteStore: { getState: () => ({ ...noteState, saveNoteToFileSystem: saveMock }) }
 }));
-vi.mock("@/stores/note-store/persistence", () => ({ flushAllDebouncedSaves: flushMock }));
+vi.mock("@/stores/note-store/persistence", () => ({
+  flushAllDebouncedSaves: flushMock,
+  getLastSavedContent: () => "before"
+}));
 
 import { useWindowClose } from "../../apps/desktop/src/renderer/src/hooks/use-window-close";
 
@@ -32,6 +39,7 @@ describe("application close handshake", () => {
     vi.resetAllMocks();
     noteState.selectedNoteId = null;
     noteState.editorContent = "";
+    noteState.notes = [];
     saveMock.mockResolvedValue(undefined);
     flushMock.mockResolvedValue(undefined);
     readyMock.mockResolvedValue({ ok: true });
@@ -75,6 +83,26 @@ describe("application close handshake", () => {
     useWindowClose();
     onPrepareCloseMock.mock.calls[0][0](10);
     await vi.waitFor(() => expect(readyMock).toHaveBeenCalledWith(10));
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(flushMock).toHaveBeenCalledOnce();
+  });
+
+  it("saves a changed text file on close", async () => {
+    noteState.selectedNoteId = "memo.txt";
+    noteState.editorContent = "changed";
+    noteState.notes = [{ id: "memo.txt" }];
+    useWindowClose();
+    onPrepareCloseMock.mock.calls[0][0](11);
+    await vi.waitFor(() => expect(readyMock).toHaveBeenCalledWith(11));
+    expect(saveMock).toHaveBeenCalledWith("memo.txt", "changed");
+  });
+
+  it("allows closing on an unreadable text placeholder without writing an empty draft", async () => {
+    noteState.selectedNoteId = "invalid.txt";
+    noteState.notes = [{ id: "invalid.txt", deferred: { bytes: 4 } }];
+    useWindowClose();
+    onPrepareCloseMock.mock.calls[0][0](12);
+    await vi.waitFor(() => expect(readyMock).toHaveBeenCalledWith(12));
     expect(saveMock).not.toHaveBeenCalled();
     expect(flushMock).toHaveBeenCalledOnce();
   });

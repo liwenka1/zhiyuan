@@ -702,17 +702,31 @@ export function registerWorkspaceHandlers(): void {
   handleAppIpc(
     "shell:openNoteLink",
     wrapIpcHandlerWithEvent(async (event, fullPath: string) => {
-      const validation = validatePathInWorkspace(getCallerWorkspaceScope(event), fullPath);
-      const filePath = validation.isValid ? validation.normalizedPath : resolveLocalRegularFile(fullPath);
-      if (
-        !filePath ||
-        (!isExternalNoteFile(filePath) &&
-          !(validation.isValid && (isReadOnlyFile(filePath) || fs.statSync(filePath).isDirectory())))
-      ) {
-        throw new Error("Unsupported local file link");
+      const scope = getCallerWorkspaceScope(event);
+      const resolveLink = () => {
+        if (getCallerWorkspaceScope(event).workspaceRevision !== scope.workspaceRevision)
+          throw new Error("Workspace changed");
+        const validation = validatePathInWorkspace(scope, fullPath);
+        const filePath = validation.isValid ? validation.normalizedPath : resolveLocalRegularFile(fullPath);
+        if (!filePath) throw new Error("Unsupported local file link");
+        if (validation.isValid) assertWorkspaceLocation(event, fullPath, filePath);
+        if (validation.isValid && fs.statSync(filePath).isDirectory()) return filePath;
+        assertRegularFilePath(filePath, "shell:openNoteLink");
+        if (!isExternalNoteFile(filePath) && !(validation.isValid && isReadOnlyFile(filePath)))
+          throw new Error("Unsupported local file link");
+        return filePath;
+      };
+      const entry = resolveLink();
+      if (fs.statSync(entry).isDirectory()) {
+        const error = await shell.openPath(entry);
+        if (error) throw new Error(error);
+        return;
       }
-      const error = await shell.openPath(filePath);
-      if (error) throw new Error(error);
+      await openWith(getCallerWindow(event), () => {
+        const file = resolveLink();
+        assertRegularFilePath(file, "shell:openNoteLink");
+        return file;
+      });
     }, "SHELL_OPEN_PATH_FAILED")
   );
 

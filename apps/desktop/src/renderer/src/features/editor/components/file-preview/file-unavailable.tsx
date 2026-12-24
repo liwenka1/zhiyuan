@@ -1,8 +1,27 @@
+import { Component, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Note } from "@/types";
 import { FileQuestion, AppWindow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { chooseApplication } from "@/lib/open-workspace-file";
+
+// A failed chunk load or malformed source must not unmount other open drafts.
+export class PreviewBoundary extends Component<{ file: Note; children: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="flex h-full w-full items-center justify-center px-5">
+        <FileUnavailable file={this.props.file} failed />
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
 export function FileUnavailable({ file, failed = false }: { file: Note; failed?: boolean }) {
   const { t } = useTranslation("note");
   return (

@@ -126,12 +126,21 @@ function App(): React.JSX.Element {
           const focusLeftPreviousNote =
             document.activeElement === document.body && previousNote && previousNote !== note;
           if (document.activeElement !== previousFocus && !focusLeftPreviousNote) return;
+          // An asynchronous file open can finish after the user has started another search.
+          if (
+            previousFocus instanceof HTMLInputElement &&
+            previousFocus.matches('[role="combobox"]') &&
+            previousFocus.value
+          )
+            return;
           const editor = note?.querySelector<HTMLElement>(".cm-content");
           const view = useViewStore.getState();
           const editorCollapsed =
             view.isSplitMode() && editor?.closest('[data-slot="resizable-panel"]')?.clientWidth === 0;
           const destination =
-            !editor || view.isPreviewMode() || editorCollapsed
+            !editor ||
+            note?.hasAttribute("data-source-preview") ||
+            (!note?.hasAttribute("data-source-file") && (view.isPreviewMode() || editorCollapsed))
               ? (note?.querySelector<HTMLElement>("[data-note-preview]") ?? note)
               : editor;
           destination?.focus({ preventScroll: true });

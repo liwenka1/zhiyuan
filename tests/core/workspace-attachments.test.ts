@@ -110,6 +110,25 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it("invalidates a changed text file without eagerly reading its body and refreshes loaded text", async () => {
+  const source = { ...file("memo.txt"), deferred: { bytes: 7 } };
+  useNoteStore.setState({ notes: [source] });
+  const store = useNoteStore.getState();
+  const old = store.notes[0].deferred;
+  await store.handleFileChangedEvent(source.id, source.filePath);
+  expect(useNoteStore.getState().notes[0].deferred).not.toBe(old);
+  expect(fileIpc.read).not.toHaveBeenCalled();
+  vi.mocked(fileIpc.read)
+    .mockResolvedValueOnce({ content: "version1", mtime: 1 })
+    .mockResolvedValueOnce({ content: "version2", mtime: 2 });
+  await store.ensureNoteLoaded(source.id);
+  store.selectNote(source.id);
+  expect(useNoteStore.getState().editorContent).toBe("version1");
+  await store.handleFileChangedEvent(source.id, source.filePath);
+  expect(useNoteStore.getState().editorContent).toBe("version2");
+  expect(fileIpc.write).not.toHaveBeenCalled();
+});
+
 it("keeps the latest selection when an earlier Markdown read finishes late", async () => {
   const slow = { ...file("slow.md"), deferred: { bytes: 4 } };
   useNoteStore.setState({ notes: [slow, draft], selectedNoteId: null, openNoteIds: [] });

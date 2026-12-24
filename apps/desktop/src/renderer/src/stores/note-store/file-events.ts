@@ -43,6 +43,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
           if (index === undefined) state.notes.push(file);
           else if (current[index].filePath === file.filePath) {
             state.notes[index].updatedAt = nextAttachmentTime(current[index]);
+            if (current[index].deferred && file.deferred) state.notes[index].deferred = file.deferred;
           }
         }
       });
