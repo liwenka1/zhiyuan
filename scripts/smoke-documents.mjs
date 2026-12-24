@@ -1,0 +1,142 @@
+// Open the built application on generated documents only, in an isolated temporary profile.
+import { app, shell } from "electron";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
+const { PDFDocument } = require("pdf-lib");
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-docs-")));
+const workspace = path.join(root, "workspace");
+mkdirSync(workspace);
+for (const key of ["appData", "userData", "sessionData", "logs"]) {
+  const directory = path.join(root, key);
+  mkdirSync(directory);
+  app.setPath(key, directory);
+}
+const file = (name) => path.join(workspace, name);
+const write = (name, content) => writeFileSync(file(name), content);
+const start = file("start.markdown");
+write("start.markdown", "# Start here");
+write("memo.txt", "\uFEFFhello\r\nsearchneedle\r\n");
+write("data.json", '{"key":123}');
+write("bad.txt", Buffer.from([255, 0, 1]));
+write("source.ts", "const secret = 1");
+write("grid.csv", 'name,score\r\n"Hello, world",001\r\n');
+write("tabs.tsv", "a\tb\tc\n1\t2\t3");
+write("web.html", '<h1>Static example</h1><script>window.danger = true</script><img src="https://invalid.test/pixel">');
+write("post.mdx", "# Post title\n\n<Widget />");
+write("backup.zip", "unsupported");
+write("broken.pdf", "invalid");
+const pdf = await PDFDocument.create();
+for (const label of ["First page", "Second page"]) pdf.addPage([360, 400]).drawText(label, { x: 40, y: 300, size: 16 });
+write("book.pdf", await pdf.save());
+
+const unexpected = [];
+shell.openPath = async (path) => {
+  unexpected.push(path);
+  return "external open blocked by test";
+};
+delete process.env.ELECTRON_RENDERER_URL;
+delete process.env.ZHIYUAN_SMOKE_TEST;
+process.argv = [process.execPath, fileURLToPath(import.meta.url), start];
+app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+
+async function exercise(win) {
+  const web = win.webContents;
+  win.setIgnoreMouseEvents(true);
+  web.setBackgroundThrottling(false);
+  const evaluate = (source) => web.executeJavaScript(source);
+  const wait = async (source) => {
+    const until = Date.now() + 12000;
+    while (Date.now() < until) {
+      if (await evaluate("Boolean(" + source + ")")) return;
+      await delay(60);
+    }
+    console.error(await evaluate("document.body.innerText.slice(0,500)"));
+    throw new Error("Timeout: " + source);
+  };
+  const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+  const click = async (selector) => {
+    const target = query(selector);
+    await wait(target);
+    await evaluate(target + ".click()");
+  };
+  const input = query("input[role=combobox]");
+  const open = async (name, text = name) => {
+    console.log("Opening", name);
+    await evaluate(input + ".focus();" + input + ".select()");
+    await web.insertText(text);
+    await click('[role=option][data-result-id="' + name + '"]');
+    await wait('!document.querySelector("[role=option]")');
+  };
+  const cm = query("[data-source-file] .cm-content");
+  web.debugger.attach();
+  try {
+    await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await wait(`${query(".cm-content")}?.textContent.includes("Start here")`);
+    win.hide();
+    await open("memo.txt", "searchneedle");
+    await wait(`${cm}?.textContent.includes("searchneedle") && getSelection()?.toString()==="searchneedle"`);
+    await web.insertText("changed");
+    await wait(cm + '.textContent.includes("changed")');
+    await open("data.json");
+    await wait(cm + '?.textContent.includes("123")');
+    for (let i = 0; i < 60 && !readFileSync(file("memo.txt"), "utf8").includes("changed"); i++) await delay(50);
+    assert.equal(readFileSync(file("memo.txt"), "utf8"), "\uFEFFhello\r\nchanged\r\n");
+    await open("source.ts");
+    await wait(cm + '?.textContent.includes("secret")');
+    await open("grid.csv");
+    await wait(`${query("[data-table-preview]")}?.textContent.includes("Hello, world")`);
+    await click('[data-source-mode="edit"]');
+    await wait(cm + '?.textContent.includes("001")');
+    await click('[data-source-mode="preview"]');
+    await wait(query("[data-table-preview]"));
+    await open("tabs.tsv");
+    await wait(`document.querySelectorAll("[data-table-preview] td").length===6`);
+    await open("web.html");
+    await wait(cm + '?.textContent.includes("danger")');
+    await click('[data-source-mode="preview"]');
+    await wait(`${query("[data-static-html]")}?.srcdoc.includes("Static example")`);
+    assert.equal(await evaluate(query("[data-static-html]") + ".srcdoc.includes('invalid.test')"), false);
+    await open("post.mdx");
+    await wait(cm + '?.textContent.includes("Widget")');
+    await click('[data-source-mode="preview"]');
+    await wait(`${query("[data-static-mdx] h1")}?.textContent==="Post title"`);
+    await open("book.pdf");
+    await wait(query('canvas[data-pdf-page="1"]'));
+    await wait(`${query(".pdf-text")}?.textContent.includes("First page")`);
+    await click('button[aria-label="下一页"]');
+    await wait(`${query(".pdf-text")}?.textContent.includes("Second page")`);
+    const width = await evaluate(query("[data-pdf-page]") + ".width");
+    await click('button[aria-label="放大"]');
+    await wait(query("[data-pdf-page]") + "?.width>" + width);
+    for (const name of ["broken.pdf", "bad.txt", "backup.zip"]) {
+      await open(name);
+      await wait(`${query("[data-file-unavailable]")}?.textContent.includes(${JSON.stringify(name)})`);
+      await wait(query("[data-file-unavailable] button"));
+    }
+    assert.deepEqual(unexpected, []);
+    assert.deepEqual(readFileSync(file("bad.txt")), Buffer.from([255, 0, 1]));
+    console.log("Desktop document smoke passed");
+  } finally {
+    web.debugger.detach();
+  }
+}
+
+function fail(error) {
+  console.error(error);
+  app.exit(1);
+}
+setTimeout(() => fail(new Error("Document smoke timed out")), 90000).unref();
+app.once("browser-window-created", (_event, win) => {
+  win.webContents.on("console-message", (details) => {
+    if (details.level === "error" || details.level === "warning") console.warn(details.message.slice(0, 280));
+  });
+  win.webContents.once("did-finish-load", () => exercise(win).then(() => app.quit(), fail));
+});
+await import("../apps/desktop/out/main/index.js");

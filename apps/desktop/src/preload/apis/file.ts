@@ -2,6 +2,8 @@ import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
 
 export const fileApi = {
+  readPreview: (filePath: string): Promise<IpcResultDTO<Uint8Array>> =>
+    ipcRenderer.invoke("file:readPreview", filePath),
   canRead: (filePath: string): Promise<IpcResultDTO<boolean>> => ipcRenderer.invoke("file:canRead", filePath),
 
   /**

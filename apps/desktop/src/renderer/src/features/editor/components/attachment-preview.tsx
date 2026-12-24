@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
-import { FileQuestion, AppWindow } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { chooseApplication } from "@/lib/open-workspace-file";
+import { lazy, Suspense } from "react";
+import { FileLoading, FileUnavailable } from "./file-preview/file-unavailable";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { workspaceMediaUrl } from "@/lib/local-resource";
 import { useViewStore } from "@/stores";
 import type { Note } from "@/types";
 import { ImagePreview } from "./image-preview";
+
+const DocumentPreview = lazy(() => import("./file-preview/document-preview"));
 
 function restoreVolume(media: HTMLMediaElement | null) {
   if (!media) return;
@@ -19,32 +19,6 @@ function restoreVolume(media: HTMLMediaElement | null) {
 function rememberVolume({ volume, muted }: HTMLMediaElement) {
   const state = useViewStore.getState();
   if (state.mediaVolume !== volume || state.mediaMuted !== muted) state.setMediaVolume(volume, muted);
-}
-
-export function FileUnavailable({ file, failed = false }: { file: Note; failed?: boolean }) {
-  const { t } = useTranslation("note");
-  return (
-    <div data-file-unavailable className="mx-auto flex max-w-sm flex-col items-center text-center">
-      <div className="bg-muted text-muted-foreground mb-4 grid size-14 place-items-center rounded-2xl">
-        <FileQuestion className="size-7" />
-      </div>
-      <h2 className="max-w-full text-base font-medium break-all">{file.fileName ?? file.title}</h2>
-      <p role="status" className="text-muted-foreground mt-2 text-sm">
-        {t(failed ? "previewFailed" : "fileView.unsupported")}
-      </p>
-      <p className="text-muted-foreground mt-1 text-xs">
-        {t(file.unavailable ? "fileView.invalidText" : failed ? "fileView.invalid" : "fileView.reason")}
-      </p>
-      <Button
-        className="mt-5"
-        disabled={!file.filePath}
-        onClick={() => file.filePath && chooseApplication(file.filePath)}
-      >
-        <AppWindow />
-        {t("fileView.choose")}
-      </Button>
-    </div>
-  );
 }
 
 export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools?: HTMLElement | null }) {
@@ -59,9 +33,13 @@ export function AttachmentPreview({ file, imageTools }: { file: Note; imageTools
       data-note-preview
       tabIndex={-1}
       aria-label={file.title}
-      className="flex h-full min-w-0 items-center justify-center p-6 outline-none"
+      className={`flex h-full min-w-0 items-center justify-center outline-none ${kind === "document" ? "" : "p-6"}`}
     >
-      {kind === "archive" || kind === "document" || kind === "text" || !kind ? (
+      {kind === "document" ? (
+        <Suspense fallback={<FileLoading />}>
+          <DocumentPreview key={file.updatedAt} file={file} tools={imageTools} />
+        </Suspense>
+      ) : kind === "archive" || kind === "text" || !kind ? (
         <FileUnavailable file={file} failed={!!file.unavailable} />
       ) : !src || failedSource === src ? (
         <FileUnavailable file={file} failed />

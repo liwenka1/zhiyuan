@@ -14,7 +14,7 @@
   "showOtherFiles": "Show other files",
   "hideOtherFiles": "Hide other files",
   "openInDefaultApp": "Open in default app",
-  "previewFailed": "Preview unavailable. Try opening this file in the default app.",
+  "previewFailed": "Cannot preview this file",
   "newNote": "New Note",
   "createFromUrl": "Create from URL",
   "toggleFolderSidebar": "Toggle Folder List",
@@ -257,10 +257,21 @@
     "unsupported": "Preview and editing are unavailable",
     "reason": "Choose an installed application to open this file.",
     "loading": "Loading file…",
-    "failed": "Cannot preview this file",
     "invalid": "This file may be damaged, encrypted, or too large to preview.",
     "edit": "Edit",
     "preview": "Preview",
-    "invalidText": "Only UTF-8 text up to 8 MB is supported. The original file has been left untouched."
+    "invalidText": "Only UTF-8 text up to 8 MB is supported. The original file has been left untouched.",
+    "prev": "Previous page",
+    "next": "Next page",
+    "page": "Page",
+    "smaller": "Zoom out",
+    "larger": "Zoom in",
+    "fit": "Fit width",
+    "sheet": "Sheet",
+    "empty": "No content to display",
+    "truncated": "Partial preview",
+    "rows": "Rows {{start}}–{{end}} of {{count}}",
+    "tableError": "Unable to parse this table. Switch to Edit to see the source.",
+    "static": "Static preview. Scripts and external resources are disabled."
   }
 }

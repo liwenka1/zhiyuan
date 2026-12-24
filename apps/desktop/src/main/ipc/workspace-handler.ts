@@ -412,6 +412,42 @@ export function registerWorkspaceHandlers(): void {
     }, "FILE_READ_CHECK_FAILED")
   );
 
+  // Preview bytes never pass through the text APIs or become an editable save baseline.
+  handleAppIpc(
+    "file:readPreview",
+    wrapIpcHandlerWithEvent(async (event, filePath: string) => {
+      const { workspaceRevision } = getCallerWorkspaceScope(event);
+      const file = getWorkspaceEntryPath(event, filePath, "file:readPreview");
+      if (workspaceFileKind(file) !== "document") throw new Error("Unsupported preview");
+      const before = fs.lstatSync(file);
+      if (!before.isFile() || before.size > 64 * 1024 * 1024) throw new Error("Invalid or oversized document");
+      const handle = await fs.promises.open(
+        file,
+        fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
+      );
+      try {
+        const opened = await handle.stat();
+        if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.size !== before.size)
+          throw new Error("File changed");
+        const data = new Uint8Array(opened.size);
+        let offset = 0;
+        while (offset < data.length) {
+          const { bytesRead } = await handle.read(data, offset, data.length - offset, offset);
+          if (!bytesRead) throw new Error("File changed");
+          offset += bytesRead;
+        }
+        if (
+          getCallerWorkspaceScope(event).workspaceRevision !== workspaceRevision ||
+          getWorkspaceEntryPath(event, filePath, "file:readPreview") !== file
+        )
+          throw new Error("Workspace changed");
+        return data;
+      } finally {
+        await handle.close();
+      }
+    }, "FILE_PREVIEW_FAILED")
+  );
+
   // 读取文件（校验路径在工作区内）
   handleAppIpc("file:read", async (event, filePath: string) => {
     try {

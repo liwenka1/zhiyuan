@@ -14,7 +14,7 @@
   "showOtherFiles": "显示其他文件",
   "hideOtherFiles": "隐藏其他文件",
   "openInDefaultApp": "用系统默认应用打开",
-  "previewFailed": "无法预览此文件，可尝试用系统默认应用打开",
+  "previewFailed": "无法预览此文件",
   "newNote": "新建笔记",
   "createFromUrl": "从 URL 新建",
   "toggleFolderSidebar": "切换文件夹列表",
@@ -255,10 +255,21 @@
     "unsupported": "此文件暂不支持预览或编辑",
     "reason": "可以选择电脑上的应用打开这个文件。",
     "loading": "正在读取文件…",
-    "failed": "无法预览此文件",
     "invalid": "文件可能已损坏、加密，或超出本地预览限制。",
     "edit": "编辑",
     "preview": "预览",
-    "invalidText": "仅支持 8 MB 以内的 UTF-8 文本。无法安全读取时，原文件会保持不变。"
+    "invalidText": "仅支持 8 MB 以内的 UTF-8 文本。无法安全读取时，原文件会保持不变。",
+    "prev": "上一页",
+    "next": "下一页",
+    "page": "页码",
+    "smaller": "缩小",
+    "larger": "放大",
+    "fit": "适应宽度",
+    "sheet": "工作表",
+    "empty": "没有可显示的内容",
+    "truncated": "仅显示部分数据",
+    "rows": "第 {{start}}–{{end}} 行，共 {{count}} 行",
+    "tableError": "无法解析表格，请切换到编辑查看原文。",
+    "static": "静态预览，已禁用脚本和外部资源。"
   }
 }

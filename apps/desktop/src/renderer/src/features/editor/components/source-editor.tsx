@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { languages } from "@codemirror/language-data";
@@ -12,6 +12,9 @@ import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operati
 import { useWorkspaceMatch, useHasPendingMatch } from "../hooks/use-workspace-match";
 import { useEditorSearch } from "../hooks/use-editor-search";
 import { SearchPanel } from "./search-panel";
+
+import { FileLoading } from "./file-preview/file-unavailable";
+const SourcePreview = lazy(() => import("./file-preview/source-preview"));
 
 function useLanguage(file: string) {
   const [syntax, setSyntax] = useState<Extension>([]);
@@ -38,7 +41,10 @@ type Props = { file: Note; content: string; tools: HTMLElement | null; onChange?
 
 export function SourceEditor({ file, content, tools, onChange }: Props) {
   const { t } = useTranslation("note");
-  const [preview, setPreview] = useState(false);
+  const ext = extension(file.id);
+  const table = ext === "csv" || ext === "tsv";
+  const [preview, setPreview] = useState(table);
+  const rendered = preview && (table || ext === "html" || ext === "htm" || ext === "mdx");
   const [view, setView] = useState<EditorView | null>(null);
   const syntax = useLanguage(file.id);
   const [newline] = useState(() => content.match(/\r\n?|\n/)?.[0] ?? "\n");
@@ -95,27 +101,39 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
           </div>,
           tools
         )}
-      <SearchPanel search={search} />
-      <CodeMirror
-        className="h-full"
-        height="100%"
-        theme={theme === "dark" ? "dark" : "light"}
-        value={value}
-        readOnly={preview || loading || blocked}
-        extensions={extensions}
-        onCreateEditor={setView}
-        basicSetup={{ searchKeymap: false, lineNumbers: !preview, foldGutter: !preview, highlightActiveLine: !preview }}
-        onChange={(next) => {
-          if (
-            preview ||
-            isEditingBlocked() ||
-            useWorkspaceStore.getState().isLoading ||
-            useNoteStore.getState().selectedNoteId !== file.id
-          )
-            return;
-          onChange?.(newline === "\n" ? next : next.replaceAll("\n", newline));
-        }}
-      />
+      {rendered && (
+        <Suspense fallback={<FileLoading />}>
+          <SourcePreview source={content} ext={ext} />
+        </Suspense>
+      )}
+      <div className={rendered ? "hidden" : "h-full"}>
+        <SearchPanel search={search} />
+        <CodeMirror
+          className="h-full"
+          height="100%"
+          theme={theme === "dark" ? "dark" : "light"}
+          value={value}
+          readOnly={preview || loading || blocked}
+          extensions={extensions}
+          onCreateEditor={setView}
+          basicSetup={{
+            searchKeymap: false,
+            lineNumbers: !preview,
+            foldGutter: !preview,
+            highlightActiveLine: !preview
+          }}
+          onChange={(next) => {
+            if (
+              preview ||
+              isEditingBlocked() ||
+              useWorkspaceStore.getState().isLoading ||
+              useNoteStore.getState().selectedNoteId !== file.id
+            )
+              return;
+            onChange?.(newline === "\n" ? next : next.replaceAll("\n", newline));
+          }}
+        />
+      </div>
     </div>
   );
 }

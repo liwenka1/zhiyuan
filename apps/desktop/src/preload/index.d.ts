@@ -83,6 +83,7 @@ export interface WorkspaceAPI {
 // 文件 API 接口
 export interface FileAPI {
   canRead: (filePath: string) => Promise<IpcResultDTO<boolean>>;
+  readPreview: (filePath: string) => Promise<IpcResultDTO<Uint8Array>>;
   read: (filePath: string) => Promise<IpcResultDTO<{ content: string; mtime: number }>>;
   write: (filePath: string, content: string, expectedContent?: string) => Promise<IpcResultDTO<{ mtime: number }>>;
   create: (filePath: string, content: string) => Promise<IpcResultDTO<void>>;

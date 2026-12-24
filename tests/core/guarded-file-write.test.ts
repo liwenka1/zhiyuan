@@ -128,6 +128,23 @@ describe("editor writes against a shared on-disk baseline", () => {
     }
   });
 
+  it("reads exact document bytes only under the current workspace and within the preview budget", async () => {
+    const data = Buffer.from([0, 255, 4]);
+    const pdf = path.join(workspace, "book.pdf");
+    const outside = path.join(root, "book.pdf");
+    const preview = handlers.get("file:readPreview")!;
+    await fs.writeFile(pdf, data);
+    await fs.writeFile(outside, data);
+    expect(await preview(event, pdf)).toEqual({ ok: true, value: Uint8Array.from(data) });
+    for (const target of [outside, filePath, workspace]) expect((await preview(event, target)).ok).toBe(false);
+    await fs.truncate(pdf, 64 * 1024 * 1024 + 1);
+    expect((await preview(event, pdf)).ok).toBe(false);
+    await fs.writeFile(pdf, data);
+    const pending = preview(event, pdf);
+    caller.workspaceRevision++;
+    expect((await pending).ok).toBe(false);
+  });
+
   it("keeps binary attachments out of the text read and write APIs", async () => {
     const file = path.join(workspace, "cover.PNG");
     const original = Buffer.from([0xff, 0x00, 0x81]);
@@ -178,7 +195,14 @@ describe("editor writes against a shared on-disk baseline", () => {
     await fs.writeFile(document, "original");
     await fs.symlink(folder, alias, process.platform === "win32" ? "junction" : "dir");
     const redirected = path.join(alias, "guide.pdf");
-    for (const channel of ["shell:openWith", "shell:openPath", "file:copy", "file:rename", "file:delete"]) {
+    for (const channel of [
+      "file:readPreview",
+      "shell:openWith",
+      "shell:openPath",
+      "file:copy",
+      "file:rename",
+      "file:delete"
+    ]) {
       expect((await handlers.get(channel)!(event, redirected, path.join(workspace, "other.pdf"))).ok).toBe(false);
     }
     const script = path.join(workspace, "run.exe");
