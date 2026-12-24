@@ -146,6 +146,7 @@
     "allFiles": "所有文件"
   },
   "errors": {
+    "readNoteFailed": "无法读取笔记，请检查文件是否存在且可读",
     "noWorkspace": "未选择工作区，请先选择或创建工作区",
     "invalidName": "名称包含非法字符或不能作为文件名",
     "createNoteFailed": "创建笔记失败，请重试",

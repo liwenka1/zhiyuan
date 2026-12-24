@@ -61,7 +61,7 @@ vi.mock("@/stores", () => {
     })
   };
 });
-vi.mock("@/stores/note-store/loaders", () => ({ captureNoteLoadSnapshot: () => new Map() }));
+vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("@/stores/note-store/persistence", () => ({ flushAllDebouncedSaves: flushMock }));
 vi.mock("@/ipc", () => ({
   workspaceIpc: { scan: scanMock },

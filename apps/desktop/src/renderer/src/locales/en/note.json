@@ -151,6 +151,7 @@
     "allFiles": "All Files"
   },
   "errors": {
+    "readNoteFailed": "Could not read this note. Check that the file exists and is readable.",
     "noWorkspace": "No workspace selected, please choose or create one",
     "invalidName": "The name contains invalid characters or cannot be used as a file name",
     "createNoteFailed": "Failed to create note, please try again",

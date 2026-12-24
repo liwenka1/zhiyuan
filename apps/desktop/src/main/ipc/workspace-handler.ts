@@ -248,7 +248,9 @@ export function registerWorkspaceHandlers(): void {
   // 扫描工作区
   handleAppIpc(
     "workspace:scan",
-    wrapIpcHandlerWithEvent(async (event, workspacePath: string) => {
+    wrapIpcHandlerWithEvent(async (event, workspacePath: string, eagerIds: string[] = []) => {
+      if (!Array.isArray(eagerIds) || eagerIds.some((id) => typeof id !== "string"))
+        throw new Error("Invalid note list");
       const win = getCallerWindow(event);
       if (typeof workspacePath !== "string" || !workspacePath.trim()) {
         throw new Error("Invalid workspace path");
@@ -265,7 +267,7 @@ export function registerWorkspaceHandlers(): void {
       const scanToken = Symbol("workspace-scan");
       pendingWorkspaceScans.set(win.id, scanToken);
       try {
-        const data = await workspaceManager.scanWorkspace(workspacePath);
+        const data = await workspaceManager.scanWorkspace(workspacePath, new Set(eagerIds));
         if (pendingWorkspaceScans.get(win.id) !== scanToken || win.isDestroyed()) return null;
         // 只有扫描成功后才绑定工作区并启动文件监听。
         windowManager.setWorkspacePath(win.id, workspacePath);
@@ -277,6 +279,20 @@ export function registerWorkspaceHandlers(): void {
         }
       }
     }, "WORKSPACE_SCAN_FAILED")
+  );
+
+  handleAppIpc(
+    "workspace:read-search-batch",
+    wrapIpcHandlerWithEvent(async (event, expectedRoot: string, ids: string[]) => {
+      const scope = getCallerWorkspaceScope(event);
+      if ((scope.scannedWorkspacePath ?? scope.workspacePath) !== expectedRoot) throw new Error("Workspace changed");
+      const contents = await workspaceManager.readSearchBatch(scope.workspacePath, ids);
+      const current = getCallerWorkspaceScope(event);
+      if (current.workspaceRevision !== scope.workspaceRevision || current.workspacePath !== scope.workspacePath) {
+        throw new Error("Workspace changed");
+      }
+      return contents;
+    }, "SEARCH_READ_FAILED")
   );
 
   // 欢迎页拖入 Markdown 时，文件夹尚未进入“最近工作区”，先由主进程验证并批准该目录。

@@ -42,6 +42,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
     set((state) => {
       const target = state.notes.find((item) => item.id === noteId && item.filePath === filePath);
       if (!target) return;
+      delete target.deferred;
       target.content = content;
       target.github = parseGitHubMetadata(content);
       if (state.selectedNoteId === noteId) state.editorContent = content;
@@ -75,7 +76,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
       }
 
       const note = get().notes.find((n) => n.id === noteId);
-      if (!note) return;
+      if (!note || note.deferred) return;
 
       set((state) => {
         state.openNoteIds = state.openNoteIds.filter((id) => id !== noteId);
@@ -188,7 +189,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
       if (!selectedNoteId || isAttachment(selectedNoteId)) return;
       const workspacePath = useWorkspaceStore.getState().workspacePath;
       const note = get().notes.find((item) => item.id === selectedNoteId);
-      if (!note) return;
+      if (!note || note.deferred) return;
       const originalFilePath = note.filePath;
       const originalContent = note.content;
       const originalUpdatedAt = note.updatedAt;
@@ -397,6 +398,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         const content = stripGitHubMetadata(sourceContent);
         const newNote: Note = {
           ...note,
+          deferred: undefined,
           content,
           id: newNoteId,
           title: newTitle,

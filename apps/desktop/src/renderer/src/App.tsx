@@ -100,41 +100,43 @@ function App(): React.JSX.Element {
   };
 
   const openNote = useCallback(
-    (noteId: string, sessionToDismiss = settingsSession) => {
+    (noteId: string, sessionToDismiss = settingsSession, onOpened?: () => void) => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return false;
-      if (!openWorkspaceFile(noteId)) return false;
-      // Automatic opens retain the settings session in which the import started.
-      if (sessionToDismiss && activeSettingsSession.current === sessionToDismiss) {
-        dismissSettings();
-      }
-      return true;
+      return openWorkspaceFile(noteId, () => {
+        // Automatic opens retain the settings session in which the import started.
+        if (sessionToDismiss && activeSettingsSession.current === sessionToDismiss) dismissSettings();
+        onOpened?.();
+      });
     },
     [dismissSettings, settingsSession]
   );
 
   const openAndFocusNote = useCallback(
-    (noteId: string) => {
+    (noteId: string, onOpened?: () => void) => {
       const previousNote = document.activeElement?.closest("[data-active-note]");
-      if (useViewStore.getState().isPresentationMode || !openNote(noteId, activeSettingsSession.current)) return false;
-      window.dispatchEvent(new Event("app:clear-note-selection"));
-      const previousFocus = document.activeElement;
-      requestAnimationFrame(() => {
-        if (useNoteStore.getState().selectedNoteId !== noteId) return;
-        const note = document.querySelector<HTMLElement>("[data-active-note]");
-        // Hiding the previously focused note returns focus to the document body.
-        const focusLeftPreviousNote = document.activeElement === document.body && previousNote && previousNote !== note;
-        if (document.activeElement !== previousFocus && !focusLeftPreviousNote) return;
-        const editor = note?.querySelector<HTMLElement>(".cm-content");
-        const view = useViewStore.getState();
-        const editorCollapsed =
-          view.isSplitMode() && editor?.closest('[data-slot="resizable-panel"]')?.clientWidth === 0;
-        const destination =
-          !editor || view.isPreviewMode() || editorCollapsed
-            ? (note?.querySelector<HTMLElement>("[data-note-preview]") ?? note)
-            : editor;
-        destination?.focus({ preventScroll: true });
+      if (useViewStore.getState().isPresentationMode) return false;
+      return openNote(noteId, activeSettingsSession.current, () => {
+        onOpened?.();
+        window.dispatchEvent(new Event("app:clear-note-selection"));
+        const previousFocus = document.activeElement;
+        requestAnimationFrame(() => {
+          if (useNoteStore.getState().selectedNoteId !== noteId) return;
+          const note = document.querySelector<HTMLElement>("[data-active-note]");
+          // Hiding the previously focused note returns focus to the document body.
+          const focusLeftPreviousNote =
+            document.activeElement === document.body && previousNote && previousNote !== note;
+          if (document.activeElement !== previousFocus && !focusLeftPreviousNote) return;
+          const editor = note?.querySelector<HTMLElement>(".cm-content");
+          const view = useViewStore.getState();
+          const editorCollapsed =
+            view.isSplitMode() && editor?.closest('[data-slot="resizable-panel"]')?.clientWidth === 0;
+          const destination =
+            !editor || view.isPreviewMode() || editorCollapsed
+              ? (note?.querySelector<HTMLElement>("[data-note-preview]") ?? note)
+              : editor;
+          destination?.focus({ preventScroll: true });
+        });
       });
-      return true;
     },
     [openNote]
   );
@@ -343,14 +345,16 @@ function App(): React.JSX.Element {
               disabled={isOperationPending || isPresentationMode}
               onSelectFolder={revealFolder}
               onSelectNote={(id) => {
-                if (openAndFocusNote(id)) revealFolder(parentFolderId(id), false);
+                openAndFocusNote(id, () => revealFolder(parentFolderId(id), false));
               }}
               onSelectMatch={(match) => {
-                if (!openAndFocusNote(match.id)) return;
-                const view = useViewStore.getState();
-                if (view.isPreviewMode() || (view.isSplitMode() && !view.splitLayout[0])) view.setExclusiveMode("edit");
-                revealFolder(parentFolderId(match.id), false);
-                requestWorkspaceMatch(match);
+                openAndFocusNote(match.id, () => {
+                  const view = useViewStore.getState();
+                  if (view.isPreviewMode() || (view.isSplitMode() && !view.splitLayout[0]))
+                    view.setExclusiveMode("edit");
+                  revealFolder(parentFolderId(match.id), false);
+                  requestWorkspaceMatch(match);
+                });
               }}
             />
           )}

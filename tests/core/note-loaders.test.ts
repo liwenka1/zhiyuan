@@ -6,15 +6,16 @@ import type {
   NoteStoreState
 } from "../../apps/desktop/src/renderer/src/stores/note-store/types";
 
-const { getPinnedNotesMock, writeMock, workspaceState } = vi.hoisted(() => ({
+const { getPinnedNotesMock, writeMock, readMock, workspaceState } = vi.hoisted(() => ({
   getPinnedNotesMock: vi.fn(),
   writeMock: vi.fn(),
+  readMock: vi.fn(),
   workspaceState: { workspacePath: "/workspace" }
 }));
 
 vi.mock("@/ipc", () => ({
   configIpc: { getPinnedNotes: getPinnedNotesMock },
-  fileIpc: { write: writeMock }
+  fileIpc: { write: writeMock, read: readMock }
 }));
 vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
 vi.mock("@/lib/github-metadata", () => ({ parseGitHubMetadata: () => undefined }));
@@ -74,6 +75,62 @@ describe("workspace scan loading", () => {
     clearPendingSave("note.md");
     clearPendingSave("background.md");
     vi.useRealTimers();
+  });
+
+  it("coalesces simultaneous opens, does not save a placeholder and recovers from a read failure", async () => {
+    const { state, loaders, persistence } = createStore();
+    const stub = { ...note("cold.md", ""), deferred: { bytes: 4 } };
+    await loaders.loadFromFileSystem({ notes: [stub] }, "/workspace");
+    expect(getLastSavedContent("cold.md")).toBeUndefined();
+    persistence.updateNoteContentById("cold.md", "not an edit");
+    await expect(persistence.saveNoteToFileSystem("cold.md", "")).rejects.toThrow("unloaded");
+    expect(writeMock).not.toHaveBeenCalled();
+    readMock.mockRejectedValueOnce(new Error("unavailable"));
+    expect(await loaders.ensureNoteLoaded("cold.md")).toBeUndefined();
+    expect(state.notes[0].deferred).toBeTruthy();
+    readMock.mockResolvedValueOnce({ content: "body" });
+    const [first, second] = await Promise.all([
+      loaders.ensureNoteLoaded("cold.md"),
+      loaders.ensureNoteLoaded("cold.md")
+    ]);
+    expect(first).toBe(second);
+    expect(first?.deferred).toBeUndefined();
+    expect(first?.content).toBe("body");
+    expect(getLastSavedContent("cold.md")).toBe("body");
+    expect(readMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards a delayed body after a workspace switch or a watcher update", async () => {
+    const { state, loaders } = createStore();
+    state.notes = [{ ...note("late.md", ""), deferred: { bytes: 5 } }];
+    readMock.mockResolvedValue({ content: "stale" });
+    const pending = loaders.ensureNoteLoaded("late.md");
+    workspaceState.workspacePath = "/other";
+    expect(await pending).toBeUndefined();
+    expect(state.notes[0].content).toBe("");
+    workspaceState.workspacePath = "/workspace";
+    const next = loaders.ensureNoteLoaded("late.md");
+    state.notes = [note("late.md", "watcher")];
+    setLastSavedContent("late.md", "watcher");
+    expect((await next)?.content).toBe("watcher");
+    expect(getLastSavedContent("late.md")).toBe("watcher");
+  });
+
+  it("keeps an opened draft when an earlier metadata scan finishes", async () => {
+    const { state, get, loaders, persistence } = createStore();
+    state.notes = [{ ...note("background.md", ""), deferred: { bytes: 8 } }];
+    const before = captureNoteLoadSnapshot(get);
+    readMock.mockResolvedValue({ content: "original" });
+    await loaders.ensureNoteLoaded("background.md");
+    persistence.updateNoteContentById("background.md", "local edit");
+    await loaders.loadFromFileSystem(
+      { notes: [{ ...note("background.md", ""), deferred: { bytes: 8 } }] },
+      "/workspace",
+      before
+    );
+    expect(state.notes[0].content).toBe("local edit");
+    expect(state.notes[0].deferred).toBeUndefined();
+    expect(getLastSavedContent("background.md")).toBe("original");
   });
 
   it("keeps a debounced edit when editor and note content were updated together", async () => {

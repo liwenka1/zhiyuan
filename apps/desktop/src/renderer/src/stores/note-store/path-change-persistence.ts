@@ -15,7 +15,7 @@ export async function saveNoteBeforePathChange(
     snapshot?.notes === state.notes && snapshot.note.id === noteId
       ? snapshot.note
       : state.notes.find((item) => item.id === noteId);
-  if (!note?.filePath || isAttachment(noteId)) return;
+  if (!note?.filePath || note.deferred || isAttachment(noteId)) return;
   assertNoSaveConflict(note.filePath);
   const content = state.selectedNoteId === noteId ? state.editorContent : note.content;
   const savedContent = getLastSavedContent(noteId) ?? note.content;

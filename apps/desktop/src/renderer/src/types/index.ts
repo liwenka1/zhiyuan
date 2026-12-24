@@ -17,6 +17,7 @@ export interface Note {
   id: string;
   title: string;
   content: string;
+  deferred?: { bytes: number }; // 正文尚未读取时禁止编辑、导出或写回占位内容
   fileName?: string; // 文件名
   filePath?: string; // 文件路径
   folderId?: string | null; // 直接父目录的相对路径，未设置时表示根目录

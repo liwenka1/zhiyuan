@@ -18,6 +18,7 @@
     "selectFailed": "Failed to select workspace, please try again"
   },
   "workspaceSearch": {
+    "unreadable": "Could not read {{count}} notes",
     "all": "All",
     "content": "Content",
     "attachments": "Attachments",

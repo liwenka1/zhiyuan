@@ -86,7 +86,8 @@ export const workspaceApi = {
    * 扫描工作区
    */
   scan: (
-    workspacePath: string
+    workspacePath: string,
+    eagerIds?: string[]
   ): Promise<
     IpcResultDTO<{
       folders: WorkspaceFolderInfo[];
@@ -94,6 +95,7 @@ export const workspaceApi = {
         id: string;
         title: string;
         content: string;
+        deferred?: { bytes: number };
         fileName: string;
         filePath: string;
         folderId: string | null;
@@ -101,7 +103,10 @@ export const workspaceApi = {
         updatedAt: string;
       }>;
     } | null>
-  > => ipcRenderer.invoke("workspace:scan", workspacePath),
+  > => ipcRenderer.invoke("workspace:scan", workspacePath, eagerIds),
+
+  readSearchBatch: (workspacePath: string, ids: string[]): Promise<IpcResultDTO<(string | null)[]>> =>
+    ipcRenderer.invoke("workspace:read-search-batch", workspacePath, ids),
 
   /**
    * 验证并批准从系统拖入的 Markdown 文件所在目录

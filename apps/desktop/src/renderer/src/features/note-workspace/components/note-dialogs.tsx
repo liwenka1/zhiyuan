@@ -1,10 +1,10 @@
 import { isAttachment } from "@shared/workspace-files";
-import { captureNoteLoadSnapshot } from "@/stores/note-store/loaders";
+import { captureNoteLoadSnapshot, scanNoteWorkspace } from "@/stores/note-store/loaders";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { InputDialog } from "@/components/input-dialog";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
-import { workspaceIpc, watcherIpc, rssIpc, urlIpc } from "@/ipc";
+import { watcherIpc, rssIpc, urlIpc } from "@/ipc";
 
 interface NoteDialogsProps {
   onOpenNote: (noteId: string) => void;
@@ -110,7 +110,7 @@ export function NoteDialogs({
         return;
       }
       const beforeScan = captureNoteLoadSnapshot(useNoteStore.getState);
-      const data = await workspaceIpc.scan(workspacePath);
+      const data = await scanNoteWorkspace(workspacePath, useNoteStore.getState);
       if (!isCurrentWorkspace()) {
         toast.dismiss(toastId);
         return;
@@ -158,7 +158,7 @@ export function NoteDialogs({
         return;
       }
       const beforeScan = captureNoteLoadSnapshot(useNoteStore.getState);
-      const data = await workspaceIpc.scan(workspacePath);
+      const data = await scanNoteWorkspace(workspacePath, useNoteStore.getState);
       if (!isCurrentWorkspace()) {
         toast.dismiss(toastId);
         return;

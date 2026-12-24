@@ -1,11 +1,11 @@
-import { captureNoteLoadSnapshot } from "@/stores/note-store/loaders";
+import { captureNoteLoadSnapshot, scanNoteWorkspace } from "@/stores/note-store/loaders";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { flushAllDebouncedSaves } from "@/stores/note-store/persistence";
 import { isEditingBlocked, useOperationStore, waitForFileOperations } from "@/stores/note-store/operation-guard";
 import { normalizeWorkspacePath } from "@/lib/workspace-paths";
-import { workspaceIpc, fileIpc, folderIpc } from "@/ipc";
+import { fileIpc, folderIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
 
 /**
@@ -55,7 +55,7 @@ export function useWorkspaceInit() {
         )
           return;
         const beforeScan = captureNoteLoadSnapshot(useNoteStore.getState);
-        const data = await workspaceIpc.scan(workspacePath);
+        const data = await scanNoteWorkspace(workspacePath, useNoteStore.getState);
         if (
           scanGeneration !== scanGenerationRef.current ||
           useWorkspaceStore.getState().workspacePath !== workspacePath
@@ -135,13 +135,18 @@ export function useWorkspaceInit() {
       if (pendingLoad?.paths === pendingFilePaths) {
         if (pendingLoad.loading) return;
       } else {
-        const missing = pendingFilePaths.filter((filePath) => !notesByPath.has(normalizeWorkspacePath(filePath)));
+        const missing = pendingFilePaths.filter((filePath) => {
+          const target = notesByPath.get(normalizeWorkspacePath(filePath));
+          return !target || target.deferred;
+        });
         if (missing.length > 0) {
           const load = { paths: pendingFilePaths, loading: true };
           pendingOpenLoadRef.current = load;
           const rootLength = normalizeWorkspacePath(workspacePath).length;
           void Promise.allSettled(
             missing.map((filePath) => {
+              const target = notesByPath.get(normalizeWorkspacePath(filePath));
+              if (target?.deferred) return noteStore.ensureNoteLoaded(target.id);
               const relativePath = normalizeWorkspacePath(filePath).slice(rootLength + 1);
               return noteStore.handleFileAddedEvent(relativePath, filePath);
             })
@@ -156,7 +161,7 @@ export function useWorkspaceInit() {
       const remaining: string[] = [];
       for (const filePath of pendingFilePaths) {
         const target = notesByPath.get(normalizeWorkspacePath(filePath));
-        if (!target) continue;
+        if (!target || target.deferred) continue;
         if (useNoteStore.getState().selectedNoteId !== target.id) selectNote(target.id);
         if (useNoteStore.getState().selectedNoteId !== target.id) remaining.push(filePath);
       }

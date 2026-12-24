@@ -18,6 +18,7 @@ const { handlers, caller, saveDialog, showMessageBox } = vi.hoisted(() => ({
   showMessageBox: vi.fn(),
   caller: {
     workspacePath: "",
+    workspaceRevision: 1,
     scannedWorkspacePath: "",
     rendererUrl: "file:///index.html",
     window: { webContents: {} as object }
@@ -65,6 +66,42 @@ describe("editor writes against a shared on-disk baseline", () => {
     caller.scannedWorkspacePath = workspace;
     saveDialog.mockReset();
     showMessageBox.mockReset();
+  });
+
+  it("reads search batches only from eligible Markdown in the bound workspace", async () => {
+    const read = handlers.get("workspace:read-search-batch")! as unknown as (
+      event: Electron.IpcMainInvokeEvent,
+      root: string,
+      ids: string[]
+    ) => Promise<IpcResultDTO<(string | null)[]>>;
+    await fs.mkdir(path.join(workspace, "nested"));
+    await fs.writeFile(path.join(workspace, "nested", "empty.md"), "");
+    expect(await read(event, workspace, ["nested/empty.md", "gone.md", "note.md"])).toEqual({
+      ok: true,
+      value: ["", null, "original"]
+    });
+    expect(await read(event, root, ["note.md"])).toMatchObject({ ok: false });
+    for (const invalid of [
+      "../note.md",
+      "nested/../note.md",
+      "nested//file.md",
+      ".git/secret.md",
+      "dist/file.md",
+      "private.png",
+      ".private.md",
+      filePath
+    ]) {
+      expect(await read(event, workspace, [invalid])).toMatchObject({ ok: false });
+    }
+    expect(await read(event, workspace, Array(257).fill("note.md"))).toMatchObject({ ok: false });
+    const outside = path.join(root, "outside");
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, "file.md"), "private");
+    await fs.symlink(outside, path.join(workspace, "link"), process.platform === "win32" ? "junction" : "dir");
+    expect(await read(event, workspace, ["link/file.md"])).toEqual({ ok: true, value: [null] });
+    const pending = read(event, workspace, ["note.md"]);
+    caller.workspaceRevision++;
+    expect(await pending).toMatchObject({ ok: false, error: { code: "SEARCH_READ_FAILED" } });
   });
 
   it("keeps binary attachments out of the text read and write APIs", async () => {

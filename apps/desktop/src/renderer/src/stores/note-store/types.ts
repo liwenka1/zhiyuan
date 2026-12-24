@@ -25,6 +25,7 @@ export type NoteLoadSnapshot = ReadonlyMap<string, { content: string; savedConte
 
 export interface NoteStore extends NoteStoreState {
   setNotes: (notes: Note[]) => void;
+  ensureNoteLoaded: (noteId: string) => Promise<Note | undefined>;
   selectNote: (noteId: string) => void;
   createNote: (folderId?: string, title?: string) => Promise<string | undefined>;
   updateNoteContent: (content: string) => void;

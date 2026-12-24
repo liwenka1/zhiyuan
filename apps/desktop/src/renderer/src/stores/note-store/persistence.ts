@@ -38,8 +38,9 @@ export function recordSaveConflict(
   setSaveConflict({ noteId, filePath, localContent, diskContent });
 }
 
-export function setLastSavedContent(noteId: string, content: string): void {
-  lastSavedContents.set(noteId, content);
+export function setLastSavedContent(noteId: string, content: string | undefined): void {
+  if (content === undefined) lastSavedContents.delete(noteId);
+  else lastSavedContents.set(noteId, content);
 }
 
 export function getLastSavedContent(noteId: string): string | undefined {
@@ -197,7 +198,9 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
       const { selectedNoteId } = get();
       if (!selectedNoteId || isAttachment(selectedNoteId)) return;
-      const previousContent = get().notes.find((note) => note.id === selectedNoteId)?.content ?? get().editorContent;
+      const selected = get().notes.find((note) => note.id === selectedNoteId);
+      if (selected?.deferred) return;
+      const previousContent = selected?.content ?? get().editorContent;
 
       set((state) => {
         state.editorContent = content;
@@ -219,7 +222,9 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
     updateNoteContentById: (noteId, content) => {
       if (isAttachment(noteId)) return;
       if (useWorkspaceStore.getState().isLoading || useOperationStore.getState().fileOperationCount > 0) return;
-      const previousContent = get().notes.find((note) => note.id === noteId)?.content ?? content;
+      const previous = get().notes.find((note) => note.id === noteId);
+      if (previous?.deferred) return;
+      const previousContent = previous?.content ?? content;
       set((state) => {
         const note = state.notes.find((n) => n.id === noteId);
         if (note) {
@@ -245,6 +250,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
       try {
         assertNoSaveConflict(filePath);
         const note = get().notes.find((item) => item.id === noteId && item.filePath === filePath);
+        if (note?.deferred) throw new Error("Cannot save an unloaded note");
         const expectedContent =
           pendingContents.get(filePath)?.expectedContent ?? getLastSavedContent(noteId) ?? note?.content;
         if (expectedContent === undefined) throw new Error("The file has no saved baseline");

@@ -13,7 +13,11 @@ export const workspaceIpc = {
 
   getCurrent: async () => unwrapIpcResult(await window.api.workspace.getCurrent()),
 
-  scan: async (workspacePath: string) => unwrapIpcResult(await window.api.workspace.scan(workspacePath)),
+  scan: async (workspacePath: string, eagerIds?: string[]) =>
+    unwrapIpcResult(await window.api.workspace.scan(workspacePath, eagerIds)),
+
+  readSearchBatch: async (workspacePath: string, ids: string[]) =>
+    unwrapIpcResult(await window.api.workspace.readSearchBatch(workspacePath, ids)),
 
   approveDroppedFile: async (filePath: string) =>
     unwrapIpcResult(await window.api.workspace.approveDroppedFile(filePath)),

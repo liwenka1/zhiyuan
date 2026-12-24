@@ -51,13 +51,18 @@ export interface WorkspaceAPI {
   }) => Promise<IpcResultDTO<{ filePath: string; workspacePath: string } | null>>;
   getCurrent: () => Promise<IpcResultDTO<string | null>>;
   beginSwitch: (workspacePath: string | null) => Promise<IpcResultDTO<void>>;
-  scan: (workspacePath: string) => Promise<
+  readSearchBatch: (workspacePath: string, ids: string[]) => Promise<IpcResultDTO<(string | null)[]>>;
+  scan: (
+    workspacePath: string,
+    eagerIds?: string[]
+  ) => Promise<
     IpcResultDTO<{
       folders: WorkspaceFolderInfo[];
       notes: Array<{
         id: string;
         title: string;
         content: string;
+        deferred?: { bytes: number };
         fileName: string;
         filePath: string;
         folderId: string | null;

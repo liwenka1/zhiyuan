@@ -110,6 +110,26 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it("keeps the latest selection when an earlier Markdown read finishes late", async () => {
+  const slow = { ...file("slow.md"), deferred: { bytes: 4 } };
+  useNoteStore.setState({ notes: [slow, draft], selectedNoteId: null, openNoteIds: [] });
+  let resolve!: (value: { content: string; mtime: number }) => void;
+  vi.mocked(fileIpc.read).mockReturnValueOnce(
+    new Promise((r) => {
+      resolve = r;
+    })
+  );
+  const afterOpen = vi.fn();
+  expect(openWorkspaceFile(slow.id, afterOpen)).toBe(true);
+  expect(useNoteStore.getState().selectedNoteId).toBeNull();
+  expect(openWorkspaceFile(draft.id)).toBe(true);
+  resolve({ content: "slow", mtime: 1 });
+  await vi.waitFor(() => expect(useNoteStore.getState().notes[0].content).toBe("slow"));
+  expect(useNoteStore.getState().selectedNoteId).toBe(draft.id);
+  expect(useNoteStore.getState().editorContent).toBe(draft.content);
+  expect(afterOpen).not.toHaveBeenCalled();
+});
+
 it("toggles the list next to URL creation, remembers it and counts only displayed entries", async () => {
   function TestList() {
     const data = useNoteData();

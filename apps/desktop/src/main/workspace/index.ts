@@ -31,6 +31,7 @@ export interface NoteInfo {
   id: string;
   title: string;
   content: string;
+  deferred?: { bytes: number };
   fileName: string;
   filePath: string;
   folderId: string | null;
@@ -137,7 +138,10 @@ export const workspaceManager = {
   /**
    * 扫描工作区，按相对路径记录各层目录及笔记
    */
-  async scanWorkspace(workspacePath: string): Promise<{
+  async scanWorkspace(
+    workspacePath: string,
+    eagerIds?: ReadonlySet<string>
+  ): Promise<{
     folders: WorkspaceFolderInfo[];
     notes: NoteInfo[];
   }> {
@@ -170,7 +174,7 @@ export const workspaceManager = {
           (entry) => !entry.name.startsWith(".") && entry.isFile() && workspaceFileKind(entry.name)
         );
         const loadedNotes = await mapWithConcurrency(fileEntries, NOTE_READ_CONCURRENCY, (entry) =>
-          this.loadNote(path.join(directoryPath, entry.name), folder?.id ?? null, workspacePath, root)
+          this.loadNote(path.join(directoryPath, entry.name), folder?.id ?? null, workspacePath, root, eagerIds)
         );
         for (const note of loadedNotes) {
           if (note) {
@@ -215,7 +219,8 @@ export const workspaceManager = {
     filePath: string,
     folderId: string | null,
     workspacePath: string,
-    root?: string
+    root?: string,
+    eagerIds?: ReadonlySet<string>
   ): Promise<NoteInfo | null> {
     try {
       const stats = await fs.promises.lstat(filePath);
@@ -227,11 +232,13 @@ export const workspaceManager = {
       const expected = path.join(root ?? (await fs.promises.realpath(workspacePath)), relative);
       if ((await fs.promises.realpath(filePath)) !== expected) return null;
       const id = relative.split(path.sep).join("/");
-      if (isAttachment(fileName)) {
-        // Attachments share the file index, never the Markdown content cache.
+      const attachment = isAttachment(fileName);
+      if (attachment || (eagerIds && !eagerIds.has(id))) {
+        // A deferred body is never a saved empty document. Zero-byte Markdown also has to be opened first.
         return {
           id,
-          title: fileName,
+          title: attachment ? fileName : fileName.replace(/\.md$/i, ""),
+          ...(!attachment && { deferred: { bytes: stats.size } }),
           fileName,
           filePath,
           folderId,
@@ -314,6 +321,40 @@ export const workspaceManager = {
     } catch {
       return null;
     }
+  },
+
+  /** Read search candidates without adding them to the editor or following redirected children. */
+  async readSearchBatch(root: string, ids: string[]): Promise<(string | null)[]> {
+    if (!Array.isArray(ids) || ids.length > 256) throw new Error("Invalid batch size");
+    const entries = ids.map((id) => {
+      if (
+        typeof id !== "string" ||
+        id.includes("\0") ||
+        path.isAbsolute(id) ||
+        (path.sep === "\\" && /[\\:]/.test(id))
+      ) {
+        throw new Error("Invalid note path");
+      }
+      const segments = id.split("/");
+      const name = segments.pop();
+      if (
+        !name ||
+        name.startsWith(".") ||
+        workspaceFileKind(name) !== "markdown" ||
+        segments.length > MAX_WORKSPACE_DEPTH ||
+        segments.some((segment) => !segment || isIgnoredWorkspaceDirectory(segment))
+      ) {
+        throw new Error("Invalid search candidate");
+      }
+      const file = path.join(root, id);
+      if (path.relative(root, file).split(path.sep).join("/") !== id) throw new Error("Invalid note path");
+      return { file, folderId: segments.join("/") || null };
+    });
+    return mapWithConcurrency(
+      entries,
+      NOTE_READ_CONCURRENCY,
+      async ({ file, folderId }) => (await this.loadNote(file, folderId, root, root))?.content ?? null
+    );
   },
 
   /**

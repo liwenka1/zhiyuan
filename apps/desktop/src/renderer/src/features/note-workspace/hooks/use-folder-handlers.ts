@@ -1,9 +1,9 @@
-import { captureNoteLoadSnapshot } from "@/stores/note-store/loaders";
+import { captureNoteLoadSnapshot, scanNoteWorkspace } from "@/stores/note-store/loaders";
 import { useFolderStore, useWorkspaceStore, useNoteStore } from "@/stores";
 import { joinWorkspacePath, resolveFolderAbsolutePath, resolveFolderRelativePath } from "@/lib/workspace-paths";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { workspaceIpc, watcherIpc, folderIpc, shellIpc, rssIpc, configIpc } from "@/ipc";
+import { watcherIpc, folderIpc, shellIpc, rssIpc, configIpc } from "@/ipc";
 import { exportIpc } from "@/ipc/export";
 import { flushAllDebouncedSaves } from "@/stores/note-store/persistence";
 
@@ -115,7 +115,7 @@ export function useFolderHandlers({
         return;
       }
       const beforeScan = captureNoteLoadSnapshot(useNoteStore.getState);
-      const data = await workspaceIpc.scan(workspacePath);
+      const data = await scanNoteWorkspace(workspacePath, useNoteStore.getState);
       if (!isCurrentWorkspace()) {
         toast.dismiss(toastId);
         return;
@@ -246,7 +246,7 @@ export function useFolderHandlers({
       await folderIpc.delete(folderPath);
       if (!isCurrentWorkspace()) return;
       const beforeScan = captureNoteLoadSnapshot(useNoteStore.getState);
-      const data = await workspaceIpc.scan(workspacePath);
+      const data = await scanNoteWorkspace(workspacePath, useNoteStore.getState);
       if (!isCurrentWorkspace()) return;
       if (!data) throw new Error("Workspace is already open in another window");
       setFolders(data.folders);

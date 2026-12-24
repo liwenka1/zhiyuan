@@ -187,7 +187,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
             continue;
           }
           // Read before deciding: dirty notes can also receive their own save notifications.
-          if (content === currentSavedContent || isOwnSaveContent(fullPath, content)) return;
+          if ((!currentNote.deferred && content === currentSavedContent) || isOwnSaveContent(fullPath, content)) return;
           const currentDisplayedContent =
             current.selectedNoteId === filePath ? current.editorContent : currentNote.content;
           if (
@@ -203,6 +203,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
           set((state) => {
             const targetNote = state.notes.find((n) => n.id === filePath);
             if (targetNote) {
+              delete targetNote.deferred;
               targetNote.content = content;
               targetNote.updatedAt = new Date().toISOString();
               targetNote.github = parseGitHubMetadata(content);

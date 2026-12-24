@@ -3,10 +3,28 @@ import type { NoteLoadSnapshot, NoteStoreGet, NoteStoreSet } from "./types";
 import type { Note } from "@/types";
 import { parseGitHubMetadata } from "@/lib/github-metadata";
 import { useWorkspaceStore } from "../use-workspace-store";
-import { configIpc } from "@/ipc";
+import { configIpc, fileIpc, workspaceIpc } from "@/ipc";
+import { getWorkspaceRelativePath } from "@/lib/workspace-paths";
+import { toast } from "sonner";
+import i18n from "@/lib/i18n";
 import { getLastSavedContent, hasPendingSave, setLastSavedContent } from "./persistence";
 
+// Subsequent scans refresh already opened documents. Never transfer bodies from the previous workspace.
+export function scanNoteWorkspace(workspacePath: string, get: NoteStoreGet) {
+  const eagerIds = get()
+    .notes.filter(
+      (note) =>
+        !note.deferred &&
+        !isAttachment(note.id) &&
+        note.filePath &&
+        getWorkspaceRelativePath(workspacePath, note.filePath) === note.id
+    )
+    .map((note) => note.id);
+  return eagerIds.length ? workspaceIpc.scan(workspacePath, eagerIds) : workspaceIpc.scan(workspacePath);
+}
+
 function hasLocalEdits(note: Note, content: string): boolean {
+  if (note.deferred) return false;
   const lastSavedContent = getLastSavedContent(note.id);
   return Boolean(
     (note.filePath && hasPendingSave(note.filePath)) || (lastSavedContent !== undefined && content !== lastSavedContent)
@@ -46,7 +64,47 @@ export function captureNoteLoadSnapshot(get: NoteStoreGet): NoteLoadSnapshot {
 }
 
 export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
+  const pending = new Map<string, { token: NonNullable<Note["deferred"]>; read: Promise<Note | undefined> }>();
   return {
+    ensureNoteLoaded: async (noteId: string): Promise<Note | undefined> => {
+      const note = get().notes.find((item) => item.id === noteId);
+      if (!note?.deferred) return note;
+      const { workspacePath, revision, isLoading } = useWorkspaceStore.getState();
+      if (!workspacePath || isLoading || !note.filePath) return;
+      const token = note.deferred;
+      const existing = pending.get(noteId);
+      if (existing?.token === token) return existing.read;
+      const currentNote = () => {
+        const current = useWorkspaceStore.getState();
+        if (current.workspacePath !== workspacePath || current.revision !== revision || current.isLoading) return;
+        return get().notes.find((item) => item.id === noteId && item.filePath === note.filePath);
+      };
+      const read = fileIpc
+        .read(note.filePath)
+        .then(({ content }) => {
+          // Watcher delivery, a new scan or a workspace switch may supersede a slow read.
+          const current = currentNote();
+          if (!current || current.deferred !== token) return current?.deferred ? undefined : current;
+          setLastSavedContent(noteId, content);
+          set((state) => {
+            const target = state.notes.find((item) => item.id === noteId)!;
+            delete target.deferred;
+            target.content = content;
+            target.github = parseGitHubMetadata(content);
+          });
+          return currentNote();
+        })
+        .catch(() => {
+          if (currentNote()?.deferred === token) toast.error(i18n.t("note:errors.readNoteFailed"));
+          return undefined;
+        })
+        .finally(() => {
+          if (pending.get(noteId)?.token === token) pending.delete(noteId);
+        });
+      pending.set(noteId, { token, read });
+      return read;
+    },
+
     loadFromFileSystem: async (
       data: { notes: Note[] },
       expectedWorkspacePath?: string,
@@ -76,10 +134,19 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
       const notesWithPinState: Note[] = scannedNotes.map((note) => {
         if (isAttachment(note.id)) return note;
         const existingNote = currentNotes.get(note.id);
+        if (note.deferred) {
+          // A note can finish opening while a refresh is in flight. Keep the real body and its baseline.
+          if (existingNote && !existingNote.deferred && existingNote.filePath === note.filePath) {
+            return { ...existingNote, isPinned: pinnedNoteIdSet.has(note.id) };
+          }
+          setLastSavedContent(note.id, undefined);
+          return { ...note, isPinned: pinnedNoteIdSet.has(note.id) };
+        }
         const localContent =
           current.selectedNoteId === note.id ? current.editorContent : (existingNote?.content ?? note.content);
         const preserveLocalContent = Boolean(
           existingNote &&
+          !existingNote.deferred &&
           note.filePath &&
           existingNote.filePath === note.filePath &&
           shouldPreserveContent(existingNote, localContent, initialFileStates, Boolean(beforeScan))
@@ -102,7 +169,7 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
       const scannedIds = new Set(scannedNotes.map((note) => note.id));
       const workspacePrefix = workspacePath ? `${workspacePath.replaceAll("\\", "/").replace(/\/+$/, "")}/` : null;
       for (const note of current.notes) {
-        if (scannedIds.has(note.id) || !note.filePath || !workspacePrefix) continue;
+        if (scannedIds.has(note.id) || note.deferred || !note.filePath || !workspacePrefix) continue;
         if (!note.filePath.replaceAll("\\", "/").startsWith(workspacePrefix)) continue;
         const content = current.selectedNoteId === note.id ? current.editorContent : note.content;
         if (shouldPreserveContent(note, content, initialFileStates, Boolean(beforeScan))) {
@@ -113,6 +180,11 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
       }
 
       const availableIds = new Set(notesWithPinState.map((note) => note.id));
+      for (const old of current.notes) {
+        if (!availableIds.has(old.id) && !(old.filePath && hasPendingSave(old.filePath))) {
+          setLastSavedContent(old.id, undefined);
+        }
+      }
       const selectedNoteId =
         current.selectedNoteId && availableIds.has(current.selectedNoteId) ? current.selectedNoteId : null;
       const currentSelected = selectedNoteId ? current.notes.find((note) => note.id === selectedNoteId) : undefined;

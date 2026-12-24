@@ -18,6 +18,7 @@
     "selectFailed": "选择工作区失败，请重试"
   },
   "workspaceSearch": {
+    "unreadable": "有 {{count}} 篇笔记无法读取",
     "all": "全部",
     "content": "正文",
     "attachments": "附件",

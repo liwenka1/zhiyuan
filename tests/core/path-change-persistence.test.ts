@@ -385,6 +385,20 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     expect(await fileSystem.exists(oldPath)).toBe(false);
   });
 
+  it("moves an unopened subtree without reading or overwriting its bodies", async () => {
+    const original = await addNote("folder/child/a.md", false);
+    harness.state.notes[0].content = "";
+    harness.state.notes[0].deferred = { bytes: 8 };
+    await useFolderStore.getState().renameFolder("folder", "moved", "dest");
+    expect(ipc.read).not.toHaveBeenCalled();
+    expect(ipc.write).not.toHaveBeenCalled();
+    const changed = harness.state.notes[0];
+    expect(changed.id).toBe("dest/moved/child/a.md");
+    expect(changed.deferred?.bytes).toBe(8);
+    expect(await fs.readFile(changed.filePath!, "utf8")).toBe("original");
+    expect(await fileSystem.exists(original)).toBe(false);
+  });
+
   it("renames a directory with a clean nested note without writing the stale editor", async () => {
     const oldPath = await addNote("folder/child/a.md");
     await fs.writeFile(oldPath, "external nested draft");

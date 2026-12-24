@@ -62,6 +62,29 @@ describe("workspace scanning", () => {
     ]);
   });
 
+  it("indexes unopened Markdown without reading bodies, including genuine empty files", async () => {
+    await mkdir(path.join(workspacePath, "drafts"));
+    await writeFile(path.join(workspacePath, "drafts", "plan.md"), "京都");
+    await writeFile(path.join(workspacePath, "empty.md"), "");
+    await writeFile(path.join(workspacePath, "image.png"), "binary");
+    const read = vi.spyOn(fs.promises, "readFile");
+    const initial = await workspaceManager.scanWorkspace(workspacePath, new Set());
+    expect(read).not.toHaveBeenCalled();
+    const lookup = new Map(initial.notes.map((note) => [note.id, note]));
+    expect(lookup.get("drafts/plan.md")).toMatchObject({
+      title: "plan",
+      folderId: "drafts",
+      content: "",
+      deferred: { bytes: 6 }
+    });
+    expect(lookup.get("empty.md")?.deferred).toEqual({ bytes: 0 });
+    expect(lookup.get("image.png")?.deferred).toBeUndefined();
+    const refreshed = await workspaceManager.scanWorkspace(workspacePath, new Set(["drafts/plan.md"]));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(refreshed.notes.find((n) => n.id === "drafts/plan.md")?.content).toBe("京都");
+    expect(refreshed.notes.find((n) => n.id === "empty.md")?.deferred).toEqual({ bytes: 0 });
+  });
+
   it("indexes supported attachments without decoding them or including hidden and executable files", async () => {
     const files = ["图.PNG", "audio.mp3", "video.WeBM", "report.pdf", "data.xlsx", "data.7z"];
     for (const name of [...files, ".hidden.jpg", "run.exe", "run.js"]) {

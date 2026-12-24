@@ -276,7 +276,9 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
 
       const movedNotes = useNoteStore
         .getState()
-        .notes.filter((note) => !isAttachment(note.id) && note.filePath?.startsWith(newFolderPathPrefix));
+        .notes.filter(
+          (note) => !note.deferred && !isAttachment(note.id) && note.filePath?.startsWith(newFolderPathPrefix)
+        );
       const reads: PromiseSettledResult<Awaited<ReturnType<typeof fileIpc.read>>>[] = [];
       for (let start = 0; start < movedNotes.length; start += 24) {
         if (!isCurrentWorkspaceReady(workspacePath)) return;

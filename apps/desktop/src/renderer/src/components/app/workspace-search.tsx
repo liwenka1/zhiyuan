@@ -84,9 +84,10 @@ function WorkspaceSearchInput({
   const open = !disabled && (!!term || history);
   const scopedNotes = useMemo(() => (scope ? notes.filter((note) => inFolder(note.id, scope)) : notes), [notes, scope]);
   const bodyQuery = filter === "all" || filter === "content" ? term : "";
-  const content = useContentSearch(scopedNotes, bodyQuery);
-  const searching = !!bodyQuery && content === null;
-  const groups = useMemo<SearchGroup[]>(() => {
+  const result = useContentSearch(scopedNotes, bodyQuery);
+  const content = result?.matches ?? null;
+  const searching = !!bodyQuery && !result?.complete;
+  const nameGroups = useMemo<SearchGroup[]>(() => {
     if (!term) return [];
     const result: SearchGroup[] = [];
     if (filter !== "content") {
@@ -107,9 +108,15 @@ function WorkspaceSearchInput({
       if (matches.files.length) result.push({ id: "files", items: matches.files });
       if (matches.filesFirst) result.reverse();
     }
-    if (bodyQuery && content?.length) result.push({ id: "content", items: content.slice(0, CONTENT_LIMIT) });
     return result;
-  }, [folders, scopedNotes, filter, scope, term, query, bodyQuery, content]);
+  }, [folders, scopedNotes, filter, scope, term, query]);
+  const groups = useMemo<SearchGroup[]>(
+    () =>
+      bodyQuery && content?.length
+        ? [...nameGroups, { id: "content", items: content.slice(0, CONTENT_LIMIT) }]
+        : nameGroups,
+    [nameGroups, bodyQuery, content]
+  );
 
   const close = () => {
     setQuery("");
@@ -286,9 +293,11 @@ function WorkspaceSearchInput({
               <Autocomplete.Empty className="text-muted-foreground px-3 py-6 text-center text-sm empty:hidden">
                 {searching
                   ? t("workspaceSearch.loading")
-                  : filter === "content"
-                    ? t("workspaceSearch.empty")
-                    : t("workspaceSearch.noResults")}
+                  : result?.unreadable
+                    ? t("workspaceSearch.unreadable", { count: result.unreadable })
+                    : filter === "content"
+                      ? t("workspaceSearch.empty")
+                      : t("workspaceSearch.noResults")}
               </Autocomplete.Empty>
             )}
             <Autocomplete.List
@@ -358,9 +367,11 @@ function WorkspaceSearchInput({
                 <span className="mr-auto truncate">
                   {searching && groups.length > 0
                     ? t("workspaceSearch.loading")
-                    : content && content.length > CONTENT_LIMIT
-                      ? t("workspaceSearch.more", { count: CONTENT_LIMIT })
-                      : null}
+                    : result?.unreadable && groups.length
+                      ? t("workspaceSearch.unreadable", { count: result.unreadable })
+                      : content && content.length > CONTENT_LIMIT
+                        ? t("workspaceSearch.more", { count: CONTENT_LIMIT })
+                        : null}
                 </span>
                 <span className="shrink-0">↑ ↓ {t("workspaceSearch.navigate")}</span>
                 <span className="shrink-0">↵ {t("workspaceSearch.open")}</span>

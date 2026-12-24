@@ -19,7 +19,8 @@ const exporter = vi.hoisted(() => ({
   isCopyingFullText: false
 }));
 vi.mock("@/features/export", () => ({ useNoteExport: () => exporter }));
-vi.mock("@/ipc", () => ({ workspaceIpc: {}, fileIpc: {}, configIpc: {}, shellIpc: {}, githubIpc: {} }));
+const read = vi.hoisted(() => vi.fn());
+vi.mock("@/ipc", () => ({ workspaceIpc: {}, fileIpc: { read }, configIpc: {}, shellIpc: {}, githubIpc: {} }));
 vi.mock("@/components/ui/scroll-area", () => ({ ScrollArea: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
@@ -116,6 +117,31 @@ async function openMenu(entry: (typeof entries)[number]) {
 function exportItems() {
   return [...document.querySelectorAll<HTMLElement>('[data-slot="context-menu-sub-content"] [role="menuitem"]')];
 }
+
+it.each([zhNote.contextMenu.copyFullText, zhNote.contextMenu.exportAsHTML])(
+  "loads an unopened document before %s without disturbing the active draft",
+  async (label) => {
+    const other = notes[1];
+    await act(() => {
+      useNoteStore.setState({ notes: [notes[0], { ...other, content: "", deferred: { bytes: 123 } }] });
+    });
+    read.mockResolvedValueOnce({ content: other.content });
+    const trigger = await openMenu("other file context menu");
+    await act(() => trigger.click());
+    await act(() =>
+      exportItems()
+        .find((item) => item.textContent === label)!
+        .click()
+    );
+    expect(read).toHaveBeenCalledExactlyOnceWith(other.filePath);
+    if (label === zhNote.contextMenu.copyFullText) {
+      expect(exporter.copyFullText).toHaveBeenCalledWith(expect.objectContaining(other));
+    } else {
+      expect(exporter.exportNote).toHaveBeenCalledWith(expect.objectContaining(other), "html");
+    }
+    expect(useNoteStore.getState()).toMatchObject({ selectedNoteId: notes[0].id, editorContent: draft });
+  }
+);
 
 describe.each(entries)("%s", (entry) => {
   it.each(menuCases)("runs %s on the intended note", async (label, action) => {
