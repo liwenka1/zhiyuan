@@ -50,7 +50,7 @@ const archives = new Set(["zip", "7z", "rar", "tar", "gz", "bz2", "xz"]);
 
 export type WorkspaceFileKind = "markdown" | "image" | "audio" | "video" | "document" | "archive";
 
-function extension(file: string) {
+export function extension(file: string) {
   return /\.([^./\\]+)$/.exec(file)?.[1].toLowerCase() ?? "";
 }
 

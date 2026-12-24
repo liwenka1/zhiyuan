@@ -13,6 +13,8 @@ export const shellApi = {
    */
   openPath: (fullPath: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("shell:openPath", fullPath),
 
+  openWith: (fullPath: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("shell:openWith", fullPath),
+
   openNoteLink: (fullPath: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("shell:openNoteLink", fullPath),
 
   /**

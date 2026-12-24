@@ -119,6 +119,7 @@ export interface FolderAPI {
 export interface ShellAPI {
   openNoteLink: (fullPath: string) => Promise<IpcResultDTO<void>>;
   showItemInFolder: (fullPath: string) => Promise<IpcResultDTO<void>>;
+  openWith: (fullPath: string) => Promise<IpcResultDTO<void>>;
   openPath: (fullPath: string) => Promise<IpcResultDTO<void>>;
   openExternal: (url: string) => Promise<IpcResultDTO<void>>;
 }

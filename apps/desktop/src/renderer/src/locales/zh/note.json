@@ -249,5 +249,13 @@
     "success": "笔记创建成功",
     "failed": "抓取失败",
     "noWorkspace": "未选择工作区"
+  },
+  "fileView": {
+    "choose": "选择应用打开…",
+    "unsupported": "此文件暂不支持预览或编辑",
+    "reason": "可以选择电脑上的应用打开这个文件。",
+    "loading": "正在读取文件…",
+    "failed": "无法预览此文件",
+    "invalid": "文件可能已损坏、加密，或超出本地预览限制。"
   }
 }

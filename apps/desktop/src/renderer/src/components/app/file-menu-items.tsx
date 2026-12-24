@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { isAttachment } from "@shared/workspace-files";
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { NoteExportMenu, type NoteExportActions } from "@/features/export/components/note-export-menu";
-import { openInDefaultApp } from "@/lib/open-workspace-file";
+import { chooseApplication, openInDefaultApp } from "@/lib/open-workspace-file";
 import type { Note } from "@/types";
 
 type FileSummary = Pick<Note, "id" | "title" | "filePath" | "updatedAt" | "isPinned">;
@@ -31,6 +31,12 @@ export function FileMenuItems({ file, ...actions }: FileMenuActions & { file: Fi
         <ContextMenuItem disabled={!file.filePath} onClick={() => file.filePath && openInDefaultApp(file.filePath)}>
           <ExternalLink />
           {t("openInDefaultApp")}
+        </ContextMenuItem>
+      )}
+      {attachment && (
+        <ContextMenuItem disabled={!file.filePath} onClick={() => file.filePath && chooseApplication(file.filePath)}>
+          <FolderOpen />
+          {t("fileView.choose")}
         </ContextMenuItem>
       )}
       <ContextMenuItem onClick={() => actions.onShowNoteInExplorer?.(file)}>

@@ -25,7 +25,7 @@ vi.mock("@/ipc", () => ({
   workspaceIpc: {},
   githubIpc: {},
   themeIpc: {},
-  shellIpc: { openPath: vi.fn(async () => {}) }
+  shellIpc: { openPath: vi.fn(async () => {}), openWith: vi.fn(async () => {}) }
 }));
 vi.mock("@/features/editor/components/editor-content", () => ({ EditorContent: () => null }));
 vi.mock("@/features/editor/components/preview-content", () => ({ PreviewContent: () => null }));
@@ -287,7 +287,7 @@ it("changes both sort options from the list, preserves selections and keeps medi
   });
 });
 
-it("opens hidden media in the workspace and documents in the default app without touching drafts", async () => {
+it("keeps media, documents and archives inside the workspace without touching drafts", async () => {
   expect(openWorkspaceFile(draft.id)).toBe(true);
   expect(openWorkspaceFile(picture.id)).toBe(true);
   const store = useNoteStore.getState();
@@ -302,10 +302,24 @@ it("opens hidden media in the workspace and documents in the default app without
   expect(fileIpc.write).not.toHaveBeenCalled();
   expect(useNoteStore.getState().getSelectedNote()).toMatchObject({ content: "" });
   expect(openWorkspaceFile(pdf.id)).toBe(true);
-  expect(shellIpc.openPath).toHaveBeenCalledWith(pdf.filePath);
+  expect(useNoteStore.getState().selectedNoteId).toBe(pdf.id);
+  expect(openWorkspaceFile("root.zip")).toBe(true);
+  expect(useNoteStore.getState().selectedNoteId).toBe("root.zip");
+  expect(shellIpc.openPath).not.toHaveBeenCalled();
+  expect(shellIpc.openWith).not.toHaveBeenCalled();
   expect(useViewStore.getState().showOtherFiles).toBe(false);
   expect(openWorkspaceFile(draft.id)).toBe(true);
   expect(useNoteStore.getState().editorContent).toBe("draft");
+});
+
+it("only opens the application picker after an explicit click on the unsupported file page", async () => {
+  const archive = file("backup.zip");
+  await act(() => root.render(createElement(AttachmentPreview, { file: archive })));
+  expect(host.textContent).toContain(i18n.t("note:fileView.unsupported"));
+  expect(shellIpc.openPath).not.toHaveBeenCalled();
+  expect(shellIpc.openWith).not.toHaveBeenCalled();
+  await act(() => host.querySelector("button")!.click());
+  expect(shellIpc.openWith).toHaveBeenCalledExactlyOnceWith(archive.filePath);
 });
 
 it("batches attachment discovery, coalesces watcher duplicates and discards pending removals", async () => {
@@ -533,6 +547,7 @@ it("provides exactly the attachment commands for the active file and keeps the c
   ]);
   const items = [
     ["openInDefaultApp", shellIpc.openPath, video.filePath],
+    ["fileView.choose", shellIpc.openWith, video.filePath],
     ["contextMenu.showInExplorer", actions.onShowNoteInExplorer, video],
     ["contextMenu.copyRelativePath", actions.onCopyNoteRelativePath, video],
     ["contextMenu.copyAbsolutePath", actions.onCopyNoteAbsolutePath, video],

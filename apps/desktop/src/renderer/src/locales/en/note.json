@@ -136,11 +136,6 @@
       "title": "New Note",
       "description": "Enter note title, or leave blank for default name",
       "placeholder": "Note title (optional)"
-    },
-    "createNote": {
-      "title": "New Note",
-      "description": "Enter note title, or leave blank for default name",
-      "placeholder": "Note title (optional)"
     }
   },
   "fileTypes": {
@@ -256,5 +251,13 @@
     "success": "Note created successfully",
     "failed": "Failed to fetch content",
     "noWorkspace": "No workspace selected"
+  },
+  "fileView": {
+    "choose": "Open with…",
+    "unsupported": "Preview and editing are unavailable",
+    "reason": "Choose an installed application to open this file.",
+    "loading": "Loading file…",
+    "failed": "Cannot preview this file",
+    "invalid": "This file may be damaged, encrypted, or too large to preview."
   }
 }

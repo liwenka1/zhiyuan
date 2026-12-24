@@ -3,6 +3,7 @@ import { shell, BrowserWindow, app, dialog } from "electron";
 import { handleAppIpc } from "../security/app-ipc";
 import fs from "fs";
 import path from "path";
+import { openWith } from "../workspace/open-with";
 import { workspaceManager } from "../workspace";
 import { FileContentConflictError, fileSystem } from "../file-system";
 import { writeExistingFile } from "../file-system/guarded-write";
@@ -624,6 +625,21 @@ export function registerWorkspaceHandlers(): void {
       return ipcErr(message, "SHELL_SHOW_ITEM_FAILED");
     }
   });
+
+  handleAppIpc(
+    "shell:openWith",
+    wrapIpcHandlerWithEvent(async (event, fullPath: string) => {
+      const scope = getCallerWorkspaceScope(event);
+      await openWith(getCallerWindow(event), () => {
+        if (getCallerWorkspaceScope(event).workspaceRevision !== scope.workspaceRevision)
+          throw new Error("Workspace changed");
+        const entry = getWorkspaceEntryPath(event, fullPath, "shell:openWith");
+        assertRegularFilePath(entry, "shell:openWith");
+        if (!isAttachment(entry)) throw new Error("Unsupported attachment");
+        return entry;
+      });
+    }, "SHELL_OPEN_PATH_FAILED")
+  );
 
   // 只允许打开工作区目录或受支持的附件，拒绝被链接替换的条目。
   handleAppIpc(
