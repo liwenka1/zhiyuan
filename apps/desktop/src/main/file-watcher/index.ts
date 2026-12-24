@@ -144,18 +144,18 @@ class FileWatcherManager {
       this.broadcastToWorkspace(workspacePath, "file:deleted", { filePath: relativePath });
     });
 
-    // 一级文件夹添加事件
+    // 文件夹添加事件
     watcher.on("addDir", (dirPath: string) => {
-      const relativePath = path.relative(workspacePath, dirPath);
-      if (!relativePath || relativePath.includes(path.sep)) return;
+      const relativePath = path.relative(workspacePath, dirPath).split(path.sep).join("/");
+      if (!relativePath || relativePath.split("/").length > MAX_WORKSPACE_DEPTH) return;
 
       this.broadcastToWorkspace(workspacePath, "folder:added", { folderPath: relativePath });
     });
 
-    // 一级文件夹删除事件
+    // 文件夹删除事件
     watcher.on("unlinkDir", (dirPath: string) => {
-      const relativePath = path.relative(workspacePath, dirPath);
-      if (!relativePath || relativePath.includes(path.sep)) return;
+      const relativePath = path.relative(workspacePath, dirPath).split(path.sep).join("/");
+      if (!relativePath || relativePath.split("/").length > MAX_WORKSPACE_DEPTH) return;
 
       this.broadcastToWorkspace(workspacePath, "folder:deleted", { folderPath: relativePath });
     });

@@ -22,7 +22,8 @@ interface ViewStore {
   folderRevealRequest: number;
   setShowFolderSidebar: (show: boolean) => void;
   toggleFolderSidebar: () => void;
-  revealFolderSidebar: () => void;
+  focusRevealedFolder: boolean;
+  revealFolderSidebar: (focus?: boolean) => void;
 
   // 分栏布局比例
   splitLayout: [number, number];
@@ -127,8 +128,13 @@ export const useViewStore = create<ViewStore>()(
       // 侧边栏控制
       setShowFolderSidebar: (show) => set({ showFolderSidebar: show }),
       toggleFolderSidebar: () => set((state) => ({ showFolderSidebar: !state.showFolderSidebar })),
-      revealFolderSidebar: () =>
-        set((state) => ({ showFolderSidebar: true, folderRevealRequest: state.folderRevealRequest + 1 })),
+      focusRevealedFolder: true,
+      revealFolderSidebar: (focus = true) =>
+        set((state) => ({
+          showFolderSidebar: true,
+          focusRevealedFolder: focus,
+          folderRevealRequest: state.folderRevealRequest + 1
+        })),
 
       // 分栏布局
       setSplitLayout: (layout) => set({ splitLayout: layout }),

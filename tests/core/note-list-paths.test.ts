@@ -12,11 +12,19 @@ vi.mock("@/stores", () => {
     id,
     title: id.endsWith("index.md") ? "index" : "unique",
     filePath: `/workspace/${id}`,
-    folderId: "Notes",
+    folderId: id.slice(0, id.lastIndexOf("/")),
     updatedAt: "2026-11-29T10:00:00Z"
   }));
   const noteState = { notes, playingNoteIds: [] };
-  const folderState = { folders: [{ id: "Notes", name: "Notes" }], selectedFolderId: "Notes" };
+  const folderState = {
+    folders: [
+      { id: "Notes", name: "Notes" },
+      { id: "Notes/A", name: "A" },
+      { id: "Notes/B", name: "B" }
+    ],
+    selectedFolderId: "Notes",
+    includeChildren: true
+  };
   const workspaceState = { workspacePath: "/workspace" };
   return {
     useNoteStore: (select: (state: typeof noteState) => unknown) => select(noteState),

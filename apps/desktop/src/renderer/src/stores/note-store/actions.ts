@@ -18,7 +18,7 @@ import {
 import { isValidWorkspaceEntryName, numberedFileName } from "@shared";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./operation-guard";
 import { parseGitHubMetadata, stripGitHubMetadata } from "@/lib/github-metadata";
-import { getWorkspaceEntryName, joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
+import { getWorkspaceEntryName, inFolder, joinWorkspacePath, normalizeWorkspacePath } from "@/lib/workspace-paths";
 import { saveNoteBeforePathChange } from "./path-change-persistence";
 
 export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
@@ -154,7 +154,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
           content,
           fileName,
           filePath,
-          folderId: targetFolderId?.split("/")[0] || undefined,
+          folderId: targetFolderId || undefined,
           isPinned: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -557,13 +557,10 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
         if (!isAttachment(noteId) && sourceFolderId !== targetFolderId) {
           const folderStore = useFolderStore.getState();
           folderStore.setFolders(
-            folderStore.folders.map((f) =>
-              f.id === targetFolderId
-                ? { ...f, noteCount: (f.noteCount ?? 0) + 1 }
-                : f.id === sourceFolderId
-                  ? { ...f, noteCount: Math.max(0, (f.noteCount ?? 0) - 1) }
-                  : f
-            )
+            folderStore.folders.map((f) => {
+              const delta = Number(inFolder(targetFolderId, f.id)) - Number(inFolder(sourceFolderId, f.id));
+              return delta ? { ...f, noteCount: Math.max(0, (f.noteCount ?? 0) + delta) } : f;
+            })
           );
         }
         if (!isAttachment(noteId)) {

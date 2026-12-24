@@ -1,4 +1,7 @@
 {
+  "depthLimit": "目录最多支持 {{count}} 层",
+  "expand": "展开 {{name}}",
+  "collapse": "收起 {{name}}",
   "allFiles": "全部文件",
   "allNotes": "全部笔记",
   "workspaceRoot": "工作区根目录",
@@ -6,7 +9,7 @@
   "importRss": "导入 RSS",
   "toggleFolderSidebar": "切换文件夹列表",
   "contextMenu": {
-    "rssSubscriptions": "RSS 订阅",
+    "newChild": "新建子文件夹",
     "updateRss": "更新订阅",
     "unsubscribeRss": "取消订阅",
     "showInExplorer": "在文件管理器中查看",

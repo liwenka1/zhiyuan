@@ -11,6 +11,7 @@ interface NoteDialogsProps {
 
   // 创建文件夹
   showCreateFolderDialog: boolean;
+  createFolderParent?: string | null;
   onCloseCreateFolderDialog: () => void;
 
   // 创建笔记
@@ -43,6 +44,7 @@ interface NoteDialogsProps {
 export function NoteDialogs({
   onOpenNote,
   showCreateFolderDialog,
+  createFolderParent,
   onCloseCreateFolderDialog,
   showCreateNoteDialog,
   onCloseCreateNoteDialog,
@@ -76,7 +78,7 @@ export function NoteDialogs({
   // 确认创建文件夹
   const handleConfirmCreateFolder = async (folderName: string) => {
     if (!isCurrentWorkspace()) return;
-    await createFolder(folderName);
+    await createFolder(folderName, createFolderParent);
   };
 
   // 确认创建笔记
@@ -209,7 +211,11 @@ export function NoteDialogs({
         open={showCreateFolderDialog}
         onOpenChange={onCloseCreateFolderDialog}
         title={t("dialog.createFolder.title")}
-        description={t("dialog.createFolder.description")}
+        description={
+          createFolderParent
+            ? t("dialog.createFolder.inside", { parent: createFolderParent })
+            : t("dialog.createFolder.description")
+        }
         placeholder={t("dialog.createFolder.placeholder")}
         allowEmpty
         onConfirm={handleConfirmCreateFolder}

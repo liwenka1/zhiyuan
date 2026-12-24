@@ -1,3 +1,4 @@
+import { Folder } from "lucide-react";
 import { isAttachment } from "@shared/workspace-files";
 import { getWorkspaceRelativePath, joinWorkspacePath } from "@/lib/workspace-paths";
 import { indexImportedFiles } from "@/lib/index-imported-files";
@@ -93,6 +94,7 @@ export function NoteWorkspace({
     selectedFolderId === null
       ? { id: null, name: t("sidebar:workspaceRoot") }
       : foldersWithCount.find((folder) => folder.id === selectedFolderId);
+  const [draggingFolder, setDraggingFolder] = useState<string | null>(null);
   const [draggingNoteId, setDraggingNoteId] = useState<string | null>(null);
   const [draggingNoteIds, setDraggingNoteIds] = useState<string[]>([]);
   const [noteSelection, setNoteSelection] = useState(EMPTY_NOTE_SELECTION);
@@ -151,6 +153,10 @@ export function NoteWorkspace({
   );
 
   const handleDragStart = (event: DragStartEvent) => {
+    if (event.active.data.current?.folder) {
+      setDraggingFolder(event.active.data.current.folder.name);
+      return;
+    }
     const activeId = String(event.active.id);
     if (!activeId.startsWith(NOTE_DRAG_PREFIX)) return;
     const noteId = activeId.slice(NOTE_DRAG_PREFIX.length);
@@ -165,6 +171,7 @@ export function NoteWorkspace({
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
+    setDraggingFolder(null);
     setDraggingNoteId(null);
     setDraggingNoteIds([]);
     const currentWorkspace = useWorkspaceStore.getState();
@@ -177,6 +184,17 @@ export function NoteWorkspace({
     if (!over?.id || typeof active.id !== "string" || typeof over.id !== "string") return;
     const activeId = String(active.id);
     const overId = String(over.id);
+    const folder = active.data.current?.folder;
+    if (folder && overId.startsWith(FOLDER_DROP_PREFIX)) {
+      const parent = overId.slice(FOLDER_DROP_PREFIX.length) || null;
+      void useFolderStore
+        .getState()
+        .renameFolder(folder.id, folder.name, parent)
+        .catch(() => {
+          // The store reports the failure and keeps the original path.
+        });
+      return;
+    }
     if (!activeId.startsWith(NOTE_DRAG_PREFIX)) return;
     const noteId = activeId.slice(NOTE_DRAG_PREFIX.length);
     const currentDraggingIds = draggingNoteIds.length > 0 ? draggingNoteIds : [noteId];
@@ -239,7 +257,7 @@ export function NoteWorkspace({
       for (const folder of result.importedFolders ?? []) {
         if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
         const id = getWorkspaceRelativePath(workspacePath, folder);
-        if (id && !id.includes("/")) useFolderStore.getState().handleFolderAdded(id, folder);
+        if (id) useFolderStore.getState().handleFolderAdded(id, folder);
       }
       const importedNoteIds = await indexImportedFiles(result.importedPaths, workspacePath, workspaceRevision);
       if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
@@ -349,7 +367,7 @@ export function NoteWorkspace({
       sensors={sensors}
       collisionDetection={(args) => {
         const pointerCollisions = pointerWithin(args);
-        if (pointerCollisions.length > 0) return pointerCollisions;
+        if (pointerCollisions.length > 0 || args.active.data.current?.folder) return pointerCollisions;
         // Fallback only for folder drop targets. Editor open should require pointer-within.
         return rectIntersection(args).filter(({ id }) => String(id).startsWith(FOLDER_DROP_PREFIX));
       }}
@@ -361,6 +379,7 @@ export function NoteWorkspace({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragCancel={() => {
+        setDraggingFolder(null);
         setDraggingNoteId(null);
         setDraggingNoteIds([]);
       }}
@@ -370,6 +389,8 @@ export function NoteWorkspace({
         mainOverlay={mainOverlay}
         leftSidebar={
           <FolderTree
+            key={workspacePath}
+            workspacePath={workspacePath ?? undefined}
             folders={foldersWithCount}
             selectedFolderId={selectedFolderId}
             totalNoteCount={totalNoteCount}
@@ -455,6 +476,7 @@ export function NoteWorkspace({
 
       <NoteDialogs
         onOpenNote={onOpenNote}
+        createFolderParent={dialogState.createFolderParent}
         showCreateFolderDialog={dialogState.showCreateFolderDialog}
         onCloseCreateFolderDialog={dialogState.closeCreateFolderDialog}
         showCreateNoteDialog={dialogState.showCreateNoteDialog}
@@ -471,7 +493,12 @@ export function NoteWorkspace({
         onCloseRenameFolderDialog={dialogState.closeRenameFolderDialog}
       />
       <DragOverlay adjustScale={false} dropAnimation={null} modifiers={[cursorOverlayModifier]}>
-        {draggingNote ? (
+        {draggingFolder ? (
+          <div className="bg-popover text-popover-foreground border-border pointer-events-none flex max-w-56 items-center gap-2 rounded-md border px-3 py-2 text-sm shadow-md">
+            <Folder className="size-4 shrink-0" />
+            <span className="truncate">{draggingFolder}</span>
+          </div>
+        ) : draggingNote ? (
           <div className="pointer-events-none cursor-grabbing">
             <ListRow
               selected

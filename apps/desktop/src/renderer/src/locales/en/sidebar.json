@@ -1,4 +1,7 @@
 {
+  "depthLimit": "Folders support up to {{count}} levels",
+  "expand": "Expand {{name}}",
+  "collapse": "Collapse {{name}}",
   "allFiles": "All files",
   "allNotes": "All Notes",
   "workspaceRoot": "the workspace root",
@@ -6,7 +9,7 @@
   "importRss": "Import RSS",
   "toggleFolderSidebar": "Toggle Folder List",
   "contextMenu": {
-    "rssSubscriptions": "RSS Subscriptions",
+    "newChild": "New subfolder",
     "updateRss": "Update RSS",
     "unsubscribeRss": "Unsubscribe",
     "showInExplorer": "Show in File Manager",

@@ -50,5 +50,4 @@ export interface WorkspaceFolderInfo {
   path: string;
   noteCount: number;
   isRss?: boolean;
-  nestedRssPaths?: string[]; // Relative to this folder, with slash separators.
 }

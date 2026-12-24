@@ -1,3 +1,4 @@
+import { inFolder } from "@/lib/workspace-paths";
 import { isAttachment } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
 import type { Note } from "@/types";
@@ -90,7 +91,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
             const folderStore = useFolderStore.getState();
             folderStore.setFolders(
               folderStore.folders.map((folder) =>
-                folder.id === newNote.folderId ? { ...folder, noteCount: (folder.noteCount || 0) + 1 } : folder
+                inFolder(newNote.folderId, folder.id) ? { ...folder, noteCount: (folder.noteCount || 0) + 1 } : folder
               )
             );
           }
@@ -139,7 +140,7 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
         const folderStore = useFolderStore.getState();
         folderStore.setFolders(
           folderStore.folders.map((folder) =>
-            folder.id === folderId ? { ...folder, noteCount: Math.max(0, (folder.noteCount || 0) - 1) } : folder
+            inFolder(folderId, folder.id) ? { ...folder, noteCount: Math.max(0, (folder.noteCount || 0) - 1) } : folder
           )
         );
       }

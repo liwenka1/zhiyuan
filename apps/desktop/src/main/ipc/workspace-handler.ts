@@ -144,7 +144,11 @@ function assertWorkspaceFolderPath(
 ): string {
   const relativePath = getWorkspaceRelativePath(event, folderPath, operation);
   const segments = relativePath.split(path.sep).filter(Boolean);
-  if (segments.length === 0 || segments.some((segment) => !isValidFileNameSegment(segment))) {
+  if (
+    segments.length === 0 ||
+    segments.length > MAX_WORKSPACE_DEPTH ||
+    segments.some((segment) => !isValidFileNameSegment(segment))
+  ) {
     throw new Error(`Access denied (${operation}): only valid workspace folders are allowed`);
   }
   if (segments.some((segment) => isIgnoredWorkspaceDirectory(segment))) {

@@ -30,7 +30,7 @@ describe("workspace scanning", () => {
     await rm(workspacePath, { recursive: true, force: true });
   });
 
-  it("lists only top-level folders while grouping nested markdown under them", async () => {
+  it("lists all folders and counts descendants while keeping each file in its own parent", async () => {
     await mkdir(path.join(workspacePath, "1129", "drafts"), { recursive: true });
     await mkdir(path.join(workspacePath, "1129", "assets"));
     await mkdir(path.join(workspacePath, "empty"));
@@ -49,13 +49,15 @@ describe("workspace scanning", () => {
     const result = await workspaceManager.scanWorkspace(workspacePath);
 
     expect(result.notes.sort((a, b) => a.id.localeCompare(b.id))).toMatchObject([
-      { id: "1129/assets/cover.png", title: "cover.png", folderId: "1129", content: "" },
-      { id: "1129/drafts/nested.md", filePath: nestedPath, folderId: "1129" },
+      { id: "1129/assets/cover.png", title: "cover.png", folderId: "1129/assets", content: "" },
+      { id: "1129/drafts/nested.md", filePath: nestedPath, folderId: "1129/drafts" },
       { id: "1129/top.md", folderId: "1129" },
       { id: "root.md", folderId: null }
     ]);
     expect(result.folders.sort((a, b) => a.id.localeCompare(b.id))).toMatchObject([
       { id: "1129", name: "1129", noteCount: 2 },
+      { id: "1129/assets", name: "assets", noteCount: 0 },
+      { id: "1129/drafts", name: "drafts", noteCount: 1 },
       { id: "empty", name: "empty", noteCount: 0 }
     ]);
   });
@@ -123,8 +125,9 @@ describe("workspace scanning", () => {
 
     const result = await workspaceManager.scanWorkspace(workspacePath);
 
-    expect(result.folders).toMatchObject([{ id: "level-0", noteCount: 1 }]);
-    expect(result.notes).toMatchObject([{ id: deepestNote.join("/"), folderId: "level-0" }]);
+    expect(result.folders).toHaveLength(MAX_WORKSPACE_DEPTH);
+    expect(result.folders.every((folder) => folder.noteCount === 1)).toBe(true);
+    expect(result.notes).toMatchObject([{ id: deepestNote.join("/"), folderId: deepestNote.slice(0, -1).join("/") }]);
   });
 
   it("invalidates cached Markdown after replacement with a same-size, same-time file", async () => {

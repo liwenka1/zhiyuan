@@ -22,6 +22,15 @@ export function getWorkspaceRelativePath(workspacePath: string, filePath: string
   return file.startsWith(`${workspace}/`) ? file.slice(workspace.length + 1) : null;
 }
 
+export function parentFolderId(id: string): string | null {
+  const end = id.lastIndexOf("/");
+  return end > 0 ? id.slice(0, end) : null;
+}
+
+export function inFolder(id: string | null | undefined, parent: string, recursive = true): boolean {
+  return id === parent || !!(recursive && id?.startsWith(`${parent}/`));
+}
+
 export function getWorkspaceEntryName(relativePath: string): string {
   return relativePath.slice(relativePath.lastIndexOf("/") + 1);
 }
@@ -55,13 +64,13 @@ export function resolveNoteRelativePath(
 }
 
 export function resolveFolderAbsolutePath(
-  folder: { path?: string; name: string },
+  folder: { path?: string; name: string; id?: string },
   workspacePath: string | undefined | null
 ): string | null {
   if (folder.path) return normSlashes(folder.path);
   if (!workspacePath) return null;
   const ws = normSlashes(workspacePath).replace(/\/$/, "");
-  return `${ws}/${normSlashes(folder.name).replace(/^\//, "")}`;
+  return `${ws}/${normSlashes(folder.id ?? folder.name).replace(/^\//, "")}`;
 }
 
 export function resolveFolderRelativePath(

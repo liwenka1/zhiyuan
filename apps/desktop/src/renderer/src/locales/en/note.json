@@ -1,4 +1,6 @@
 {
+  "directOnly": "This folder",
+  "includeChildren": "Subfolders",
   "sort": {
     "label": "Sort files",
     "field": "Sort by",
@@ -85,6 +87,7 @@
   },
   "dialog": {
     "createFolder": {
+      "inside": "Create a subfolder in {{parent}}",
       "title": "New Folder",
       "description": "Enter folder name, or leave blank for default name",
       "placeholder": "Folder name (optional)"

@@ -58,7 +58,7 @@ describe("workspace watcher discovery", () => {
     expect(send.mock.calls.map(([channel]) => channel)).toEqual(["file:added", "file:changed", "file:deleted"]);
   });
 
-  it("reports top-level folder changes and nested markdown changes", () => {
+  it("reports nested folder changes and nested markdown changes", () => {
     const send = vi.fn();
     vi.mocked(BrowserWindow.fromId).mockReturnValue({
       isDestroyed: () => false,
@@ -80,9 +80,11 @@ describe("workspace watcher discovery", () => {
 
     expect(send.mock.calls).toEqual([
       ["folder:added", { folderPath: "1129", fullPath: folder }],
+      ["folder:added", { folderPath: "1129/assets", fullPath: nestedFolder }],
       ["file:added", { filePath: "1129/assets/note.md", fullPath: note }],
       ["file:changed", { filePath: "1129/assets/note.md", fullPath: note }],
       ["file:deleted", { filePath: "1129/assets/note.md", fullPath: note }],
+      ["folder:deleted", { folderPath: "1129/assets", fullPath: nestedFolder }],
       ["folder:deleted", { folderPath: "1129", fullPath: folder }]
     ]);
   });

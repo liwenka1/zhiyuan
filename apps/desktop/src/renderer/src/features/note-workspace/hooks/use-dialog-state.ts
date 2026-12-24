@@ -5,6 +5,7 @@ import { useWorkspaceStore } from "@/stores/use-workspace-store";
  * Dialog 状态管理 Hook
  */
 export function useDialogState() {
+  const [createFolderParent, setCreateFolderParent] = useState<string | null>(null);
   const [showCreateFolderDialog, setShowCreateFolderDialog] = useState(false);
   const [showCreateNoteDialog, setShowCreateNoteDialog] = useState(false);
   const [showRssImportDialog, setShowRssImportDialog] = useState(false);
@@ -42,7 +43,11 @@ export function useDialogState() {
   return {
     // 创建文件夹对话框
     showCreateFolderDialog,
-    openCreateFolderDialog: () => setShowCreateFolderDialog(true),
+    createFolderParent,
+    openCreateFolderDialog: (parent?: string) => {
+      setCreateFolderParent(parent ?? null);
+      setShowCreateFolderDialog(true);
+    },
     closeCreateFolderDialog: () => setShowCreateFolderDialog(false),
 
     // 创建笔记对话框

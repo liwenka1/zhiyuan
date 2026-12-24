@@ -15,9 +15,9 @@ export async function handleFileAdded(filePath: string, fullPath: string, existi
     if (attachment && !(await fileIpc.canRead(fullPath))) return null;
     const content = attachment ? "" : (await fileIpc.read(fullPath)).content;
 
-    // 子目录中的笔记归到所属的一级文件夹，与工作区扫描一致。
+    // 使用直接父目录的相对路径，与工作区扫描一致。
     const pathParts = filePath.split("/");
-    const folderId = pathParts.length > 1 ? pathParts[0] : undefined;
+    const folderId = pathParts.length > 1 ? pathParts.slice(0, -1).join("/") : undefined;
 
     // 提取文件名
     const fileName = pathParts[pathParts.length - 1];

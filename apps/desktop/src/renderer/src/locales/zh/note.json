@@ -1,4 +1,6 @@
 {
+  "directOnly": "仅当前层",
+  "includeChildren": "含子目录",
   "sort": {
     "label": "文件排序",
     "field": "排序依据",
@@ -85,6 +87,7 @@
   },
   "dialog": {
     "createFolder": {
+      "inside": "在「{{parent}}」下新建文件夹",
       "title": "新建文件夹",
       "description": "请输入文件夹名称，留空则使用默认名称",
       "placeholder": "文件夹名称（可选）"

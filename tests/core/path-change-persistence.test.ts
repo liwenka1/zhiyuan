@@ -128,7 +128,7 @@ describe("path changes preserve the actual file before watcher delivery", () => 
       title: fileName.slice(0, -3),
       fileName,
       filePath,
-      folderId: id.includes("/") ? id.split("/")[0] : undefined,
+      folderId: id.includes("/") ? id.split("/").slice(0, -1).join("/") : undefined,
       content: "original",
       isPinned: true
     });
@@ -311,7 +311,7 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     const oldPath = path.join(root, "folder", "child", "a.md");
     await fs.writeFile(oldPath, "nested note");
     await harness.state.handleFileAddedEvent(id, oldPath);
-    expect(harness.state.notes).toMatchObject([{ id, filePath: oldPath, folderId: "folder" }]);
+    expect(harness.state.notes).toMatchObject([{ id, filePath: oldPath, folderId: "folder/child" }]);
 
     expect(await harness.state.moveNote(id, "folder")).toMatchObject({ moved: true });
 
@@ -394,7 +394,7 @@ describe("path changes preserve the actual file before watcher delivery", () => 
     const note = harness.state.notes[0];
     expect(ipc.write).not.toHaveBeenCalled();
     expect(note.id).toBe("renamed/child/a.md");
-    expect(note.folderId).toBe("renamed");
+    expect(note.folderId).toBe("renamed/child");
     expect(await fs.readFile(note.filePath!, "utf8")).toBe("external nested draft");
     expect(note.content).toBe("external nested draft");
     expect(harness.state.editorContent).toBe("external nested draft");

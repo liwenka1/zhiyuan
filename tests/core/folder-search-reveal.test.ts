@@ -62,7 +62,7 @@ it("reveals and focuses the selected folder on each search request", async () =>
   }
 });
 
-it("offers nested RSS actions from the parent folder without adding a navigation row", async () => {
+it("expands ancestors to reveal a nested RSS folder and offers actions on its own row", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -75,22 +75,25 @@ it("offers nested RSS actions from the parent folder without adding a navigation
       root.render(
         createElement(FolderTree, {
           settingsButton: null,
-          folders: [{ id: "Reading", name: "Reading", path: "/workspace/Reading", nestedRssPaths: ["Topics/Feed"] }],
+          folders: [
+            { id: "Reading", name: "Reading", path: "/workspace/Reading" },
+            { id: "Reading/Topics", name: "Topics", path: "/workspace/Reading/Topics" },
+            { ...subscription, name: "Feed" }
+          ],
+          selectedFolderId: subscription.id,
           onUpdateRss,
           onUnsubscribeRss
         })
       )
     );
-    const row = container.querySelector<HTMLElement>('[data-slot="context-menu-trigger"]')!;
-    expect(container.querySelectorAll('[data-slot="context-menu-trigger"]')).toHaveLength(1);
+    const row = container.querySelector<HTMLElement>("[data-selected-folder]")!;
+    expect(row.title).toBe(subscription.id);
+    expect(container.querySelectorAll('[data-slot="context-menu-trigger"]')).toHaveLength(3);
 
     const openSubscriptions = async () => {
       await act(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 })));
-      const submenu = document.querySelector<HTMLElement>('[data-slot="context-menu-sub-trigger"]')!;
-      await act(() => submenu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
-      const menu = document.querySelector('[data-slot="context-menu-sub-content"]')!;
-      expect(menu.textContent).toContain("Topics/Feed");
-      return menu.querySelectorAll<HTMLElement>('[data-slot="context-menu-item"]');
+      const actions = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="context-menu-item"]'));
+      return actions.filter((action) => action.textContent?.includes("订阅"));
     };
 
     const updateItems = await openSubscriptions();

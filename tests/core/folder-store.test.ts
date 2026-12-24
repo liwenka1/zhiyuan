@@ -45,7 +45,7 @@ describe("folder rename paths", () => {
     useFolderStore.setState({
       folders: [
         { id: "a", name: "a", path: `${workspace}${separator}a` },
-        { id: "a/child", name: "a/child", path: `${workspace}${separator}a${separator}child` },
+        { id: "a/child", name: "child", path: `${workspace}${separator}a${separator}child` },
         { id: "another", name: "another", path: `${workspace}${separator}another` }
       ],
       selectedFolderId: "a/child"
@@ -55,10 +55,32 @@ describe("folder rename paths", () => {
 
     expect(useFolderStore.getState().folders).toMatchObject([
       { id: "b", name: "b", path: `${workspace}${separator}b` },
-      { id: "b/child", name: "b/child", path: `${workspace}${separator}b${separator}child` },
+      { id: "b/child", name: "child", path: `${workspace}${separator}b${separator}child` },
       { id: "another", name: "another", path: `${workspace}${separator}another` }
     ]);
     expect(useFolderStore.getState().selectedFolderId).toBe("b/child");
+  });
+
+  it("moves a subtree without mixing sibling names or allowing a cycle", async () => {
+    useFolderStore.setState({
+      folders: [
+        { id: "a", name: "a", path: "/workspace/a" },
+        { id: "a/child", name: "child", path: "/workspace/a/child" },
+        { id: "dest", name: "dest", path: "/workspace/dest" },
+        { id: "dest/child", name: "child", path: "/workspace/dest/child" }
+      ],
+      selectedFolderId: "a/child"
+    });
+    const { renameFolder, handleFolderDeleted } = useFolderStore.getState();
+    await renameFolder("a", "a", "a/child");
+    await renameFolder("a/child", "child", "dest");
+    expect(folderRenameMock).not.toHaveBeenCalled();
+    await renameFolder("a", "a", "dest");
+    expect(folderRenameMock).toHaveBeenCalledWith("/workspace/a", "/workspace/dest/a");
+    expect(useFolderStore.getState().selectedFolderId).toBe("dest/a/child");
+    handleFolderDeleted("dest/a");
+    expect(useFolderStore.getState().folders.map(({ id }) => id)).toEqual(["dest", "dest/child"]);
+    expect(useFolderStore.getState().selectedFolderId).toBeNull();
   });
 
   it("uses the new path for a second rename", async () => {

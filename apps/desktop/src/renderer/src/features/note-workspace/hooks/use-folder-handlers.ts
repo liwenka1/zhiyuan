@@ -8,7 +8,7 @@ import { exportIpc } from "@/ipc/export";
 import { flushAllDebouncedSaves } from "@/stores/note-store/persistence";
 
 export interface FolderHandlers {
-  handleCreateFolder: () => void;
+  handleCreateFolder: (parent?: string) => void;
   handleImportRss: () => void;
   handleUpdateRss: (folder: {
     id: string;
@@ -49,7 +49,7 @@ export interface FolderHandlers {
 }
 
 interface UseFolderHandlersProps {
-  onOpenCreateDialog: () => void;
+  onOpenCreateDialog: (parent?: string) => void;
   onOpenRssImportDialog: () => void;
   onOpenRenameDialog: (folder: { id: string; name: string; path?: string; noteCount?: number }) => void;
 }
@@ -73,9 +73,9 @@ export function useFolderHandlers({
   };
 
   // 处理新建文件夹 - 打开对话框
-  const handleCreateFolder = () => {
+  const handleCreateFolder = (parent?: string) => {
     if (!isCurrentWorkspace()) return;
-    onOpenCreateDialog();
+    onOpenCreateDialog(parent);
   };
 
   const handleImportRss = () => {
@@ -92,7 +92,7 @@ export function useFolderHandlers({
   }) => {
     if (!workspacePath || !folder.isRss || !isCurrentWorkspace()) return;
 
-    const folderPath = folder.path || joinWorkspacePath(workspacePath, folder.name);
+    const folderPath = folder.path || joinWorkspacePath(workspacePath, folder.id);
     const toastId = `rss-update-${folder.id}`;
     toast.loading(t("rss.updating"), { id: toastId });
 
@@ -154,7 +154,7 @@ export function useFolderHandlers({
   }) => {
     if (!workspacePath || !folder.isRss || !isCurrentWorkspace()) return;
 
-    const folderPath = folder.path || joinWorkspacePath(workspacePath, folder.name);
+    const folderPath = folder.path || joinWorkspacePath(workspacePath, folder.id);
     const toastId = `rss-unsubscribe-${folder.id}`;
     toast.loading(t("rss.unsubscribing"), { id: toastId });
 
@@ -164,15 +164,12 @@ export function useFolderHandlers({
         toast.dismiss(toastId);
         return;
       }
-      const [topLevelId, ...pathParts] = folder.id.split("/");
-      const relativePath = pathParts.join("/");
-      const updatedAt = new Date().toISOString();
       setFolders(
-        useFolderStore.getState().folders.map((item) => {
-          if (item.id !== topLevelId) return item;
-          if (!relativePath) return { ...item, isRss: false, updatedAt };
-          return { ...item, updatedAt, nestedRssPaths: item.nestedRssPaths?.filter((path) => path !== relativePath) };
-        })
+        useFolderStore
+          .getState()
+          .folders.map((item) =>
+            item.id === folder.id ? { ...item, isRss: false, updatedAt: new Date().toISOString() } : item
+          )
       );
       toast.success(t("rss.unsubscribed"), { id: toastId });
     } catch (error) {
@@ -224,7 +221,7 @@ export function useFolderHandlers({
     noteCount?: number;
   }) => {
     if (!workspacePath) return;
-    const folderPath = folder.path || `${workspacePath}/${folder.name}`;
+    const folderPath = folder.path || `${workspacePath}/${folder.id}`;
     try {
       await shellIpc.openPath(folderPath);
     } catch {
@@ -236,8 +233,8 @@ export function useFolderHandlers({
   const handleDeleteFolder = async (folder: { id: string; name: string; path?: string; noteCount?: number }) => {
     if (!isCurrentWorkspace()) return;
     if (!workspacePath) return;
-    if (!window.confirm(t("note:confirmDeleteFolder", { name: folder.name }))) return;
-    const folderPath = folder.path || `${workspacePath}/${folder.name}`;
+    if (!window.confirm(t("note:confirmDeleteFolder", { name: folder.id }))) return;
+    const folderPath = folder.path || `${workspacePath}/${folder.id}`;
 
     let didPause = false;
     try {

@@ -135,7 +135,7 @@ export const workspaceManager = {
   },
 
   /**
-   * 扫描工作区，获取一级文件夹和笔记
+   * 扫描工作区，按相对路径记录各层目录及笔记
    */
   async scanWorkspace(workspacePath: string): Promise<{
     folders: WorkspaceFolderInfo[];
@@ -161,10 +161,9 @@ export const workspaceManager = {
         const directoryEntries = await fs.promises.readdir(directoryPath, { withFileTypes: true });
         if ((await fs.promises.realpath(directoryPath)) !== expected) return null;
         if (folder && directoryEntries.some((entry) => entry.name === ".rss.json" && entry.isFile())) {
-          const rssPath = path.relative(folder.path, directoryPath).split(path.sep).join("/");
-          if (rssPath) (folder.nestedRssPaths ??= []).push(rssPath);
-          else folder.isRss = true;
+          folder.isRss = true;
         }
+        if (folder) folders.push(folder);
         let noteCount = 0;
 
         const fileEntries = directoryEntries.filter(
@@ -184,28 +183,22 @@ export const workspaceManager = {
         for (const entry of directoryEntries) {
           if (!entry.isDirectory() || isIgnoredWorkspaceDirectory(entry.name)) continue;
           const entryPath = path.join(directoryPath, entry.name);
-          if (folder) {
-            noteCount += (await collectDirectory(entryPath, folder, depth + 1)) ?? 0;
-            continue;
-          }
-
-          const topLevelFolder: WorkspaceFolderInfo = {
-            id: entry.name,
+          const child: WorkspaceFolderInfo = {
+            id: folder ? `${folder.id}/${entry.name}` : entry.name,
             name: entry.name,
             path: entryPath,
             noteCount: 0,
             isRss: false
           };
-          const count = await collectDirectory(entryPath, topLevelFolder, depth + 1);
+          const count = await collectDirectory(entryPath, child, depth + 1);
           if (count === null) continue;
-          topLevelFolder.noteCount = count;
-          folders.push(topLevelFolder);
+          child.noteCount = count;
+          noteCount += count;
         }
 
         return noteCount;
       };
 
-      // 目录列表只包含一级文件夹，子目录中的笔记归到所属的一级文件夹。
       await collectDirectory(workspacePath, null, 0);
       if ((await fs.promises.realpath(workspacePath)) !== root) throw new Error("Workspace changed during scan");
 

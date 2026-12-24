@@ -2,7 +2,7 @@ import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { useMemo } from "react";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
-import { resolveNoteRelativePath } from "@/lib/workspace-paths";
+import { inFolder, parentFolderId, resolveNoteRelativePath } from "@/lib/workspace-paths";
 import { useFileSort } from "./use-file-sort";
 import { sortWorkspaceFiles } from "../lib/file-sort";
 
@@ -19,10 +19,13 @@ export function useNoteData() {
     [files, showOtherFiles]
   );
   const selectedFolderId = useFolderStore((state) => state.selectedFolderId);
+  const includeChildren = useFolderStore((state) => state.includeChildren);
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const { fileSort, setFileSort } = useFileSort(workspacePath);
   const formattedNotes = useMemo(() => {
-    const filteredNotes = selectedFolderId ? notes.filter((note) => note.folderId === selectedFolderId) : notes;
+    const filteredNotes = selectedFolderId
+      ? notes.filter((note) => inFolder(note.folderId, selectedFolderId, includeChildren))
+      : notes;
     const titleCounts = new Map<string, number>();
     for (const note of filteredNotes) titleCounts.set(note.title, (titleCounts.get(note.title) ?? 0) + 1);
 
@@ -34,17 +37,30 @@ export function useNoteData() {
         (titleCounts.get(note.title) ?? 0) > 1
           ? (resolveNoteRelativePath(note, workspacePath) ?? undefined)
           : undefined,
+      childPath:
+        selectedFolderId && note.folderId && note.folderId !== selectedFolderId
+          ? note.folderId
+              .slice(selectedFolderId.length + 1)
+              .split("/")
+              .join(" / ")
+          : undefined,
       createdAt: note.createdAt,
       updatedAt: note.updatedAt,
       isPinned: note.isPinned
     }));
-  }, [notes, selectedFolderId, workspacePath, fileSort]);
+  }, [notes, selectedFolderId, includeChildren, workspacePath, fileSort]);
 
   // 单次遍历建立计数，避免每个文件夹都重新扫描全部笔记（O(F*N)）。
   const foldersWithCount = useMemo(() => {
-    const noteCounts = new Map<string, number>();
+    const direct = new Map<string, number>();
     for (const note of notes) {
-      if (note.folderId) noteCounts.set(note.folderId, (noteCounts.get(note.folderId) ?? 0) + 1);
+      if (note.folderId) direct.set(note.folderId, (direct.get(note.folderId) ?? 0) + 1);
+    }
+    const noteCounts = new Map(direct);
+    for (const [id, count] of direct) {
+      for (let parent = parentFolderId(id); parent; parent = parentFolderId(parent)) {
+        noteCounts.set(parent, (noteCounts.get(parent) ?? 0) + count);
+      }
     }
 
     return folders.map((folder) => ({

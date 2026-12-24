@@ -91,15 +91,20 @@ describe("RSS imports and subscription updates", () => {
     const scanned = await workspaceManager.scanWorkspace(workspacePath);
 
     expect(scanned.folders).toMatchObject([
-      { id: "Reading", path: reading, noteCount: 1, isRss: false, nestedRssPaths: [`Topics/${imported.folderName}`] }
+      { id: "Reading", path: reading, noteCount: 1, isRss: false },
+      { id: "Reading/Topics", isRss: false, noteCount: 1 },
+      { id: `Reading/Topics/${imported.folderName}`, isRss: true, noteCount: 1 }
     ]);
     expect(scanned.notes).toMatchObject([
-      { id: `Reading/Topics/${imported.folderName}/undated-Undated Article.md`, folderId: "Reading" }
+      {
+        id: `Reading/Topics/${imported.folderName}/undated-Undated Article.md`,
+        folderId: `Reading/Topics/${imported.folderName}`
+      }
     ]);
 
     await unsubscribeRss(imported.folderPath);
     const unsubscribed = await workspaceManager.scanWorkspace(workspacePath);
-    expect(unsubscribed.folders[0].nestedRssPaths).toBeUndefined();
+    expect(unsubscribed.folders[2].isRss).toBe(false);
     expect(unsubscribed.notes).toEqual(scanned.notes);
   });
 

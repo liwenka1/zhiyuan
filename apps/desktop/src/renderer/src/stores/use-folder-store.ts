@@ -2,6 +2,8 @@ import { isAttachment } from "@shared/workspace-files";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./note-store/operation-guard";
 import { create } from "zustand";
 import { produce } from "immer";
+import { MAX_WORKSPACE_DEPTH } from "@shared/workspace-policy";
+import { getWorkspaceEntryName, inFolder, joinWorkspacePath, parentFolderId } from "@/lib/workspace-paths";
 import { Folder } from "@/types";
 import { useWorkspaceStore } from "./use-workspace-store";
 import { useViewStore } from "./use-view-store";
@@ -18,14 +20,16 @@ interface FolderStore {
   // 状态
   folders: Folder[];
   selectedFolderId: string | null;
+  includeChildren: boolean;
+  toggleChildren: () => void;
 
   // 操作方法
   setFolders: (folders: Folder[]) => void;
   selectFolder: (folderId: string | null) => void;
-  revealFolder: (folderId: string | null) => boolean;
-  createFolder: (name: string) => Promise<void>;
+  revealFolder: (folderId: string | null, focus?: boolean) => boolean;
+  createFolder: (name: string, parent?: string | null) => Promise<void>;
   deleteFolder: (folderId: string) => void;
-  renameFolder: (folderId: string, newName: string) => Promise<void>;
+  renameFolder: (folderId: string, newName: string, parent?: string | null) => Promise<void>;
 
   // 文件夹监听处理
   handleFolderAdded: (folderPath: string, fullPath: string) => void;
@@ -36,6 +40,8 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
   // 初始状态
   folders: [],
   selectedFolderId: null,
+  includeChildren: true,
+  toggleChildren: () => set((state) => ({ includeChildren: !state.includeChildren })),
 
   // 操作方法
   setFolders: (folders) =>
@@ -53,17 +59,17 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
     });
   },
 
-  revealFolder: (folderId) => {
+  revealFolder: (folderId, focus = true) => {
     const workspace = useWorkspaceStore.getState();
     const view = useViewStore.getState();
     if (!workspace.workspacePath || workspace.isLoading || isEditingBlocked() || view.isPresentationMode) return false;
     if (folderId !== null && !get().folders.some((folder) => folder.id === folderId)) return false;
     get().selectFolder(folderId);
-    view.revealFolderSidebar();
+    view.revealFolderSidebar(focus);
     return true;
   },
 
-  createFolder: async (name) => {
+  createFolder: async (name, parent = null) => {
     if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
     // 从工作区 store 获取当前工作区路径
     const workspacePath = useWorkspaceStore.getState().workspacePath;
@@ -73,11 +79,12 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
       return;
     }
 
+    if (parent && !get().folders.some((item) => item.id === parent)) return;
     // 如果名称为空，使用默认名称
     let folderName = name.trim();
     if (!folderName) {
       const defaultFolderName = i18n.t("note:defaultFolderName");
-      const existingFolders = get().folders;
+      const existingFolders = get().folders.filter((item) => parentFolderId(item.id) === parent);
       let maxNum = 0;
       const defaultPattern = new RegExp(`^${defaultFolderName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} (\\d+)$`);
       for (const f of existingFolders) {
@@ -95,15 +102,19 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
     }
 
     // 检查是否已存在同名文件夹
-    const existing = get().folders.find((f) => f.id === folderName || f.name === folderName);
+    const id = parent ? `${parent}/${folderName}` : folderName;
+    if (id.split("/").length > MAX_WORKSPACE_DEPTH) {
+      toast.error(i18n.t("sidebar:depthLimit", { count: MAX_WORKSPACE_DEPTH }));
+      return;
+    }
+    const existing = get().folders.find((f) => f.id === id);
     if (existing) {
       toast.error(i18n.t("note:errors.folderAlreadyExists"));
       return;
     }
 
     try {
-      const folderSeparator = workspacePath.includes("\\") ? "\\" : "/";
-      const folderPath = `${workspacePath}${folderSeparator}${folderName}`;
+      const folderPath = joinWorkspacePath(workspacePath, id);
 
       await watcherIpc.pause(workspacePath);
       try {
@@ -115,7 +126,8 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
       }
       if (!isCurrentWorkspaceReady(workspacePath)) return;
 
-      get().handleFolderAdded(folderName, folderPath);
+      get().handleFolderAdded(id, folderPath);
+      get().revealFolder(id);
     } catch {
       toast.error(i18n.t("note:errors.createFolderFailed"));
     }
@@ -124,16 +136,16 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
   deleteFolder: (folderId) => {
     set(
       produce((draft) => {
-        draft.folders = draft.folders.filter((f) => f.id !== folderId);
+        draft.folders = draft.folders.filter((f) => !inFolder(f.id, folderId));
         // 如果删除的是当前选中的文件夹，清空选中状态
-        if (draft.selectedFolderId === folderId) {
+        if (inFolder(draft.selectedFolderId, folderId)) {
           draft.selectedFolderId = null;
         }
       })
     );
   },
 
-  renameFolder: async (folderId, newName) => {
+  renameFolder: async (folderId, newName, parent = parentFolderId(folderId)) => {
     if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
     const workspacePath = useWorkspaceStore.getState().workspacePath;
     const folder = get().folders.find((f) => f.id === folderId);
@@ -151,32 +163,41 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
         toast.error(i18n.t("note:errors.invalidName"));
         return;
       }
-      if (get().folders.some((item) => item.id !== folderId && item.name === normalizedName)) {
+      if (parent && (inFolder(parent, folderId) || !get().folders.some((item) => item.id === parent))) return;
+      const newFolderId = parent ? `${parent}/${normalizedName}` : normalizedName;
+      if (newFolderId === folderId) return;
+      const delta = newFolderId.split("/").length - folderId.split("/").length;
+      if (
+        delta > 0 &&
+        get().folders.some(
+          (item) => inFolder(item.id, folderId) && item.id.split("/").length + delta > MAX_WORKSPACE_DEPTH
+        )
+      ) {
+        toast.error(i18n.t("sidebar:depthLimit", { count: MAX_WORKSPACE_DEPTH }));
+        return;
+      }
+      if (get().folders.some((item) => item.id === newFolderId)) {
         toast.error(i18n.t("note:errors.folderAlreadyExists"));
         return;
       }
       // 构建新的文件夹路径
       const separator = workspacePath.includes("\\") ? "\\" : "/";
-      const parentFolderPath = folder.path.split(/[\\/]/).slice(0, -1).join(separator);
-      const newFolderPath = `${parentFolderPath}${separator}${normalizedName}`;
+      const newFolderPath = joinWorkspacePath(workspacePath, newFolderId);
       const oldFolderPathPrefix = `${folder.path}${separator}`;
       const newFolderPathPrefix = `${newFolderPath}${separator}`;
       const oldNotePrefix = `${folderId}/`;
-      const folderParentId = folderId.split("/").slice(0, -1).join("/");
-      const newFolderId = folderParentId ? `${folderParentId}/${normalizedName}` : normalizedName;
       const newNotePrefix = `${newFolderId}/`;
       releaseOperation = beginFileOperation({ workspacePath, path: folder.path, includeDescendants: true });
       if (!releaseOperation) {
         if (isPublishingPath(workspacePath, folder.path, true)) toast.error(i18n.t("note:github.publishInProgress"));
         return;
       }
-      const affectedNotes = useNoteStore
-        .getState()
-        .notes.filter((note) => note.filePath?.startsWith(oldFolderPathPrefix));
+      const notes = useNoteStore.getState().notes;
+      const affectedNotes = notes.filter((note) => note.filePath?.startsWith(oldFolderPathPrefix));
       const savedContents = new Map<string, string>();
       for (const note of affectedNotes) {
         if (!isCurrentWorkspaceReady(workspacePath)) return;
-        const savedContent = await saveNoteBeforePathChange(useNoteStore.getState, note.id);
+        const savedContent = await saveNoteBeforePathChange(useNoteStore.getState, note.id, { notes, note });
         if (savedContent !== undefined) savedContents.set(note.id, savedContent);
       }
       if (!isCurrentWorkspaceReady(workspacePath)) return;
@@ -199,7 +220,7 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
             return {
               ...item,
               id: renameFolderId(item.id),
-              name: renameFolderId(item.name),
+              name: item.id === folderId ? normalizedName : item.name,
               path:
                 item.id === folderId
                   ? newFolderPath
@@ -256,7 +277,13 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
       const movedNotes = useNoteStore
         .getState()
         .notes.filter((note) => !isAttachment(note.id) && note.filePath?.startsWith(newFolderPathPrefix));
-      const reads = await Promise.allSettled(movedNotes.map((note) => fileIpc.read(note.filePath!)));
+      const reads: PromiseSettledResult<Awaited<ReturnType<typeof fileIpc.read>>>[] = [];
+      for (let start = 0; start < movedNotes.length; start += 24) {
+        if (!isCurrentWorkspaceReady(workspacePath)) return;
+        reads.push(
+          ...(await Promise.allSettled(movedNotes.slice(start, start + 24).map((note) => fileIpc.read(note.filePath!))))
+        );
+      }
       if (!isCurrentWorkspaceReady(workspacePath)) return;
       const contents = new Map<string, string>();
       reads.forEach((result, index) => {
@@ -294,7 +321,7 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
     // 创建新文件夹对象
     const newFolder: Folder = {
       id: folderPath,
-      name: folderPath,
+      name: getWorkspaceEntryName(folderPath),
       path: fullPath,
       noteCount: 0,
       isRss: false,
@@ -311,20 +338,7 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
   },
 
   // 处理外部删除的文件夹
-  handleFolderDeleted: (folderPath) => {
-    const folder = get().folders.find((f) => f.id === folderPath);
-    if (!folder) return;
-
-    // 从文件夹列表中移除
-    set(
-      produce((draft) => {
-        draft.folders = draft.folders.filter((f) => f.id !== folderPath);
-        if (draft.selectedFolderId === folderPath) {
-          draft.selectedFolderId = null;
-        }
-      })
-    );
-  }
+  handleFolderDeleted: (folderPath) => get().deleteFolder(folderPath)
 }));
 
 function isCurrentWorkspaceReady(workspacePath: string): boolean {

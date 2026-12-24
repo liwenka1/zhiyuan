@@ -19,7 +19,7 @@ import {
 import { cn, formatDateTime } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
-import { useNoteStore } from "@/stores";
+import { useFolderStore, useNoteStore } from "@/stores";
 import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
 import {
   useExternalMarkdownDrop,
@@ -37,6 +37,7 @@ interface Note {
   title: string;
   filePath?: string;
   relativePath?: string;
+  childPath?: string;
   createdAt?: string;
   updatedAt?: string;
   isPinned?: boolean;
@@ -163,6 +164,12 @@ export function NoteList({
   const { t } = useTranslation("note");
   const showOtherFiles = useViewStore((state) => state.showOtherFiles);
   const setShowOtherFiles = useViewStore((state) => state.setShowOtherFiles);
+  const folderId = useFolderStore((state) => state.selectedFolderId);
+  const includeChildren = useFolderStore((state) => state.includeChildren);
+  const toggleChildren = useFolderStore((state) => state.toggleChildren);
+  const hasChildren = useFolderStore(
+    (state) => !!folderId && state.folders.some((item) => item.id.startsWith(`${folderId}/`))
+  );
   const toggleLabel = t(showOtherFiles ? "hideOtherFiles" : "showOtherFiles");
   const rootRef = useRef<HTMLDivElement>(null);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
@@ -339,6 +346,7 @@ export function NoteList({
   }, [t, selectedSet, selectedNoteIds, notesById]);
 
   const getItemKey = useCallback((index: number) => notes[index].id, [notes]);
+  const folderRevealRequest = useViewStore((state) => state.folderRevealRequest);
   const timeField = fileSort.field === "createdAt" ? "createdAt" : "updatedAt";
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -354,6 +362,21 @@ export function NoteList({
   useLayoutEffect(() => {
     if (parentRef.current?.scrollTop) rowVirtualizer.scrollToIndex(0, { align: "start" });
   }, [fileSort.field, fileSort.direction, rowVirtualizer]);
+
+  // A workspace match can switch folders and mount a new list. Wait for the initial sort and
+  // viewport measurements so that the reset to the first row cannot undo the reveal.
+  const lastReveal = useRef(0);
+  useLayoutEffect(() => {
+    if (!folderRevealRequest || lastReveal.current === folderRevealRequest) return;
+    if (useViewStore.getState().focusRevealedFolder || !selectedNoteId) return;
+    const index = notes.findIndex((note) => note.id === selectedNoteId);
+    if (index < 0) return;
+    const frame = requestAnimationFrame(() => {
+      lastReveal.current = folderRevealRequest;
+      rowVirtualizer.scrollToIndex(index, { align: "auto" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [folderRevealRequest, notes, rowVirtualizer, selectedNoteId]);
 
   return (
     <div ref={rootRef} className="relative flex h-full flex-col" {...dragHandlers}>
@@ -402,6 +425,28 @@ export function NoteList({
         </Button>
       </div>
 
+      {folderId && (
+        <div className="text-muted-foreground mx-3 mb-1.5 flex h-7 shrink-0 items-center gap-1 text-xs">
+          <span className="min-w-0 flex-1 truncate text-left" dir="rtl" title={folderId}>
+            <bdi dir="ltr">{folderId.split("/").join(" / ")}</bdi>
+          </span>
+          {hasChildren && (
+            <button
+              type="button"
+              aria-pressed={includeChildren}
+              title={t(includeChildren ? "directOnly" : "includeChildren")}
+              onClick={() => {
+                onSelectionChange?.({ noteIds: [], anchorId: null });
+                toggleChildren();
+              }}
+              className="hover:bg-accent aria-pressed:bg-accent aria-pressed:text-foreground flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1"
+            >
+              <ListTree className="size-3.5" />
+              {t(includeChildren ? "includeChildren" : "directOnly")}
+            </button>
+          )}
+        </div>
+      )}
       {/* 笔记列表 */}
       <div className="relative flex-1 overflow-hidden">
         <ScrollArea className="h-full overflow-hidden" viewportRef={parentRef}>
@@ -423,6 +468,7 @@ export function NoteList({
               {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                 const note = notes[virtualRow.index];
                 if (!note) return null;
+                const childPath = note.relativePath ? undefined : note.childPath;
                 const isSelected = selectedNoteIds.length > 0 ? selectedSet.has(note.id) : selectedNoteId === note.id;
                 const isHovered = hoveredId === note.id;
                 const contextSelectedIds = selectedSet.has(note.id) ? selectedNoteIds : [note.id];
@@ -474,7 +520,7 @@ export function NoteList({
                           label={note.title}
                           labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
                           description={
-                            displayTime || note.isPinned || note.relativePath ? (
+                            displayTime || note.isPinned || note.relativePath || childPath ? (
                               <div
                                 className={cn(
                                   "mt-1.5 space-y-0.5 text-xs leading-tight",
@@ -486,15 +532,21 @@ export function NoteList({
                                     {note.relativePath}
                                   </div>
                                 )}
-                                {(displayTime || note.isPinned) && (
-                                  <div className="flex items-center gap-2.5">
+                                {(displayTime || note.isPinned || childPath) && (
+                                  <div className="flex items-center gap-2">
+                                    {childPath && (
+                                      <span className="truncate" title={note.id}>
+                                        {childPath}
+                                      </span>
+                                    )}
+                                    {childPath && displayTime && <span aria-hidden>·</span>}
                                     {note.isPinned ? (
                                       <Pin
                                         className={cn("h-3 w-3", isSelected ? "text-highlight" : "text-highlight/70")}
                                       />
                                     ) : null}
                                     {displayTime && (
-                                      <time dateTime={displayTime} title={t(`sort.${timeField}`)}>
+                                      <time className="shrink-0" dateTime={displayTime} title={t(`sort.${timeField}`)}>
                                         {formatDateTime(displayTime)}
                                       </time>
                                     )}
