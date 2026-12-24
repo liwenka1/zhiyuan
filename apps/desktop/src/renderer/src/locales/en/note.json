@@ -272,6 +272,7 @@
     "truncated": "Partial preview",
     "rows": "Rows {{start}}–{{end}} of {{count}}",
     "tableError": "Unable to parse this table. Switch to Edit to see the source.",
-    "static": "Static preview. Scripts and external resources are disabled."
+    "static": "Static preview. Scripts and external resources are disabled.",
+    "contentOnly": "Read-only preview. The layout may differ from the original."
   }
 }

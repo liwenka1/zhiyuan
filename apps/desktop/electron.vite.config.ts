@@ -50,6 +50,7 @@ export default defineConfig({
     },
     resolve: {
       alias: {
+        "@office-wasm": resolve(__dirname, "node_modules/office-oxide-wasm/web"),
         "@renderer": resolve(__dirname, "src/renderer/src"),
         "@": resolve(__dirname, "src/renderer/src"),
         "@shared": resolve(__dirname, "src/shared")

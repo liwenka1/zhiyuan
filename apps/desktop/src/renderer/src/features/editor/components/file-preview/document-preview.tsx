@@ -4,13 +4,14 @@ import { fileIpc } from "@/ipc";
 import type { Note } from "@/types";
 import { FileLoading, FileUnavailable } from "./file-unavailable";
 
+const ParsedPreview = lazy(() => import("./parsed-preview").then((module) => ({ default: module.ParsedPreview })));
 const PdfReader = lazy(() => import("./pdf-reader"));
 export default function DocumentPreview({ file, tools }: { file: Note; tools?: HTMLElement | null }) {
   const [data, setData] = useState<Uint8Array>();
   const [failed, setFailed] = useState(false);
   const pdf = extension(file.id) === "pdf";
   useEffect(() => {
-    if (!file.filePath || !pdf) return;
+    if (!file.filePath) return;
     let active = true;
     async function read(path: string) {
       try {
@@ -24,12 +25,16 @@ export default function DocumentPreview({ file, tools }: { file: Note; tools?: H
     return () => {
       active = false;
     };
-  }, [file.filePath, pdf]);
-  if (!file.filePath || !pdf || failed) return <FileUnavailable file={file} failed={failed} />;
+  }, [file.filePath]);
+  if (!file.filePath || failed) return <FileUnavailable file={file} failed={failed} />;
   if (!data) return <FileLoading />;
   return (
     <Suspense fallback={<FileLoading />}>
-      <PdfReader data={data} tools={tools} onError={setFailed} />
+      {pdf ? (
+        <PdfReader data={data} tools={tools} onError={setFailed} />
+      ) : (
+        <ParsedPreview file={file} ext={extension(file.id)} source={data} tools={tools} />
+      )}
     </Suspense>
   );
 }

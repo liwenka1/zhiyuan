@@ -1,5 +1,6 @@
 // Open the built application on generated documents only, in an isolated temporary profile.
 import { app, shell } from "electron";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -36,6 +37,41 @@ const pdf = await PDFDocument.create();
 for (const label of ["First page", "Second page"]) pdf.addPage([360, 400]).drawText(label, { x: 40, y: 300, size: 16 });
 write("book.pdf", await pdf.save());
 
+const documents = ["docx", "pptx", "odt", "odp", "epub"];
+const { parseOffice } = await import(require.resolve("officeparser/slim"));
+const rtf = Buffer.from("{\\rtf1\\ansi Local Sample}");
+write("read.rtf", rtf);
+const ast = await parseOffice(rtf, { fileType: "rtf", allowRemoteAssets: false });
+for (const ext of documents) write("read." + ext, (await ast.to(ext)).value);
+documents.push("rtf");
+const xlsx = require("@e965/xlsx");
+const book = xlsx.utils.book_new();
+for (const text of ["First sheet", "Second sheet"])
+  xlsx.utils.book_append_sheet(
+    book,
+    xlsx.utils.aoa_to_sheet([
+      [text, "200"],
+      ["Test", 1234]
+    ]),
+    text
+  );
+for (const ext of ["xls", "xlsx", "ods"]) write("multi." + ext, xlsx.write(book, { type: "buffer", bookType: ext }));
+// A local CFB stream with one TextCharsAtom, exercising the old PowerPoint decoder.
+const ppt = xlsx.CFB.utils.cfb_new();
+const content = Buffer.from("Local Sample", "utf16le");
+const header = Buffer.alloc(8);
+header.writeUInt16LE(4000, 2);
+header.writeUInt32LE(content.length, 4);
+xlsx.CFB.utils.cfb_add(ppt, "PowerPoint Document", Buffer.concat([header, content]));
+write("read.ppt", xlsx.CFB.write(ppt, { type: "buffer" }));
+documents.push("ppt");
+if (process.platform === "darwin") {
+  execFileSync("/usr/bin/textutil", ["-convert", "doc", "-output", file("read.doc"), file("read.rtf")]);
+  documents.push("doc");
+}
+write("broken.docx", "invalid");
+write("broken.xls", "invalid");
+for (const ext of ["xml", "yaml", "yml"]) write("plain." + ext, "localtext");
 const unexpected = [];
 shell.openPath = async (path) => {
   unexpected.push(path);
@@ -115,7 +151,27 @@ async function exercise(win) {
     const width = await evaluate(query("[data-pdf-page]") + ".width");
     await click('button[aria-label="放大"]');
     await wait(query("[data-pdf-page]") + "?.width>" + width);
-    for (const name of ["broken.pdf", "bad.txt", "backup.zip"]) {
+
+    for (const ext of ["xml", "yaml", "yml"]) {
+      await open("plain." + ext);
+      await wait(cm + '?.textContent.includes("localtext")');
+    }
+    for (const ext of ["xls", "xlsx", "ods"]) {
+      await open("multi." + ext);
+      await wait(`${query("[data-table-preview] td")}?.textContent==="First sheet"`);
+      await evaluate(
+        `(()=>{const el=${query("[data-table-preview] select")};el.value="1";el.dispatchEvent(new Event("change",{bubbles:true}));})()`
+      );
+      await wait(`${query("[data-table-preview] td")}?.textContent==="Second sheet"`);
+    }
+    for (const ext of documents) {
+      const name = "read." + ext;
+      await open(name);
+      const frame = query('[data-office-preview] iframe[aria-label="' + name + '"]');
+      await wait(frame + '?.srcdoc.includes("Local Sample")');
+      assert.equal(await evaluate(frame + '.getAttribute("sandbox")'), "");
+    }
+    for (const name of ["broken.pdf", "broken.docx", "broken.xls", "bad.txt", "backup.zip"]) {
       await open(name);
       await wait(`${query("[data-file-unavailable]")}?.textContent.includes(${JSON.stringify(name)})`);
       await wait(query("[data-file-unavailable] button"));
