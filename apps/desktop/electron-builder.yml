@@ -15,7 +15,7 @@ extends: file:./scripts/package-native-dependencies.mjs
 win:
   executableName: zhiyuan
   fileAssociations:
-    - ext: md
+    - ext: [md, markdown]
       name: Markdown Document
       description: Markdown Document
       role: Editor
@@ -38,6 +38,7 @@ mac:
         LSHandlerRank: Owner
         CFBundleTypeExtensions:
           - md
+          - markdown
     CFBundleLocalizations:
       - en
       - zh_CN

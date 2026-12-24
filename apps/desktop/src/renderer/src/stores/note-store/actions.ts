@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isAttachment, isReadOnlyFile } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
 import { MAX_OPEN_NOTES } from "./constants";
 import type { Note } from "@/types";
@@ -76,7 +76,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
       }
 
       const note = get().notes.find((n) => n.id === noteId);
-      if (!note || note.deferred) return;
+      if (!note || (note.deferred && !note.unavailable)) return;
 
       set((state) => {
         state.openNoteIds = state.openNoteIds.filter((id) => id !== noteId);
@@ -299,8 +299,8 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
           }
         });
 
-        if (attachment) return;
         if (savedContent !== undefined) setLastSavedContent(newNoteId, savedContent);
+        if (attachment) return;
 
         const allPinnedNotes = get()
           .notes.filter((n) => n.isPinned)
@@ -333,6 +333,8 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
       if (!releaseOperation) return;
       try {
         if (isAttachment(noteId)) {
+          await saveNoteBeforePathChange(get, noteId);
+          if (!isCurrentWorkspaceReady(workspacePath)) return;
           // Copy the bytes directly and preserve the original extension and parent directory.
           const dot = note.fileName.lastIndexOf(".");
           const stem = note.fileName.slice(0, dot);
@@ -355,6 +357,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
                   state.notes.push({
                     id,
                     title: fileName,
+                    ...(!isReadOnlyFile(id) && { deferred: { bytes: note.deferred?.bytes ?? note.content.length } }),
                     filePath,
                     fileName,
                     folderId: note.folderId,
@@ -383,7 +386,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
 
         const nextCopyNumber = existingCopies.length > 0 ? Math.max(...existingCopies) + 1 : 1;
         const newTitle = `${note.title} ${copySuffix} ${nextCopyNumber}`;
-        const newFileName = `${newTitle}.md`;
+        const newFileName = newTitle + note.fileName.slice(note.fileName.lastIndexOf("."));
 
         await saveNoteBeforePathChange(get, noteId);
         if (!isCurrentWorkspaceReady(workspacePath)) return;
@@ -537,7 +540,7 @@ export function createNoteActions(set: NoteStoreSet, get: NoteStoreGet) {
             targetNote.id = newNoteId;
             targetNote.filePath = resolvedFilePath;
             targetNote.fileName = resolvedFileName;
-            targetNote.title = resolvedFileName.replace(/\.md$/i, "");
+            targetNote.title = resolvedFileName.replace(/\.(?:md|markdown)$/i, "");
             targetNote.folderId = targetFolderId || null;
             targetNote.updatedAt = new Date().toISOString();
           }

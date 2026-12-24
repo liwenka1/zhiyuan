@@ -1,4 +1,5 @@
-import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
+import { readText } from "../file-system/text";
+import { isAttachment, isEditableFile, workspaceFileKind } from "@shared/workspace-files";
 import { dialog, BrowserWindow } from "electron";
 import fs from "fs";
 import path from "path";
@@ -125,7 +126,7 @@ export const workspaceManager = {
       properties: ["openFile"],
       title: options?.title || "Open File",
       buttonLabel: options?.buttonLabel || "Open",
-      filters: [{ name: "Markdown", extensions: ["md"] }]
+      filters: [{ name: "Markdown", extensions: ["md", "markdown"] }]
     });
 
     if (result.canceled || result.filePaths.length === 0) {
@@ -232,12 +233,12 @@ export const workspaceManager = {
       const expected = path.join(root ?? (await fs.promises.realpath(workspacePath)), relative);
       if ((await fs.promises.realpath(filePath)) !== expected) return null;
       const id = relative.split(path.sep).join("/");
-      const attachment = isAttachment(fileName);
+      const attachment = !isEditableFile(fileName);
       if (attachment || (eagerIds && !eagerIds.has(id))) {
         // A deferred body is never a saved empty document. Zero-byte Markdown also has to be opened first.
         return {
           id,
-          title: attachment ? fileName : fileName.replace(/\.md$/i, ""),
+          title: fileName.replace(/\.(?:md|markdown)$/i, ""),
           ...(!attachment && { deferred: { bytes: stats.size } }),
           fileName,
           filePath,
@@ -261,7 +262,7 @@ export const workspaceManager = {
         noteContentCache.set(cacheKey, cached);
         return {
           id,
-          title: fileName.replace(/\.md$/i, ""),
+          title: fileName.replace(/\.(?:md|markdown)$/i, ""),
           content: cached.content,
           fileName: cached.fileName,
           filePath,
@@ -280,15 +281,30 @@ export const workspaceManager = {
       try {
         const opened = await handle.stat();
         if (!opened.isFile() || opened.dev !== stats.dev || opened.ino !== stats.ino) return null;
-        content = await fs.promises.readFile(handle, "utf-8");
+        try {
+          content = await readText(filePath, handle);
+        } catch (error) {
+          if (workspaceFileKind(fileName) !== "text") throw error;
+          return {
+            id,
+            title: fileName,
+            fileName,
+            filePath,
+            folderId,
+            content: "",
+            deferred: { bytes: stats.size },
+            createdAt: stats.birthtime.toISOString(),
+            updatedAt: stats.mtime.toISOString()
+          };
+        }
       } finally {
         await handle.close();
       }
 
       // 直接使用文件名作为标题（去掉 .md 后缀）
-      const title = fileName.replace(/\.md$/i, "");
+      const title = fileName.replace(/\.(?:md|markdown)$/i, "");
 
-      const githubMetadata = parseGitHubMetadata(content);
+      const githubMetadata = isAttachment(fileName) ? undefined : parseGitHubMetadata(content);
       removeCachedNote(cacheKey);
       const cacheBytes = Buffer.byteLength(content, "utf8");
       if (cacheBytes <= MAX_NOTE_CACHE_ENTRY_BYTES) {
@@ -340,7 +356,7 @@ export const workspaceManager = {
       if (
         !name ||
         name.startsWith(".") ||
-        workspaceFileKind(name) !== "markdown" ||
+        !isEditableFile(name) ||
         segments.length > MAX_WORKSPACE_DEPTH ||
         segments.some((segment) => !segment || isIgnoredWorkspaceDirectory(segment))
       ) {
@@ -350,11 +366,10 @@ export const workspaceManager = {
       if (path.relative(root, file).split(path.sep).join("/") !== id) throw new Error("Invalid note path");
       return { file, folderId: segments.join("/") || null };
     });
-    return mapWithConcurrency(
-      entries,
-      NOTE_READ_CONCURRENCY,
-      async ({ file, folderId }) => (await this.loadNote(file, folderId, root, root))?.content ?? null
-    );
+    return mapWithConcurrency(entries, NOTE_READ_CONCURRENCY, async ({ file, folderId }) => {
+      const note = await this.loadNote(file, folderId, root, root);
+      return note && !note.deferred ? note.content : null;
+    });
   },
 
   /**

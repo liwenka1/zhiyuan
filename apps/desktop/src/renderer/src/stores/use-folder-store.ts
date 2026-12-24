@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isReadOnlyFile } from "@shared/workspace-files";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./note-store/operation-guard";
 import { create } from "zustand";
 import { produce } from "immer";
@@ -277,7 +277,7 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
       const movedNotes = useNoteStore
         .getState()
         .notes.filter(
-          (note) => !note.deferred && !isAttachment(note.id) && note.filePath?.startsWith(newFolderPathPrefix)
+          (note) => !note.deferred && !isReadOnlyFile(note.id) && note.filePath?.startsWith(newFolderPathPrefix)
         );
       const reads: PromiseSettledResult<Awaited<ReturnType<typeof fileIpc.read>>>[] = [];
       for (let start = 0; start < movedNotes.length; start += 24) {

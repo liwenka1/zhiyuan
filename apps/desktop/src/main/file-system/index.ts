@@ -1,4 +1,5 @@
-import { isAttachment } from "@shared/workspace-files";
+import { readText } from "./text";
+import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import { renameExclusive } from "./exclusive-rename";
 import fs from "fs";
 import path from "path";
@@ -51,7 +52,7 @@ export const fileSystem = {
    * 读取文件内容
    */
   async readFile(filePath: string): Promise<{ content: string; mtime: number }> {
-    const content = await fs.promises.readFile(filePath, "utf-8");
+    const content = await readText(filePath);
     const stats = await fs.promises.stat(filePath);
     return {
       content,
@@ -87,7 +88,7 @@ export const fileSystem = {
    */
   async writeFileAtomic(filePath: string, content: string, expectedContent?: string): Promise<void> {
     const checkContent = async (): Promise<boolean> => {
-      const currentContent = await fs.promises.readFile(filePath, "utf8");
+      const currentContent = await readText(filePath);
       if (currentContent === content) return true;
       if (currentContent !== expectedContent) throw new FileContentConflictError();
       return false;
@@ -189,7 +190,7 @@ export const fileSystem = {
       await renameCaseOnly(oldPath, newPath);
       return;
     }
-    if (path.dirname(oldPath) !== path.dirname(newPath) && path.extname(oldPath).toLowerCase() === ".md") {
+    if (path.dirname(oldPath) !== path.dirname(newPath) && workspaceFileKind(oldPath) === "markdown") {
       await moveMarkdownFile(oldPath, newPath, verifyPaths);
       return;
     }

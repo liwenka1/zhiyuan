@@ -68,7 +68,7 @@ describe("editor writes against a shared on-disk baseline", () => {
     showMessageBox.mockReset();
   });
 
-  it("reads search batches only from eligible Markdown in the bound workspace", async () => {
+  it("reads search batches only from eligible text files in the bound workspace", async () => {
     const read = handlers.get("workspace:read-search-batch")! as unknown as (
       event: Electron.IpcMainInvokeEvent,
       root: string,
@@ -104,6 +104,30 @@ describe("editor writes against a shared on-disk baseline", () => {
     expect(await pending).toMatchObject({ ok: false, error: { code: "SEARCH_READ_FAILED" } });
   });
 
+  it("preserves UTF-8 and the conflict guard for editable files and never launches source code", async () => {
+    for (const ext of ["markdown", "txt", "yml", "json", "mdx", "py", "sh", "ts", "csv"]) {
+      const target = path.join(workspace, "sample." + ext);
+      const original = "\uFEFF原文\r\n";
+      await fs.writeFile(target, original);
+      expect(await handlers.get("file:read")!(event, target)).toMatchObject({ ok: true, value: { content: original } });
+      expect((await handlers.get("file:write")!(event, target, "edit", "stale")).ok).toBe(false);
+      expect((await handlers.get("file:write")!(event, target, original + "edit", original)).ok).toBe(true);
+      expect(await fs.readFile(target, "utf8")).toBe(original + "edit");
+      expect((await handlers.get("shell:openPath")!(event, target)).ok).toBe(false);
+    }
+    expect((await handlers.get("shell:openNoteLink")!(event, path.join(workspace, "sample.sh"))).ok).toBe(false);
+  });
+
+  it("leaves unreadable or oversized text files untouched", async () => {
+    for (const data of [Buffer.from([0xff, 0x80]), Buffer.from("x\0y"), Buffer.alloc(8 * 1024 * 1024 + 1, 97)]) {
+      const target = path.join(workspace, "wrong.txt");
+      await fs.writeFile(target, data);
+      expect((await handlers.get("file:read")!(event, target)).ok).toBe(false);
+      expect((await handlers.get("file:write")!(event, target, "replace")).ok).toBe(false);
+      expect((await fs.readFile(target)).equals(data)).toBe(true);
+    }
+  });
+
   it("keeps binary attachments out of the text read and write APIs", async () => {
     const file = path.join(workspace, "cover.PNG");
     const original = Buffer.from([0xff, 0x00, 0x81]);
@@ -124,7 +148,7 @@ describe("editor writes against a shared on-disk baseline", () => {
     expect(enumerate).not.toHaveBeenCalled();
   });
 
-  it("only creates and edits Markdown and preserves attachment extensions across IPC operations", async () => {
+  it("only creates and edits text files and preserves attachment extensions across IPC operations", async () => {
     const binary = path.join(workspace, "cover.PNG");
     const bytes = Buffer.from([0xff, 0x00, 0x81]);
     await fs.writeFile(binary, bytes);
@@ -154,7 +178,7 @@ describe("editor writes against a shared on-disk baseline", () => {
     await fs.writeFile(document, "original");
     await fs.symlink(folder, alias, process.platform === "win32" ? "junction" : "dir");
     const redirected = path.join(alias, "guide.pdf");
-    for (const channel of ["shell:openPath", "file:copy", "file:rename", "file:delete"]) {
+    for (const channel of ["shell:openWith", "shell:openPath", "file:copy", "file:rename", "file:delete"]) {
       expect((await handlers.get(channel)!(event, redirected, path.join(workspace, "other.pdf"))).ok).toBe(false);
     }
     const script = path.join(workspace, "run.exe");

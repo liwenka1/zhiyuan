@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isAttachment, isReadOnlyFile } from "@shared/workspace-files";
 import { useNoteStore, useGitHubSettingsStore, useWorkspaceStore } from "@/stores";
 import { resolveNoteAbsolutePath, resolveNoteRelativePath } from "@/lib/workspace-paths";
 import { useNoteExport } from "@/features/export";
@@ -106,7 +106,7 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
     if (!options?.skipConfirm && !window.confirm(t("confirmDeleteNote", { title: target }))) return;
 
     try {
-      if (!isAttachment(note.id) && !fullNote.deferred) {
+      if (!isReadOnlyFile(note.id) && !fullNote.deferred) {
         clearDebouncedSave(note.id);
         const noteStore = useNoteStore.getState();
         await noteStore.saveNoteToFileSystem(
@@ -118,8 +118,8 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
       await fileIpc.delete(fullNote.filePath);
       if (!isCurrentWorkspace()) return;
       deleteNote(note.id);
+      if (!isReadOnlyFile(note.id)) clearPendingSave(note.id, fullNote.filePath);
       if (isAttachment(note.id)) return;
-      clearPendingSave(note.id, fullNote.filePath);
       if (workspacePath) {
         const pinnedNoteIds = useNoteStore
           .getState()
@@ -260,7 +260,7 @@ export function useNoteHandlers({ onOpenRenameDialog, onOpenCreateNoteDialog }: 
         return;
       }
 
-      const title = fullNote.fileName.replace(/\.md$/i, "");
+      const title = fullNote.fileName.replace(/\.(?:md|markdown)$/i, "");
       let body = fullNote.content;
 
       if (/!\[|\]\(|<img[\s/>]/i.test(body)) {

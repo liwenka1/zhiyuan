@@ -114,7 +114,7 @@ export const workspaceApi = {
   approveDroppedFile: async (
     filePath: string
   ): Promise<IpcResultDTO<{ filePath: string; workspacePath: string } | null>> =>
-    typeof filePath === "string" && filePath.toLowerCase().endsWith(".md") && consumeDroppedPaths([filePath])
+    typeof filePath === "string" && /\.(?:md|markdown)$/i.test(filePath) && consumeDroppedPaths([filePath])
       ? ipcRenderer.invoke("workspace:approveDroppedFile", filePath)
       : dropDenied,
 

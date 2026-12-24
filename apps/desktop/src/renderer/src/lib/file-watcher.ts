@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import { Note } from "@/types";
 import { fileIpc } from "@/ipc";
 import { parseGitHubMetadata } from "@/lib/github-metadata";
@@ -26,7 +26,8 @@ export async function handleFileAdded(filePath: string, fullPath: string, existi
     const githubMetadata = attachment ? undefined : parseGitHubMetadata(content);
     const newNote: Note = {
       id: filePath,
-      title: fileName.replace(/\.md$/i, ""),
+      ...(workspaceFileKind(filePath) === "text" && { deferred: { bytes: 0 } }),
+      title: fileName.replace(/\.(?:md|markdown)$/i, ""),
       content,
       fileName,
       filePath: fullPath,

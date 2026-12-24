@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isReadOnlyFile, isAttachment, isEditableFile } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
 import i18n from "@/lib/i18n";
 import { toast } from "sonner";
@@ -197,7 +197,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
     updateNoteContent: (content) => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return;
       const { selectedNoteId } = get();
-      if (!selectedNoteId || isAttachment(selectedNoteId)) return;
+      if (!selectedNoteId || isReadOnlyFile(selectedNoteId)) return;
       const selected = get().notes.find((note) => note.id === selectedNoteId);
       if (selected?.deferred) return;
       const previousContent = selected?.content ?? get().editorContent;
@@ -209,7 +209,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
         if (note) {
           note.content = content;
           note.updatedAt = new Date().toISOString();
-          note.github = parseGitHubMetadata(content);
+          note.github = isAttachment(note.id) ? undefined : parseGitHubMetadata(content);
         }
       });
 
@@ -220,7 +220,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
     },
 
     updateNoteContentById: (noteId, content) => {
-      if (isAttachment(noteId)) return;
+      if (isReadOnlyFile(noteId)) return;
       if (useWorkspaceStore.getState().isLoading || useOperationStore.getState().fileOperationCount > 0) return;
       const previous = get().notes.find((note) => note.id === noteId);
       if (previous?.deferred) return;
@@ -230,7 +230,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
         if (note) {
           note.content = content;
           note.updatedAt = new Date().toISOString();
-          note.github = parseGitHubMetadata(content);
+          note.github = isAttachment(note.id) ? undefined : parseGitHubMetadata(content);
         }
 
         if (state.selectedNoteId === noteId) {
@@ -246,7 +246,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
 
     saveNoteToFileSystem: async (noteId, content, expectedFilePath?: string) => {
       const filePath = expectedFilePath ?? getCurrentFilePath(get, noteId);
-      if (!filePath || isAttachment(filePath)) return;
+      if (!filePath || isReadOnlyFile(filePath)) return;
       try {
         assertNoSaveConflict(filePath);
         const note = get().notes.find((item) => item.id === noteId && item.filePath === filePath);
@@ -274,16 +274,17 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
         if (!conflict) return null;
         await Promise.allSettled([saveQueues.get(filePath)]);
         const note = get().notes.find((item) => item.filePath === filePath);
-        if (!/\.md$/i.test(filePath)) throw new Error("Only Markdown notes can be recovered");
+        if (!isEditableFile(filePath)) throw new Error("Only supported text files can be recovered");
         const localContent =
           note && get().selectedNoteId === note.id ? get().editorContent : (note?.content ?? conflict.localContent);
-        const backupContent = stripGitHubMetadata(localContent);
+        const backupContent = isAttachment(filePath) ? localContent : stripGitHubMetadata(localContent);
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
         const sourceFileName = filePath.split(/[\\/]/).pop()!;
         const directory = filePath.slice(0, -sourceFileName.length);
         // Leave room for the recovery suffix even when the original filename is near the filesystem limit.
-        const stem = Array.from(sourceFileName.replace(/\.md$/i, "")).slice(0, 30).join("");
-        const backupName = (index: number) => `${stem} (conflict ${stamp}-${index}).md`;
+        const suffix = sourceFileName.slice(sourceFileName.lastIndexOf("."));
+        const stem = Array.from(sourceFileName.slice(0, -suffix.length)).slice(0, 30).join("");
+        const backupName = (index: number) => `${stem} (conflict ${stamp}-${index})${suffix}`;
         let backupPath = "";
         if (saveAsTitle !== undefined) {
           if (!(await fileIpc.saveDraftAs(backupName(1), backupContent, saveAsTitle, existingFileMessage))) return null;
@@ -321,7 +322,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
                 id: `${note.id.slice(0, note.id.lastIndexOf("/") + 1)}${fileName}`,
                 filePath: backupPath,
                 fileName,
-                title: fileName.replace(/\.md$/i, ""),
+                title: fileName.replace(/\.(?:md|markdown)$/i, ""),
                 content: backupContent,
                 github: undefined,
                 isPinned: false
@@ -334,7 +335,7 @@ export function applyPersistence(set: NoteStoreSet, get: NoteStoreGet) {
           const source = state.notes.find((item) => item.id === conflict.noteId && item.filePath === filePath);
           if (source && restoredContent !== undefined) {
             source.content = restoredContent;
-            source.github = parseGitHubMetadata(restoredContent);
+            source.github = isAttachment(filePath) ? undefined : parseGitHubMetadata(restoredContent);
             if (state.selectedNoteId === source.id) state.editorContent = restoredContent;
           } else if (source && originalMissing) {
             state.notes = state.notes.filter((item) => item.id !== source.id);

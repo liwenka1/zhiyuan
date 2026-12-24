@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isReadOnlyFile, isAttachment } from "@shared/workspace-files";
 import type { NoteLoadSnapshot, NoteStoreGet, NoteStoreSet } from "./types";
 import type { Note } from "@/types";
 import { parseGitHubMetadata } from "@/lib/github-metadata";
@@ -15,7 +15,7 @@ export function scanNoteWorkspace(workspacePath: string, get: NoteStoreGet) {
     .notes.filter(
       (note) =>
         !note.deferred &&
-        !isAttachment(note.id) &&
+        !isReadOnlyFile(note.id) &&
         note.filePath &&
         getWorkspaceRelativePath(workspacePath, note.filePath) === note.id
     )
@@ -90,11 +90,19 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
             const target = state.notes.find((item) => item.id === noteId)!;
             delete target.deferred;
             target.content = content;
-            target.github = parseGitHubMetadata(content);
+            if (state.selectedNoteId === noteId) state.editorContent = content;
+            delete target.unavailable;
+            target.github = isAttachment(noteId) ? undefined : parseGitHubMetadata(content);
           });
           return currentNote();
         })
         .catch(() => {
+          if (currentNote()?.deferred === token && isAttachment(noteId)) {
+            set((state) => {
+              state.notes.find((item) => item.id === noteId)!.unavailable = true;
+            });
+            return currentNote();
+          }
           if (currentNote()?.deferred === token) toast.error(i18n.t("note:errors.readNoteFailed"));
           return undefined;
         })
@@ -132,7 +140,7 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
           !beforeScan || !note.filePath || !initialFileStates.has(note.filePath) || currentPaths.has(note.filePath)
       );
       const notesWithPinState: Note[] = scannedNotes.map((note) => {
-        if (isAttachment(note.id)) return note;
+        if (isReadOnlyFile(note.id)) return note;
         const existingNote = currentNotes.get(note.id);
         if (note.deferred) {
           // A note can finish opening while a refresh is in flight. Keep the real body and its baseline.
@@ -160,7 +168,7 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
           content,
           updatedAt: preserveLocalContent ? existingNote?.updatedAt : note.updatedAt,
           isPinned: pinnedNoteIdSet.has(note.id),
-          github: parseGitHubMetadata(content)
+          github: isAttachment(note.id) ? undefined : parseGitHubMetadata(content)
         };
       });
 
@@ -174,7 +182,9 @@ export function createLoaders(set: NoteStoreSet, get: NoteStoreGet) {
         const content = current.selectedNoteId === note.id ? current.editorContent : note.content;
         if (shouldPreserveContent(note, content, initialFileStates, Boolean(beforeScan))) {
           notesWithPinState.push(
-            isAttachment(note.id) ? note : { ...note, content, github: parseGitHubMetadata(content) }
+            isReadOnlyFile(note.id)
+              ? note
+              : { ...note, content, github: isAttachment(note.id) ? undefined : parseGitHubMetadata(content) }
           );
         }
       }

@@ -171,7 +171,7 @@ export function NoteDialogs({
         return;
       }
       const importedNote = data.notes.find(
-        (note) => note.id === result.noteId || note.id.replace(/\.md$/i, "") === result.noteId
+        (note) => note.id === result.noteId || note.id.replace(/\.(?:md|markdown)$/i, "") === result.noteId
       );
       if (importedNote) onOpenNote(importedNote.id);
       toast.success(t("url.success"), { id: toastId });

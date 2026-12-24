@@ -6,6 +6,10 @@ import { useNoteStore, useWorkspaceStore } from "@/stores";
 
 const usePendingMatch = create<{ match: ContentMatch | null; revision: number }>(() => ({ match: null, revision: -1 }));
 
+export function useHasPendingMatch(noteId: string) {
+  return usePendingMatch((state) => state.match?.id === noteId);
+}
+
 export function requestWorkspaceMatch(match: ContentMatch) {
   usePendingMatch.setState({ match, revision: useWorkspaceStore.getState().revision });
 }

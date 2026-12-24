@@ -183,7 +183,7 @@
     "hoverDestination": "文件将导入「{{folder}}」",
     "importingHint": "正在导入...",
     "unsupported": "不支持导入这些文件",
-    "onlyMarkdown": "仅支持导入 .md 文件",
+    "onlyMarkdown": "仅支持导入 .md 和 .markdown 文件",
     "alreadyInWorkspace": "文件已在当前工作区",
     "dropFailed": "处理拖入文件失败，请重试",
     "importSuccess": "已导入 {{count}} 个文件",
@@ -256,6 +256,9 @@
     "reason": "可以选择电脑上的应用打开这个文件。",
     "loading": "正在读取文件…",
     "failed": "无法预览此文件",
-    "invalid": "文件可能已损坏、加密，或超出本地预览限制。"
+    "invalid": "文件可能已损坏、加密，或超出本地预览限制。",
+    "edit": "编辑",
+    "preview": "预览",
+    "invalidText": "仅支持 8 MB 以内的 UTF-8 文本。无法安全读取时，原文件会保持不变。"
   }
 }

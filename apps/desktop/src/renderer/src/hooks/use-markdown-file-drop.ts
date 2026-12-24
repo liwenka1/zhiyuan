@@ -13,7 +13,7 @@ interface UseMarkdownFileDropOptions {
 }
 
 function isMarkdownFile(file: File) {
-  return file.name.toLowerCase().endsWith(".md");
+  return /\.(?:md|markdown)$/i.test(file.name);
 }
 
 function getFileHover(transfer: DataTransfer | null) {

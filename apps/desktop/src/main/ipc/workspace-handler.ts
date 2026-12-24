@@ -1,4 +1,5 @@
-import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
+import { checkText } from "../file-system/text";
+import { isAttachment, isEditableFile, isReadOnlyFile, workspaceFileKind } from "@shared/workspace-files";
 import { shell, BrowserWindow, app, dialog } from "electron";
 import { handleAppIpc } from "../security/app-ipc";
 import fs from "fs";
@@ -417,7 +418,7 @@ export function registerWorkspaceHandlers(): void {
       assertWorkspaceAvailable(event);
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:read");
       assertRegularFilePath(authorizedPath, "file:read");
-      if (workspaceFileKind(authorizedPath) !== "markdown") throw new Error("Only Markdown notes can be read as text");
+      if (!isEditableFile(authorizedPath)) throw new Error("Only supported text files can be read as text");
       return ipcOk(await fileSystem.readFile(authorizedPath));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -435,7 +436,8 @@ export function registerWorkspaceHandlers(): void {
       assertNotWorkspaceRoot(event, filePath, "file:write");
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:write");
       assertRegularFilePath(authorizedPath, "file:write");
-      if (workspaceFileKind(authorizedPath) !== "markdown") throw new Error("Only Markdown notes can be edited");
+      if (!isEditableFile(authorizedPath)) throw new Error("Only supported text files can be edited");
+      checkText(authorizedPath, content);
       return ipcOk(await writeExistingFile(authorizedPath, content, expectedContent));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -450,7 +452,8 @@ export function registerWorkspaceHandlers(): void {
     "file:create",
     wrapIpcHandlerWithEvent(async (event, filePath: string, content: string) => {
       const authorizedPath = getWorkspaceEntryPath(event, filePath, "file:create");
-      if (workspaceFileKind(authorizedPath) !== "markdown") throw new Error("Only Markdown notes can be created");
+      if (!isEditableFile(authorizedPath)) throw new Error("Only supported text files can be created");
+      checkText(authorizedPath, content);
       return await fileSystem.createFile(authorizedPath, content);
     }, "FILE_CREATE_FAILED")
   );
@@ -480,7 +483,9 @@ export function registerWorkspaceHandlers(): void {
           const result = await dialog.showSaveDialog(window, {
             title,
             defaultPath,
-            filters: [{ name: "Markdown", extensions: ["md"] }],
+            filters: [
+              { name: "Text", extensions: [isEditableFile(fileName) ? path.extname(fileName).slice(1) : "md"] }
+            ],
             properties: ["createDirectory"]
           });
           if (result.canceled || !result.filePath) return false;
@@ -635,7 +640,7 @@ export function registerWorkspaceHandlers(): void {
           throw new Error("Workspace changed");
         const entry = getWorkspaceEntryPath(event, fullPath, "shell:openWith");
         assertRegularFilePath(entry, "shell:openWith");
-        if (!isAttachment(entry)) throw new Error("Unsupported attachment");
+        if (!workspaceFileKind(entry)) throw new Error("Unsupported attachment");
         return entry;
       });
     }, "SHELL_OPEN_PATH_FAILED")
@@ -648,7 +653,7 @@ export function registerWorkspaceHandlers(): void {
       const authorizedPath = assertPathInWorkspace(event, fullPath, "shell:openPath");
       assertWorkspaceLocation(event, fullPath, authorizedPath);
       const stat = fs.lstatSync(authorizedPath);
-      if (!stat.isDirectory() && !(stat.isFile() && isAttachment(authorizedPath))) {
+      if (!stat.isDirectory() && !(stat.isFile() && isReadOnlyFile(authorizedPath))) {
         throw new Error("Unsupported workspace file");
       }
       const errorMessage = await shell.openPath(authorizedPath);
@@ -666,7 +671,7 @@ export function registerWorkspaceHandlers(): void {
       if (
         !filePath ||
         (!isExternalNoteFile(filePath) &&
-          !(validation.isValid && (isAttachment(filePath) || fs.statSync(filePath).isDirectory())))
+          !(validation.isValid && (isReadOnlyFile(filePath) || fs.statSync(filePath).isDirectory())))
       ) {
         throw new Error("Unsupported local file link");
       }

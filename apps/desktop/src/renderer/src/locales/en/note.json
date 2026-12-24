@@ -183,7 +183,7 @@
     "hoverDestination": "Drop files into {{folder}}",
     "importingHint": "Importing...",
     "unsupported": "Unsupported files",
-    "onlyMarkdown": "Only .md files are supported",
+    "onlyMarkdown": "Only .md and .markdown files are supported",
     "alreadyInWorkspace": "Files already in this workspace",
     "dropFailed": "Failed to handle dropped files, please try again",
     "importSuccess": "Imported {{count}} file(s)",
@@ -258,6 +258,9 @@
     "reason": "Choose an installed application to open this file.",
     "loading": "Loading file…",
     "failed": "Cannot preview this file",
-    "invalid": "This file may be damaged, encrypted, or too large to preview."
+    "invalid": "This file may be damaged, encrypted, or too large to preview.",
+    "edit": "Edit",
+    "preview": "Preview",
+    "invalidText": "Only UTF-8 text up to 8 MB is supported. The original file has been left untouched."
   }
 }

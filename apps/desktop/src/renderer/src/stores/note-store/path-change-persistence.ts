@@ -1,4 +1,4 @@
-import { isAttachment } from "@shared/workspace-files";
+import { isReadOnlyFile } from "@shared/workspace-files";
 import type { Note } from "@/types";
 import type { NoteStoreGet } from "./types";
 import { assertNoSaveConflict, clearDebouncedSave, getLastSavedContent, hasPendingSave } from "./persistence";
@@ -15,7 +15,7 @@ export async function saveNoteBeforePathChange(
     snapshot?.notes === state.notes && snapshot.note.id === noteId
       ? snapshot.note
       : state.notes.find((item) => item.id === noteId);
-  if (!note?.filePath || note.deferred || isAttachment(noteId)) return;
+  if (!note?.filePath || note.deferred || isReadOnlyFile(noteId)) return;
   assertNoSaveConflict(note.filePath);
   const content = state.selectedNoteId === noteId ? state.editorContent : note.content;
   const savedContent = getLastSavedContent(noteId) ?? note.content;

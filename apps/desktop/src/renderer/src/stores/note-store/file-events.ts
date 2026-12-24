@@ -1,5 +1,5 @@
 import { inFolder } from "@/lib/workspace-paths";
-import { isAttachment } from "@shared/workspace-files";
+import { isAttachment, isReadOnlyFile } from "@shared/workspace-files";
 import type { NoteStoreGet, NoteStoreSet } from "./types";
 import type { Note } from "@/types";
 import { handleFileAdded, handleFileChanged } from "@/lib/file-watcher";
@@ -152,12 +152,13 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
       const note = get().notes.find((n) => n.id === filePath);
       if (!workspacePath || !note || note.filePath !== fullPath) return;
 
-      if (isAttachment(filePath)) {
+      if (isReadOnlyFile(filePath) || (isAttachment(filePath) && note.deferred && !note.unavailable)) {
         set((state) => {
           const file = state.notes.find((item) => item.id === filePath);
           if (!file) return;
           // An explicit import and a watcher change can occur in the same millisecond.
           file.updatedAt = nextAttachmentTime(file);
+          if (file.deferred) file.deferred = { ...file.deferred };
         });
         return;
       }
@@ -206,7 +207,8 @@ export function createFileEventHandlers(set: NoteStoreSet, get: NoteStoreGet) {
               delete targetNote.deferred;
               targetNote.content = content;
               targetNote.updatedAt = new Date().toISOString();
-              targetNote.github = parseGitHubMetadata(content);
+              delete targetNote.unavailable;
+              targetNote.github = isAttachment(filePath) ? undefined : parseGitHubMetadata(content);
               if (state.selectedNoteId === filePath) {
                 state.editorContent = content;
               }

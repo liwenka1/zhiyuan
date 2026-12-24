@@ -9,6 +9,7 @@ const icons = {
   video: FileVideo,
   archive: FileArchive,
   document: FileText,
+  text: FileText,
   markdown: FileText
 };
 

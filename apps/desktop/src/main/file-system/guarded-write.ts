@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { readText } from "./text";
 import { fileSystem } from ".";
 
 const pendingWrites = new Map<string, Promise<{ mtime: number }>>();
@@ -19,7 +20,7 @@ export async function writeExistingFile(
       if (stat.isDirectory()) throw Object.assign(new Error("Target is a directory"), { code: "EISDIR" });
       if (!stat.isFile()) throw new Error("Target is not a regular file");
       // Older callers still get a baseline for the duration of this write.
-      const baseline = expectedContent ?? (await fs.readFile(canonicalPath, "utf8"));
+      const baseline = expectedContent ?? (await readText(canonicalPath));
       return fileSystem.writeFile(canonicalPath, content, baseline);
     });
   const tracked = next.finally(() => {

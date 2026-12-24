@@ -24,31 +24,67 @@ const mediaTypes = new Map([
   [".webm", "video/webm"]
 ]);
 
-const documents = new Set([
-  "pdf",
-  "doc",
-  "docx",
-  "xls",
-  "xlsx",
-  "ppt",
-  "pptx",
-  "odt",
-  "ods",
-  "odp",
-  "rtf",
-  "epub",
-  "csv",
-  "tsv",
-  "json",
+const documents = new Set(["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub"]);
+const sourceTypes = new Set([
   "txt",
+  "log",
+  "json",
+  "jsonc",
+  "jsonl",
   "xml",
   "yaml",
   "yml",
-  "markdown"
+  "toml",
+  "ini",
+  "conf",
+  "properties",
+  "csv",
+  "tsv",
+  "html",
+  "htm",
+  "mdx",
+  "css",
+  "scss",
+  "less",
+  "js",
+  "mjs",
+  "cjs",
+  "jsx",
+  "ts",
+  "mts",
+  "cts",
+  "tsx",
+  "vue",
+  "svelte",
+  "py",
+  "go",
+  "rs",
+  "c",
+  "h",
+  "cc",
+  "hh",
+  "cpp",
+  "hpp",
+  "cs",
+  "java",
+  "rb",
+  "php",
+  "swift",
+  "kt",
+  "kts",
+  "sh",
+  "bash",
+  "zsh",
+  "sql",
+  "lua",
+  "r",
+  "dart",
+  "graphql",
+  "proto"
 ]);
 const archives = new Set(["zip", "7z", "rar", "tar", "gz", "bz2", "xz"]);
 
-export type WorkspaceFileKind = "markdown" | "image" | "audio" | "video" | "document" | "archive";
+export type WorkspaceFileKind = "markdown" | "text" | "image" | "audio" | "video" | "document" | "archive";
 
 export function extension(file: string) {
   return /\.([^./\\]+)$/.exec(file)?.[1].toLowerCase() ?? "";
@@ -61,7 +97,8 @@ export function getLocalMediaType(file: string): string | undefined {
 /** The same allowlist drives discovery, drops, previews and file operations. */
 export function workspaceFileKind(file: string): WorkspaceFileKind | undefined {
   const ext = extension(file);
-  if (ext === "md") return "markdown";
+  if (ext === "md" || ext === "markdown") return "markdown";
+  if (sourceTypes.has(ext)) return "text";
   if (documents.has(ext)) return "document";
   if (archives.has(ext)) return "archive";
   const mime = mediaTypes.get("." + ext);
@@ -71,6 +108,22 @@ export function workspaceFileKind(file: string): WorkspaceFileKind | undefined {
   return undefined;
 }
 
+export function workspaceFileMode(file: string): "edit" | "preview" | "unavailable" {
+  const kind = workspaceFileKind(file);
+  if (kind === "markdown" || kind === "text") return "edit";
+  return kind && kind !== "archive" ? "preview" : "unavailable";
+}
+
+export function isEditableFile(file: string) {
+  return workspaceFileMode(file) === "edit";
+}
+
+// The in-memory note store can also contain unsaved notes without an extension.
+export function isReadOnlyFile(file: string) {
+  return isAttachment(file) && !isEditableFile(file);
+}
+
+/** Non-note files share the "other files" filter and never receive Markdown actions. */
 export function isAttachment(file: string): boolean {
   const kind = workspaceFileKind(file);
   return !!kind && kind !== "markdown";

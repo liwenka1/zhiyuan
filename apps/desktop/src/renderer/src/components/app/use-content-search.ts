@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isAttachment } from "@shared/workspace-files";
+import { isReadOnlyFile } from "@shared/workspace-files";
 import type { Note } from "@/types";
 import { workspaceIpc } from "@/ipc";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
@@ -86,7 +86,7 @@ export function createSearchSession() {
         let copied = 0;
         while (index < notes.length && candidates.length < 256 && copied < BATCH_CHARS) {
           const note = notes[index++];
-          if (isAttachment(note.id)) continue;
+          if (isReadOnlyFile(note.id)) continue;
           candidates.push(note);
           if (resident.get(note.id)?.version === (note.deferred ?? note.content)) continue;
           if (note.deferred) needed.push(note.id);

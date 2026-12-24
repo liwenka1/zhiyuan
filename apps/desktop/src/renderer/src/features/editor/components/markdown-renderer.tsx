@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useNoteStore, useThemeStore } from "@/stores";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
+import { openWorkspaceFile } from "@/lib/open-workspace-file";
+import { getWorkspaceRelativePath } from "@/lib/workspace-paths";
 import { shellIpc } from "@/ipc";
 import { exportIpc } from "@/ipc/export";
 import { useMediaRefresh } from "../hooks/use-media-refresh";
@@ -34,7 +36,7 @@ interface MarkdownRendererProps {
  * - ✅ 支持图表 (Mermaid)
  * - ✅ 支持相对路径资源解析
  * - ✅ 支持外部链接在系统浏览器中打开
- * - ✅ 支持本地文件链接在系统默认程序中打开
+ * - ✅ 工作区文件优先在应用内打开
  * - ✅ 支持空状态显示
  */
 export function MarkdownRenderer({
@@ -190,6 +192,9 @@ export function MarkdownRenderer({
             if (!e.nativeEvent.isTrusted) return;
             const localPath = decodeLocalResourceUrl(href);
             try {
+              const root = useWorkspaceStore.getState().workspacePath;
+              const id = root && getWorkspaceRelativePath(root, localPath);
+              if (id && openWorkspaceFile(id)) return;
               await shellIpc.openNoteLink(localPath);
             } catch {
               toast.error(t("errors.openLocalFileFailed"));

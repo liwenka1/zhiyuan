@@ -1,4 +1,5 @@
 import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
+import { SourceEditor } from "./source-editor";
 import { FileToolbar } from "./file-toolbar";
 import { AttachmentPreview } from "./attachment-preview";
 import { useEffect, useLayoutEffect, useMemo, useCallback, memo, useRef, useState } from "react";
@@ -171,9 +172,18 @@ export function EditorArea({
       <EmptyEditor />
     ) : (
       <>
-        {attachment && (
-          <AttachmentPreview key={attachment.filePath ?? attachment.id} file={attachment} imageTools={imageTools} />
-        )}
+        {attachment &&
+          (workspaceFileKind(attachment.id) === "text" && !attachment.deferred ? (
+            <SourceEditor
+              key={attachment.filePath ?? attachment.id}
+              file={attachment}
+              content={content}
+              tools={imageTools}
+              onChange={onChange}
+            />
+          ) : (
+            <AttachmentPreview key={attachment.filePath ?? attachment.id} file={attachment} imageTools={imageTools} />
+          ))}
         {notesToRender
           .filter((note) => !isAttachment(note.id))
           .map((note) => (
@@ -201,9 +211,7 @@ export function EditorArea({
 
       {attachment ? (
         <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
-          {workspaceFileKind(attachment.id) === "image" && (
-            <div ref={setImageTools} className="flex items-center gap-1" />
-          )}
+          <div ref={setImageTools} className="flex min-w-0 items-center gap-1" />
         </FileToolbar>
       ) : (
         <EditorToolbar content={content} covered={covered} {...fileActions} />

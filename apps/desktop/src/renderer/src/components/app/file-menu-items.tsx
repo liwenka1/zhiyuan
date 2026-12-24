@@ -1,6 +1,6 @@
 import { Copy, ExternalLink, FolderOpen, Github, HardDrive, ListTree, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { isAttachment } from "@shared/workspace-files";
+import { isAttachment, isReadOnlyFile } from "@shared/workspace-files";
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { NoteExportMenu, type NoteExportActions } from "@/features/export/components/note-export-menu";
 import { chooseApplication, openInDefaultApp } from "@/lib/open-workspace-file";
@@ -27,7 +27,7 @@ export function FileMenuItems({ file, ...actions }: FileMenuActions & { file: Fi
   const attachment = isAttachment(file.id);
   return (
     <>
-      {attachment && (
+      {isReadOnlyFile(file.id) && (
         <ContextMenuItem disabled={!file.filePath} onClick={() => file.filePath && openInDefaultApp(file.filePath)}>
           <ExternalLink />
           {t("openInDefaultApp")}

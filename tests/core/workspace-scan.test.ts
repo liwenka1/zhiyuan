@@ -85,9 +85,35 @@ describe("workspace scanning", () => {
     expect(refreshed.notes.find((n) => n.id === "empty.md")?.deferred).toEqual({ bytes: 0 });
   });
 
+  it("treats .markdown as a note and lazily indexes text, tables and code", async () => {
+    const ids = [
+      "guide.MARKDOWN",
+      "memo.txt",
+      "page.mdx",
+      "app.tsx",
+      "run.js",
+      "data.csv",
+      "site.html",
+      "a.yaml",
+      "b.json",
+      "c.xml"
+    ];
+    for (const id of ids) await writeFile(path.join(workspacePath, id), "正文 " + id);
+    const initial = await workspaceManager.scanWorkspace(workspacePath, new Set());
+    expect(initial.notes).toHaveLength(ids.length);
+    for (const item of initial.notes) {
+      expect(item.content).toBe("");
+      expect(item.deferred?.bytes).toBeGreaterThan(0);
+      expect(item.title).toBe(item.id === "guide.MARKDOWN" ? "guide" : item.id);
+    }
+    expect(await workspaceManager.readSearchBatch(await fs.promises.realpath(workspacePath), ids)).toEqual(
+      ids.map((id) => "正文 " + id)
+    );
+  });
+
   it("indexes supported attachments without decoding them or including hidden and executable files", async () => {
     const files = ["图.PNG", "audio.mp3", "video.WeBM", "report.pdf", "data.xlsx", "data.7z"];
-    for (const name of [...files, ".hidden.jpg", "run.exe", "run.js"]) {
+    for (const name of [...files, ".hidden.jpg", "run.exe", "run.bin"]) {
       await writeFile(path.join(workspacePath, name), Buffer.from([0xff, 0, 0x80]));
     }
     const read = vi.spyOn(fs.promises, "readFile");
