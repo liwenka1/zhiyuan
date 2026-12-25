@@ -69,7 +69,7 @@ function DroppableFolderRow({
   onNavigate: (key: string) => void;
   folder?: FolderItem;
   expanded?: boolean;
-  onToggleFolder?: (id: string) => void;
+  onToggleFolder?: (id: string, recursive?: boolean) => void;
   isSelected: boolean;
   onSelectFolder: () => void;
   onRevealFolder?: FolderTreeProps["onRevealFolder"];
@@ -119,6 +119,19 @@ function DroppableFolderRow({
     [forwardedRef, setNodeRef]
   );
 
+  function handleClick(event: React.MouseEvent<HTMLButtonElement>, target: "arrow" | "row") {
+    // 双击时第二次点击不再反向切换。箭头只控制展开状态，保留当前目录筛选。
+    if (event.detail > 1) return;
+    if (folderId) onToggleFolder?.(folderId, event.altKey);
+    if (target === "row") onSelectFolder();
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    onNavigate(event.key);
+  }
+
   return (
     <div ref={refCallback} {...restContainerProps} {...dragHandlers} className="relative">
       {onToggleFolder && folderId && (
@@ -127,7 +140,8 @@ function DroppableFolderRow({
           style={{ left: indent + 1 }}
           aria-label={t(expanded ? "collapse" : "expand", { name: label })}
           aria-expanded={expanded}
-          onClick={() => onToggleFolder(folderId)}
+          onClick={(event) => handleClick(event, "arrow")}
+          onKeyDown={handleKeyDown}
         >
           <ChevronRight className={cn("size-3.5 transition-transform", expanded && "rotate-90")} />
         </button>
@@ -136,11 +150,9 @@ function DroppableFolderRow({
         ref={setDragRef}
         {...listeners}
         style={{ paddingLeft: folderId ? indent + 22 : 10 }}
-        onKeyDown={(event) => {
-          if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(event.key)) return;
-          event.preventDefault();
-          onNavigate(event.key);
-        }}
+        onKeyDown={handleKeyDown}
+        aria-expanded={onToggleFolder ? expanded : undefined}
+        aria-current={isSelected || undefined}
         data-folder-id={folderId ?? ""}
         data-selected-folder={isSelected || undefined}
         data-file-drop-hover={isFileDropHover || undefined}
@@ -160,7 +172,7 @@ function DroppableFolderRow({
         trailing={destinationHint ? null : trailing}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        onClick={onSelectFolder}
+        onClick={(event) => handleClick(event, "row")}
       />
     </div>
   );
@@ -279,6 +291,8 @@ export function FolderTree({
           <DroppableFolderRow
             folderId={null}
             onNavigate={(key) => {
+              if (key === "Home") focusRow(-1);
+              if (key === "End") focusRow(rows.length - 1);
               if (key === "ArrowDown" || key === "ArrowRight") focusRow(0);
             }}
             isSelected={isAllSelected}
@@ -310,6 +324,8 @@ export function FolderTree({
                         folderId={folder.id}
                         folder={folder}
                         onNavigate={(key) => {
+                          if (key === "Home") focusRow(-1);
+                          if (key === "End") focusRow(rows.length - 1);
                           if (key === "ArrowDown") focusRow(index + 1);
                           if (key === "ArrowUp") focusRow(index - 1);
                           if (key === "ArrowRight" && byParent.has(folder.id)) {

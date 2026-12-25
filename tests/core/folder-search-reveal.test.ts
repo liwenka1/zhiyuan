@@ -111,3 +111,58 @@ it("expands ancestors to reveal a nested RSS folder and offers actions on its ow
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps the current filter when using the arrow and only recurses on Alt-click", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const onSelectFolder = vi.fn();
+  const row = (id: string) => container.querySelector<HTMLButtonElement>(`[data-folder-id="${id}"]`);
+  const click = (button: Element, options: MouseEventInit = {}) =>
+    act(() => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, ...options }));
+    });
+
+  try {
+    await act(() =>
+      root.render(
+        createElement(FolderTree, {
+          settingsButton: null,
+          folders: ["a", "a/b", "a/b/c", "a/d", "a/d/e", "other", "other/f"].map((id) => ({ id, name: id })),
+          selectedFolderId: "other",
+          onSelectFolder
+        })
+      )
+    );
+    const parent = row("a")!;
+    const arrow = parent.parentElement!.querySelector("button[aria-label]")!;
+
+    await click(arrow, { altKey: true });
+    expect(row("a/b/c")).toBeTruthy();
+    expect(row("a/d/e")).toBeTruthy();
+    expect(row("other/f")).toBeNull();
+    expect(row("a/b/c")?.hasAttribute("aria-expanded")).toBe(false);
+
+    await click(arrow);
+    expect(row("a/b")).toBeNull();
+    await click(arrow);
+    expect(row("a/b/c")).toBeTruthy();
+    await click(arrow, { altKey: true });
+    expect(row("a/b")).toBeNull();
+    expect(row("other")?.getAttribute("aria-current")).toBe("true");
+    expect(onSelectFolder).not.toHaveBeenCalled();
+
+    await click(parent);
+    await click(parent, { detail: 2 });
+    expect(row("a/b")?.getAttribute("aria-expanded")).toBe("false");
+    expect(row("a/d/e")).toBeNull();
+    expect(onSelectFolder).toHaveBeenCalledExactlyOnceWith("a");
+    await click(row("a/b")!, { altKey: true });
+    expect(row("a/b/c")).toBeTruthy();
+    expect(onSelectFolder).toHaveBeenLastCalledWith("a/b");
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});

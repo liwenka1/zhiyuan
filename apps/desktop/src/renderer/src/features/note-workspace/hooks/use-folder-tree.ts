@@ -4,6 +4,8 @@ import { useViewStore } from "@/stores/use-view-store";
 import { parentFolderId } from "@/lib/workspace-paths";
 import type { Folder } from "@/types";
 
+const VIRTUALIZATION_THRESHOLD = 50;
+
 export function groupFolders(folders: Folder[]) {
   const byParent = new Map<string | null, Folder[]>();
   for (const folder of folders) {
@@ -51,14 +53,27 @@ export function useFolderTree(
     return result;
   }, [byParent, expanded]);
 
-  const toggle = useCallback((id: string) => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
+  const toggle = useCallback(
+    (id: string, recursive = false) => {
+      setExpanded((current) => {
+        const next = new Set(current);
+        const collapse = current.has(id);
+        // 普通折叠保留子目录的展开记录，递归操作才同步整个分支。
+        function visit(folderId: string) {
+          const children = byParent.get(folderId);
+          if (!children) return;
+          if (collapse) next.delete(folderId);
+          else next.add(folderId);
+          if (recursive) {
+            for (const child of children) visit(child.id);
+          }
+        }
+        visit(id);
+        return next;
+      });
+    },
+    [byParent]
+  );
 
   useEffect(() => {
     if (!storageKey) return;
@@ -69,6 +84,7 @@ export function useFolderTree(
     }
   }, [expanded, storageKey]);
 
+  const virtualized = rows.length > VIRTUALIZATION_THRESHOLD;
   const getItemKey = useCallback((index: number) => rows[index].id, [rows]);
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
@@ -77,7 +93,8 @@ export function useFolderTree(
     getScrollElement: () => viewport.current,
     estimateSize: () => 36,
     overscan: 6,
-    enabled: rows.length > 50
+    // 提前测量大工作区，避免展开时首次启用虚拟列表导致焦点所在行被卸载。
+    enabled: folders.length > VIRTUALIZATION_THRESHOLD
   });
 
   const previousRequest = useRef(request);
@@ -110,7 +127,7 @@ export function useFolderTree(
     if (!button) {
       // Scroll first, then focus after the virtual row has mounted.
       const index = rows.findIndex((folder) => folder.id === target.id);
-      if (index >= 0 && rows.length > 50) virtualizer.scrollToIndex(index);
+      if (index >= 0 && virtualized) virtualizer.scrollToIndex(index);
       return;
     }
     pending.current = null;
@@ -122,11 +139,12 @@ export function useFolderTree(
 
   function focusRow(index: number) {
     if (index < -1 || index >= rows.length) return;
+    // “全部笔记”固定在滚动区域外，回到它时同步将目录列表滚回顶部。
+    if (index === -1 && viewport.current) viewport.current.scrollTop = 0;
     pending.current = { id: rows[index]?.id ?? null, focus: true };
     revealPending();
   }
 
-  const items =
-    rows.length > 50 ? virtualizer.getVirtualItems() : rows.map((_, index) => ({ index, start: index * 36 }));
+  const items = virtualized ? virtualizer.getVirtualItems() : rows.map((_, index) => ({ index, start: index * 36 }));
   return { viewport, root, rows, items, expanded, toggle, byParent, focusRow };
 }

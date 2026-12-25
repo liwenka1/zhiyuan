@@ -15,6 +15,8 @@ const target = path.join(folder, "末尾.md");
 const outside = path.join(workspace, "旅行集.md");
 const content = "清晨沿河步行。\n".repeat(160) + "深处的文字";
 mkdirSync(folder, { recursive: true });
+// Expanding this folder switches the tree to virtual scrolling.
+for (let n = 0; n < 80; n++) mkdirSync(path.join(workspace, "资料", String(n)), { recursive: true });
 writeFileSync(start, "# 开始阅读");
 writeFileSync(outside, "深处的文字");
 writeFileSync(target, content);
@@ -87,9 +89,44 @@ async function exercise(win) {
     await wait('document.querySelector(".cm-content")?.textContent.includes("开始阅读")');
     // Keep physical pointer movements out of the emulated drag while the destination expands.
     win.hide();
-    // Create a child, then immediately reuse the sidebar. A stale dialog backdrop would swallow this drag.
     await wait(row("旅行"));
     await delay(450);
+    const arrow = (name) => row(name) + '.parentElement.querySelector("button[aria-label]")';
+    const folderRows = 'Array.from(document.querySelectorAll("button[data-folder-id]"))';
+
+    // The arrow preserves the filter. Clicking the row both selects and toggles the folder.
+    await click(arrow("旅行"));
+    await wait(row("旅行/京都"));
+    assert(await evaluate(row("") + '.matches("[aria-current=true]")'));
+    await mouse("旅行", "mousePressed");
+    await mouse("旅行", "mouseReleased");
+    await wait(row("旅行") + '.matches("[aria-current=true][aria-expanded=false]")');
+    assert(await evaluate("!" + row("旅行/京都")));
+    await keyPress("ArrowRight", 39);
+    await wait(row("旅行/京都"));
+    await keyPress("ArrowRight", 39);
+    await wait("document.activeElement === " + row("旅行/京都"));
+    await keyPress("ArrowLeft", 37);
+    await wait("document.activeElement === " + row("旅行"));
+    await keyPress("ArrowLeft", 37);
+    await wait("!" + row("旅行/京都"));
+
+    // Jump to the end and back after expanding a large folder, without losing keyboard focus.
+    await mouse("资料", "mousePressed");
+    await mouse("资料", "mouseReleased");
+    await wait(folderRows + '.some(el => el.dataset.folderId.startsWith("资料/"))');
+    assert(await evaluate("document.activeElement === " + row("资料")));
+    await keyPress("End", 35);
+    await wait("document.activeElement === " + folderRows + ".at(-1)");
+    await keyPress("Home", 36);
+    await wait("document.activeElement === " + row(""));
+    await wait(row("资料"));
+    await keyPress("ArrowDown", 40);
+    await wait("document.activeElement === " + folderRows + "[1]");
+    await click(arrow("资料"));
+    await click(row(""));
+
+    // Create a child, then immediately reuse the sidebar. A stale dialog backdrop would swallow this drag.
     await mouse("旅行", "mousePressed", "right");
     await mouse("旅行", "mouseReleased", "right");
     await click(
