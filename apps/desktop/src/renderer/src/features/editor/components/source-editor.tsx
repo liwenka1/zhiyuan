@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Box, ChevronRight, Eye } from "lucide-react";
+import { Box, Boxes, ChevronRight, Eye, SquareFunction, Variable } from "lucide-react";
 import { codeFolding, foldGutter, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
@@ -15,9 +15,22 @@ import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operati
 import { useWorkspaceMatch, useHasPendingMatch } from "../hooks/use-workspace-match";
 import { editorSearchExtension, useEditorSearch } from "../hooks/use-editor-search";
 import { createCustomTheme } from "../hooks/codemirror-extensions/theme";
-import { sourceSymbol } from "../hooks/source-symbol";
+import { sourceSymbol, type SourceSymbol } from "../hooks/source-symbol";
 import { SearchPanel } from "./search-panel";
 import { FileLoading, PreviewBoundary } from "./file-preview/file-unavailable";
+
+const symbolIcons = {
+  function: { icon: Box, className: "text-(--palette-4)" },
+  method: { icon: SquareFunction, className: "text-(--palette-2)" },
+  class: { icon: Boxes, className: "text-(--palette-3)" },
+  variable: { icon: Variable, className: "text-(--palette-1)" }
+};
+
+function SymbolIcon({ kind }: { kind: SourceSymbol["kind"] }) {
+  const { icon: Icon, className } = symbolIcons[kind];
+  return <Icon aria-hidden className={`size-4 shrink-0 ${className}`} strokeWidth={1.6} />;
+}
+
 const SourcePreview = lazy(() => import("./file-preview/source-preview"));
 
 // 使用与其他编辑器控件一致的折叠箭头，避免浏览器自带的悬停提示。
@@ -79,10 +92,15 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
   const [showPreview, setShowPreview] = useState(table);
   const preview = canPreview && showPreview;
   const [view, setView] = useState<EditorView | null>(null);
-  const [symbol, setSymbol] = useState<string>();
+  const [symbol, setSymbol] = useState<SourceSymbol | null>(null);
   const updateSymbol = useCallback((update: ViewUpdate) => {
     if (update.selectionSet || update.docChanged || syntaxTree(update.state) !== syntaxTree(update.startState)) {
-      setSymbol(sourceSymbol(update.state)?.name);
+      const next = sourceSymbol(update.state);
+      setSymbol((previous) =>
+        previous?.name === next?.name && previous?.kind === next?.kind && previous?.from === next?.from
+          ? previous
+          : next
+      );
     }
   }, []);
   const syntax = useLanguage(file.id);
@@ -136,18 +154,16 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
           <>
             <ChevronRight aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
             <button
-              data-source-symbol
+              data-source-symbol={symbol.kind}
               type="button"
               className="hover:text-foreground flex h-7 min-w-0 items-center gap-1 rounded-sm px-1"
               onClick={() => {
-                const current = sourceSymbol(view.state);
-                if (!current) return;
-                view.dispatch({ selection: { anchor: current.from }, scrollIntoView: true });
+                view.dispatch({ selection: { anchor: symbol.from }, scrollIntoView: true });
                 view.focus();
               }}
             >
-              <Box aria-hidden className="size-4 shrink-0 text-(--palette-4)" strokeWidth={1.6} />
-              <bdi className="truncate">{symbol}</bdi>
+              <SymbolIcon kind={symbol.kind} />
+              <bdi className="truncate">{symbol.name}</bdi>
             </button>
           </>,
           symbolSlot
@@ -185,7 +201,7 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
           extensions={extensions}
           onCreateEditor={(editor) => {
             setView(editor);
-            setSymbol(sourceSymbol(editor.state)?.name);
+            setSymbol(sourceSymbol(editor.state));
           }}
           onUpdate={updateSymbol}
           basicSetup={{ searchKeymap: false, foldGutter: false }}

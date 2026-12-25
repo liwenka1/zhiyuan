@@ -11,7 +11,7 @@ async function editor(ext: string, doc: string, at: string) {
 it("picks the enclosing named function through anonymous callbacks and tracks edits", async () => {
   const doc = "export function parseCore(items) {\n  return items.map(item => item.trim());\n}\n// outside";
   const state = await editor("mjs", doc, "trim");
-  expect(sourceSymbol(state)).toEqual({ name: "parseCore", from: doc.indexOf("function") });
+  expect(sourceSymbol(state)).toEqual({ name: "parseCore", kind: "function", from: doc.indexOf("function") });
   const from = doc.indexOf("parseCore");
   const changed = state.update({ changes: { from, to: from + "parseCore".length, insert: "renamed" } }).state;
   expect(sourceSymbol(changed)?.name).toBe("renamed");
@@ -40,4 +40,27 @@ it("does not infer symbols from plain text, comments or strings", async () => {
   expect(sourceSymbol(EditorState.create({ doc: "function fake() {}" }))).toBeNull();
   expect(sourceSymbol(await editor("js", "// function fake() {}", "fake"))).toBeNull();
   expect(sourceSymbol(await editor("js", 'const msg = "function fake() {}"', "fake"))).toBeNull();
+});
+
+it.each([
+  ["ts", "class Parser { run() {} }", "Parser", "class"],
+  ["ts", "class Parser { run() {} }", "run", "method"],
+  ["ts", "class Parser { run = () => 1; }", "run", "method"],
+  ["ts", "const run: Fn = () => 1;", "run", "function"],
+  ["js", "function parse(){const state = {}; return state;}", "state", "variable"],
+  ["py", "class Parser:\n    def run(self):\n        return 1", "run", "method"],
+  ["py", "state = 'ok'", "state", "variable"],
+  ["go", "package main\nvar state = 0", "state", "variable"],
+  ["rs", "fn run() {let state = 1;}", "state", "variable"]
+])("identifies the %s symbol in %s", async (ext, doc, at, kind) => {
+  const state = await editor(ext, doc, at);
+  expect(sourceSymbol(state)).toMatchObject({ name: at, kind });
+});
+
+it("keeps variable references and initializers in the surrounding function", async () => {
+  const doc = "function parse(){const version = 1; return version;}";
+  const state = await editor("js", doc, "1");
+  expect(sourceSymbol(state)?.kind).toBe("function");
+  const ref = state.update({ selection: { anchor: doc.lastIndexOf("version") } }).state;
+  expect(sourceSymbol(ref)?.name).toBe("parse");
 });

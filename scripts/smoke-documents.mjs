@@ -183,6 +183,7 @@ async function exercise(win) {
     await wait(`${query("[data-file-name]")}?.textContent==="source.ts"`);
     await checkDirectEditor();
     const symbol = query("[data-source-symbol]");
+    await wait(`${symbol}?.dataset.sourceSymbol === "function"`);
     await wait(`${symbol}?.textContent === "parseCore" && getSelection()?.toString() === "const secret"`);
     await click("[data-source-symbol]");
     await wait(`document.activeElement === ${cm} && getSelection().isCollapsed &&
