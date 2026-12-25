@@ -112,7 +112,7 @@ it("expands ancestors to reveal a nested RSS folder and offers actions on its ow
   }
 });
 
-it("toggles on every click, preserves the filter on arrow clicks and recurses only with Alt", async () => {
+it("selects with the row, toggles only with the arrow and recurses with Alt+arrow click", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -136,6 +136,8 @@ it("toggles on every click, preserves the filter on arrow clicks and recurses on
     );
     const parent = row("a")!;
     const arrow = parent.parentElement!.querySelector("button[aria-label]")!;
+    expect(parent.hasAttribute("aria-expanded")).toBe(false);
+    expect(arrow.getAttribute("aria-expanded")).toBe("false");
 
     await click(arrow, { altKey: true });
     expect(row("a/b/c")).toBeTruthy();
@@ -153,17 +155,26 @@ it("toggles on every click, preserves the filter on arrow clicks and recurses on
     expect(onSelectFolder).not.toHaveBeenCalled();
 
     await click(parent);
-    expect(row("a/b")?.getAttribute("aria-expanded")).toBe("false");
-    expect(row("a/d/e")).toBeNull();
     expect(onSelectFolder).toHaveBeenCalledExactlyOnceWith("a");
+    expect(row("a/b")).toBeNull();
     await click(parent, { detail: 2 });
     expect(row("a/b")).toBeNull();
-    await click(parent, { detail: 3 });
-    expect(row("a/b")).toBeTruthy();
 
+    await click(arrow);
+    expect(arrow.getAttribute("aria-expanded")).toBe("true");
+    await click(parent.querySelector("svg")!);
+    await click(parent.querySelector(".truncate")!, { detail: 3 });
+    expect(row("a/b")).toBeTruthy();
+    expect(row("a/d/e")).toBeNull();
     await click(row("a/b")!, { altKey: true });
-    expect(row("a/b/c")).toBeTruthy();
+    expect(row("a/b/c")).toBeNull();
     expect(onSelectFolder).toHaveBeenLastCalledWith("a/b");
+    onSelectFolder.mockClear();
+    await click(row("a/b")!.parentElement!.querySelector("button[aria-label]")!);
+    expect(row("a/b/c")).toBeTruthy();
+    await click(arrow);
+    expect(row("a/b")).toBeNull();
+    expect(onSelectFolder).not.toHaveBeenCalled();
   } finally {
     await act(() => root.unmount());
     container.remove();

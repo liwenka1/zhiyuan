@@ -33,10 +33,11 @@ import { parentFolderId } from "@/lib/workspace-paths";
 import type { Folder as FolderItem } from "@/types";
 
 import { useTranslation } from "react-i18next";
-import { useState, useEffect, useCallback, type ReactNode } from "react";
+import { useEffect, useCallback, type ReactNode } from "react";
 import { useViewStore } from "@/stores/use-view-store";
 
 const FOLDER_DROP_PREFIX = "folder-";
+const TOGGLE_WIDTH = 22;
 
 function setComposedRef<T>(ref: React.Ref<T> | undefined, value: T) {
   if (typeof ref === "function") {
@@ -92,7 +93,6 @@ function DroppableFolderRow({
     disabled: !folder,
     data: { folder }
   });
-  const [isHovered, setIsHovered] = useState(false);
   const { ref: forwardedRef, ...restContainerProps } = containerProps as React.HTMLAttributes<HTMLDivElement> & {
     ref?: React.Ref<HTMLDivElement>;
   };
@@ -119,11 +119,6 @@ function DroppableFolderRow({
     [forwardedRef, setNodeRef]
   );
 
-  function handleClick(event: React.MouseEvent<HTMLButtonElement>, target: "arrow" | "row") {
-    if (folderId) onToggleFolder?.(folderId, event.altKey);
-    if (target === "row") onSelectFolder();
-  }
-
   function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
     if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -131,14 +126,15 @@ function DroppableFolderRow({
   }
 
   return (
-    <div ref={refCallback} {...restContainerProps} {...dragHandlers} className="relative">
+    <div ref={refCallback} {...restContainerProps} {...dragHandlers} className="hover:bg-accent relative rounded-md">
       {onToggleFolder && folderId && (
         <button
-          className="text-muted-foreground hover:text-foreground hover:bg-foreground/10 absolute top-1.5 z-20 flex h-6 w-5 items-center justify-center rounded"
-          style={{ left: indent + 1 }}
+          type="button"
+          className="text-muted-foreground absolute inset-y-0 z-20 flex items-center justify-center"
+          style={{ left: indent, width: TOGGLE_WIDTH }}
           aria-label={t(expanded ? "collapse" : "expand", { name: label })}
           aria-expanded={expanded}
-          onClick={(event) => handleClick(event, "arrow")}
+          onClick={(event) => onToggleFolder(folderId, event.altKey)}
           onKeyDown={handleKeyDown}
         >
           <ChevronRight className={cn("size-3.5 transition-transform", expanded && "rotate-90")} />
@@ -147,16 +143,14 @@ function DroppableFolderRow({
       <ListRow
         ref={setDragRef}
         {...listeners}
-        style={{ paddingLeft: indent + 22 }}
+        style={{ paddingLeft: indent + TOGGLE_WIDTH }}
         onKeyDown={handleKeyDown}
-        aria-expanded={onToggleFolder ? expanded : undefined}
         aria-current={isSelected || undefined}
         data-folder-id={folderId ?? ""}
         data-selected-folder={isSelected || undefined}
         data-file-drop-hover={isFileDropHover || undefined}
         aria-label={destinationHint}
         aria-description={folderId?.includes("/") ? folderId : undefined}
-        hovered={isHovered || isOver || isFileDropHover}
         selected={isSelected}
         muted={!isSelected}
         className={cn(
@@ -168,9 +162,7 @@ function DroppableFolderRow({
         leading={destinationHint ? <FolderInput aria-hidden className="h-4 w-4 shrink-0" /> : leading}
         label={destinationHint ? destinationName : label}
         trailing={destinationHint ? null : trailing}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        onClick={(event) => handleClick(event, "row")}
+        onClick={onSelectFolder}
       />
     </div>
   );

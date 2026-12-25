@@ -101,13 +101,40 @@ async function exercise(win) {
     assert.deepEqual(await columns(""), await columns("旅行"), "Align the pinned workspace row with top-level folders");
     assert.equal(await evaluate("!!" + arrow("")), false);
 
-    // The arrow preserves the filter. Clicking the row both selects and toggles the folder.
+    // Crossing between the name and the arrow keeps a single highlight across the row.
+    const hover = async (target) => {
+      const point = await evaluate(`(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2 };
+      })(${target})`);
+      await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      await wait(target + '.matches(":hover")');
+    };
+    const background = (element) => evaluate(`getComputedStyle(${element}).backgroundColor`);
+    const folderRow = row("旅行") + ".parentElement";
+    await hover(row("旅行"));
+    const highlight = await background(folderRow);
+    const clear = await background(arrow("旅行"));
+    assert.notEqual(highlight, clear);
+    await hover(arrow("旅行"));
+    assert.equal(await background(folderRow), highlight);
+    assert.equal(await background(arrow("旅行")), clear);
+    await hover(row("旅行"));
+    assert.equal(await background(folderRow), highlight);
+
+    // Only the arrow toggles the branch. Selection leaves both open and closed branches alone.
     await click(arrow("旅行"));
     await wait(row("旅行/京都"));
     assert(await evaluate(row("") + '.matches("[aria-current=true]")'));
     await mouse("旅行", "mousePressed");
     await mouse("旅行", "mouseReleased");
-    await wait(row("旅行") + '.matches("[aria-current=true][aria-expanded=false]")');
+    await wait(row("旅行") + '.matches("[aria-current=true]")');
+    assert(await evaluate(arrow("旅行") + '.matches("[aria-expanded=true]")'));
+    assert(await evaluate("!!" + row("旅行/京都")));
+    await click(arrow("旅行"));
+    await wait("!" + row("旅行/京都"));
+    await mouse("旅行", "mousePressed");
+    await mouse("旅行", "mouseReleased");
     assert(await evaluate("!" + row("旅行/京都")));
     await keyPress("ArrowRight", 39);
     await wait(row("旅行/京都"));
@@ -121,6 +148,8 @@ async function exercise(win) {
     // Jump to the end and back after expanding a large folder, without losing keyboard focus.
     await mouse("资料", "mousePressed");
     await mouse("资料", "mouseReleased");
+    assert(await evaluate(arrow("资料") + '.matches("[aria-expanded=false]")'));
+    await keyPress("ArrowRight", 39);
     await wait(folderRows + '.some(el => el.dataset.folderId.startsWith("资料/"))');
     assert(await evaluate("document.activeElement === " + row("资料")));
     await keyPress("End", 35);
