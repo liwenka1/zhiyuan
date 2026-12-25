@@ -181,6 +181,7 @@ interface FolderTreeProps {
   workspacePath?: string;
   selectedFolderId?: string | null;
   totalNoteCount?: number;
+  notesOnly?: boolean;
   settingsButton: ReactNode;
   onSelectFolder?: (folderId: string | null) => void;
   onRevealFolder?: (folderId: string | null) => boolean;
@@ -202,6 +203,7 @@ export function FolderTree({
   workspacePath,
   selectedFolderId,
   totalNoteCount = 0,
+  notesOnly = true,
   settingsButton,
   onSelectFolder,
   onRevealFolder,
@@ -218,7 +220,6 @@ export function FolderTree({
   onRenameFolder
 }: FolderTreeProps) {
   const { t } = useTranslation("sidebar");
-  const showOtherFiles = useViewStore((state) => state.showOtherFiles);
   const showFolderSidebar = useViewStore((state) => state.showFolderSidebar);
   const folderRevealRequest = useViewStore((state) => state.folderRevealRequest);
   const isAllSelected = selectedFolderId === null;
@@ -295,7 +296,7 @@ export function FolderTree({
             }}
             isSelected={isAllSelected}
             leading={<FileStack className="h-4 w-4 shrink-0" />}
-            label={t(showOtherFiles ? "allFiles" : "allNotes")}
+            label={t(notesOnly ? "allNotes" : "allFiles")}
             destinationName={t("workspaceRoot")}
             onRevealFolder={onRevealFolder}
             onOpenImportedNote={onOpenImportedNote}

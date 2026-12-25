@@ -16,8 +16,8 @@ interface ViewStore {
   exitPresentationMode: () => void;
 
   // 侧边栏显示控制（替代原来的 isFocusMode）
+  // 旧版全局偏好只用于尚未保存筛选条件的工作区。
   showOtherFiles: boolean;
-  setShowOtherFiles: (show: boolean) => void;
   showFolderSidebar: boolean;
   folderRevealRequest: number;
   setShowFolderSidebar: (show: boolean) => void;
@@ -60,7 +60,6 @@ export const useViewStore = create<ViewStore>()(
       editorMode: "edit",
       isPresentationMode: false,
       showOtherFiles: false,
-      setShowOtherFiles: (showOtherFiles) => set({ showOtherFiles }),
       showFolderSidebar: true, // 默认显示文件夹侧边栏
       folderRevealRequest: 0,
       splitLayout: [50, 50],

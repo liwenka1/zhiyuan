@@ -15,7 +15,8 @@ import {
 } from "@dnd-kit/core";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { onlyMarkdown, type FileMetadata } from "@/lib/file-filter";
 import { MainLayout } from "@/layouts/main-layout";
 import { useOperationStore } from "@/stores/note-store/operation-guard";
 import { moveNotesInWorkspace } from "../lib/move-notes";
@@ -89,7 +90,17 @@ export function NoteWorkspace({
   });
 
   // 数据派生
-  const { formattedNotes, foldersWithCount, totalNoteCount, fileSort, setFileSort } = useNoteData();
+  const {
+    formattedNotes,
+    foldersWithCount,
+    totalNoteCount,
+    fileSort,
+    setFileSort,
+    fileFilter,
+    setFileFilter,
+    getTypeCounts,
+    hasHiddenFiles
+  } = useNoteData();
   const importDestination =
     selectedFolderId === null
       ? { id: null, name: t("sidebar:workspaceRoot") }
@@ -131,6 +142,20 @@ export function NoteWorkspace({
     [selectedNoteIds, visibleNoteIds]
   );
 
+  // 筛掉的条目退出批量选择，清除筛选后不会意外重新参与操作。
+  if (effectiveSelectedNoteIds.length !== selectedNoteIds.length) {
+    setNoteSelection({
+      noteIds: effectiveSelectedNoteIds,
+      anchorId: selectionAnchorId && visibleNoteIds.has(selectionAnchorId) ? selectionAnchorId : null
+    });
+  }
+
+  // 右键菜单或拖动过程中，另一个窗口也可能更新当前工作区的筛选。
+  const currentVisibleIds = useRef(visibleNoteIds);
+  useLayoutEffect(() => {
+    currentVisibleIds.current = visibleNoteIds;
+  }, [visibleNoteIds]);
+
   const isCurrentWorkspace = useCallback(() => {
     const current = useWorkspaceStore.getState();
     return !current.isLoading && current.workspacePath === workspacePath && current.revision === workspaceRevision;
@@ -141,7 +166,7 @@ export function NoteWorkspace({
       if (!isCurrentWorkspace() || useFolderStore.getState().selectedFolderId !== selectedFolderId) {
         return [];
       }
-      return [...new Set(noteIds)].filter((id) => visibleNoteIds.has(id));
+      return [...new Set(noteIds)].filter((id) => visibleNoteIds.has(id) && currentVisibleIds.current.has(id));
     },
     [isCurrentWorkspace, selectedFolderId, visibleNoteIds]
   );
@@ -198,6 +223,8 @@ export function NoteWorkspace({
     if (!activeId.startsWith(NOTE_DRAG_PREFIX)) return;
     const noteId = activeId.slice(NOTE_DRAG_PREFIX.length);
     const currentDraggingIds = draggingNoteIds.length > 0 ? draggingNoteIds : [noteId];
+
+    if (currentDraggingIds.some((id) => !currentVisibleIds.current.has(id))) return;
 
     if (overId === EDITOR_DROP_OPEN_ID) {
       if (mainOverlay) return;
@@ -261,14 +288,16 @@ export function NoteWorkspace({
       }
       const importedNoteIds = await indexImportedFiles(result.importedPaths, workspacePath, workspaceRevision);
       if (!isCurrentWorkspace()) return { ...result, importedNoteIds: [] };
-      const availableIds = new Set(
-        useNoteStore
-          .getState()
-          .notes.filter((note) => !isAttachment(note.id))
-          .map((note) => note.id)
-      );
+      const importedIds = new Set(result.importedPaths.map((path) => getWorkspaceRelativePath(workspacePath, path)));
+      const availableIds = new Set<string>();
+      const importedMetadata: FileMetadata[] = [];
+      for (const note of useNoteStore.getState().notes) {
+        if (!isAttachment(note.id)) availableIds.add(note.id);
+        if (importedIds.has(note.id)) importedMetadata.push({ updatedAt: note.updatedAt, isPinned: note.isPinned });
+      }
       return {
         ...result,
+        importedMetadata,
         importedNoteIds: importedNoteIds.filter((id) => availableIds.has(id)),
         existingNoteIds: getIndexedExistingNoteIds(result.skippedFiles, availableIds)
       };
@@ -394,6 +423,7 @@ export function NoteWorkspace({
             folders={foldersWithCount}
             selectedFolderId={selectedFolderId}
             totalNoteCount={totalNoteCount}
+            notesOnly={onlyMarkdown(fileFilter)}
             settingsButton={settingsButton}
             onSelectFolder={selectFolder}
             onRevealFolder={revealFolder}
@@ -417,6 +447,7 @@ export function NoteWorkspace({
             notes={formattedNotes}
             fileSort={fileSort}
             onFileSortChange={setFileSort}
+            filter={{ value: fileFilter, onChange: setFileFilter, getTypeCounts, hasHiddenFiles }}
             selectedNoteId={selectedNoteId ?? undefined}
             selectedNoteIds={effectiveSelectedNoteIds}
             selectionAnchorId={selectionAnchorId}

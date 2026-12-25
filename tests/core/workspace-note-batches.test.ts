@@ -10,7 +10,10 @@ import { useFolderStore, useNoteStore, useWorkspaceStore } from "@/stores";
 import { NoteWorkspace } from "@/features/note-workspace/components/workspace";
 
 type BatchAction = "onPinNotes" | "onDeleteNotes" | "onDuplicateNotes";
-type BatchProps = Pick<ComponentProps<typeof NoteList>, BatchAction>;
+type BatchProps = Pick<
+  ComponentProps<typeof NoteList>,
+  BatchAction | "selectedNoteIds" | "onSelectionChange" | "filter"
+>;
 type ItemAction = (note: Pick<Note, "id">) => Promise<void>;
 
 const { noteList, pinNote, deleteNote, duplicateNote } = vi.hoisted(() => ({
@@ -92,11 +95,26 @@ describe.each([
   afterEach(async () => {
     await act(() => root.unmount());
     container.remove();
+    localStorage.removeItem("file-filter:" + workspacePath);
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState());
     useFolderStore.setState(useFolderStore.getInitialState());
     useNoteStore.setState(useNoteStore.getInitialState());
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("drops hidden selections and ignores a stale batch callback after filtering", async () => {
+    const props = () => noteList.mock.lastCall![0];
+    const action = batchAction(actionName);
+    const initial = props().filter!.value;
+    await act(() => props().onSelectionChange!({ noteIds: [first, second], anchorId: second }));
+    expect(props().selectedNoteIds).toEqual([first, second]);
+    await act(() => props().filter!.onChange({ ...initial, types: ["image"] }));
+    expect(props().selectedNoteIds).toEqual([]);
+    await act(() => action(targets));
+    expect(itemAction).not.toHaveBeenCalled();
+    await act(() => props().filter!.onChange(initial));
+    expect(props().selectedNoteIds).toEqual([]);
   });
 
   it("rejects a stale callback from the previously displayed folder", async () => {

@@ -123,7 +123,7 @@ export function isReadOnlyFile(file: string) {
   return isAttachment(file) && !isEditableFile(file);
 }
 
-/** Non-note files share the "other files" filter and never receive Markdown actions. */
+/** Non-note files never receive Markdown actions. */
 export function isAttachment(file: string): boolean {
   const kind = workspaceFileKind(file);
   return !!kind && kind !== "markdown";

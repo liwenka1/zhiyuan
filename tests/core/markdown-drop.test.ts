@@ -15,6 +15,8 @@ import { getIndexedExistingNoteIds, type MarkdownDropDestination, type MarkdownD
 import type { SkippedWorkspaceFile } from "@shared";
 import { fileIpc, utilsIpc, workspaceIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
+import { getFileFilter, setFileFilter } from "@/stores/use-file-filter";
+import { allFiles, notesOnly } from "@/lib/file-filter";
 import { useFolderStore, useNoteStore, useViewStore, useWorkspaceStore } from "@/stores";
 
 vi.mock("@/ipc", () => ({
@@ -86,6 +88,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
+  localStorage.removeItem("file-filter:/workspace");
   useFolderStore.setState(useFolderStore.getInitialState());
   useNoteStore.setState(useNoteStore.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
@@ -661,7 +664,7 @@ it("reveals each import's destination on request, including All Notes for a root
   const { namedFolder, allNotes } = await renderFolders();
   await dropFiles(namedFolder, "article.md", "photo.png");
   const viewFolder = await findViewButton(i18n.t("note:showOtherFiles"));
-  expect(useViewStore.getState().showOtherFiles).toBe(false);
+  expect(getFileFilter("/workspace")).toEqual(notesOnly);
   await dropFiles(allNotes, "root.md");
   const viewAll = await findViewButton(i18n.t("note:externalDrop.viewAllNotes"));
   expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
@@ -671,7 +674,7 @@ it("reveals each import's destination on request, including All Notes for a root
     useViewStore.getState().setShowFolderSidebar(false);
   });
   await clickViewButton(viewFolder);
-  expect(useViewStore.getState().showOtherFiles).toBe(true);
+  expect(getFileFilter("/workspace")).toEqual(allFiles);
   expect(useViewStore.getState().showFolderSidebar).toBe(true);
   expect(host.querySelector("[data-selected-folder]")).toBe(namedFolder);
   expect(document.activeElement).toBe(namedFolder);
@@ -679,6 +682,34 @@ it("reveals each import's destination on request, including All Notes for a root
   expect(host.querySelector("[data-selected-folder]")).toBe(allNotes);
   expect(document.activeElement).toBe(allNotes);
   expect(useNoteStore.getState()).toMatchObject({ selectedNoteId: draft.id, editorContent: draft.content });
+});
+
+it("offers to clear a restrictive filter after a Markdown import without changing it automatically", async () => {
+  const filter = { ...allFiles, pinnedOnly: true };
+  setFileFilter("/workspace", filter);
+  const { namedFolder } = await renderFolders();
+  await dropFiles(namedFolder, "new.md");
+  const showAll = await findViewButton(i18n.t("note:showOtherFiles"));
+  expect(getFileFilter("/workspace")).toEqual(filter);
+  await clickViewButton(showAll);
+  expect(getFileFilter("/workspace")).toEqual(allFiles);
+});
+
+it("can reveal a document whose original modification date is outside the active range", async () => {
+  const filter = { ...allFiles, modified: "today" as const };
+  setFileFilter("/workspace", filter);
+  importFiles.mockResolvedValueOnce({
+    importedCount: 1,
+    skippedCount: 0,
+    importedPaths: ["/workspace/Writing/old.pdf"],
+    importedMetadata: [{ updatedAt: "2000-01-01T00:00:00Z" }]
+  });
+  const { namedFolder } = await renderFolders();
+  await dropFiles(namedFolder, "old.pdf");
+  const showAll = await findViewButton(i18n.t("note:showOtherFiles"));
+  expect(getFileFilter("/workspace")).toEqual(filter);
+  await clickViewButton(showAll);
+  expect(getFileFilter("/workspace")).toEqual(allFiles);
 });
 
 it("offers no folder action when the whole drop is skipped or fails", async () => {

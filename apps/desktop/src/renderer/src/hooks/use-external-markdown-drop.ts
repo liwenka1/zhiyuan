@@ -1,4 +1,5 @@
-import { useViewStore } from "@/stores/use-view-store";
+import { getFileFilter, setFileFilter } from "@/stores/use-file-filter";
+import { allFiles, filterFileMetadata, fileTypeMatcher, type FileMetadata } from "@/lib/file-filter";
 import { isAttachment } from "@shared/workspace-files";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +18,7 @@ export interface MarkdownDropResult extends Partial<WorkspaceImportResult> {
   importedCount: number;
   skippedCount: number;
   importedNoteIds?: string[];
+  importedMetadata?: FileMetadata[];
   existingNoteIds?: string[];
 }
 
@@ -73,6 +75,16 @@ function getNoteChoices(workspacePath: string | null, result: MarkdownDropResult
     });
   }
   return choices;
+}
+
+function hasFilteredImports(workspacePath: string | null, result: MarkdownDropResult) {
+  const { importedPaths, importedMetadata = [] } = result;
+  if (!workspacePath || !importedPaths?.length) return false;
+  const filter = getFileFilter(workspacePath);
+  const matches = fileTypeMatcher(filter.types);
+  if (importedPaths.some((path) => !matches(path))) return true;
+  if (!importedMetadata.length) return filter.pinnedOnly;
+  return filterFileMetadata(importedMetadata, filter, Date.now()).length < importedMetadata.length;
 }
 
 export function useExternalMarkdownDrop({
@@ -170,13 +182,12 @@ export function useExternalMarkdownDrop({
           }
         };
       }
-      const hiddenFiles = !useViewStore.getState().showOtherFiles && result.importedPaths?.some(isAttachment);
-      if (hiddenFiles) {
+      if (hasFilteredImports(workspacePath, result)) {
         const showFiles = {
           label: t("showOtherFiles"),
           onClick: () => {
             if (!isCurrentWorkspace()) return;
-            useViewStore.getState().setShowOtherFiles(true);
+            setFileFilter(workspacePath, allFiles);
             destination?.reveal?.(destination.id);
           }
         };

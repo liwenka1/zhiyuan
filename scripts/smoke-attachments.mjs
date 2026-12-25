@@ -118,7 +118,16 @@ async function exercise(window) {
   };
 
   const list = "[data-note-item] button";
-  const toggle = `document.querySelector('[data-note-item]').closest("aside").querySelector("button[aria-pressed]")`;
+  const filter = 'document.querySelector("[data-file-filter-trigger]")';
+  const chooseType = async (type) => {
+    await evaluate(`${filter}.click()`);
+    const option = `document.querySelector('[data-file-type="${type}"]')`;
+    await wait("file filter options", option);
+    await evaluate(`${option}.click()`);
+    await wait("checked type", `${option}.ariaChecked === "true"`);
+    await evaluate(`${filter}.click()`);
+    await wait("filter menu closed", '!document.querySelector("[data-file-filter-menu]")');
+  };
   const row = (name) =>
     `Array.from(document.querySelectorAll('${list}')).find(el => el.textContent.includes('${name}'))`;
   const preview = `document.querySelector('img[alt="Pending"]')`;
@@ -147,10 +156,11 @@ async function exercise(window) {
     assert.deepEqual(readFileSync(path.join(workspace, "late.png")), readFileSync(image));
     assert.equal(readFileSync(path.join(workspace, "article.md"), "utf8"), markdown);
     assert.equal(await evaluate(`!!${row("late.png")}`), false);
-    await evaluate(`${toggle}.click()`);
+    await chooseType("all");
     await wait("visible attachment", `!!${row("late.png")}`);
-    assert.equal(await evaluate('JSON.parse(localStorage.getItem("view-storage")).state.showOtherFiles'), true);
-    await evaluate(`${toggle}.click()`);
+    const preference = JSON.stringify("file-filter:" + workspace.replaceAll("\\", "/"));
+    assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem(${preference})).types`), []);
+    await chooseType("markdown");
     await wait("hidden attachment", `!${row("late.png")}`);
     await evaluate(`document.querySelector('input[role="combobox"]').focus()`);
     await web.insertText("late.png");
@@ -182,7 +192,7 @@ async function exercise(window) {
     assert.ok((await evaluate(pictureWidth)) > initialWidth * 1.1, "settings must preserve zoom");
     await evaluate(`${picture}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
     await wait("fit image again", `Math.abs(${pictureWidth} - ${initialWidth}) < 1`);
-    assert.equal(await evaluate(`${toggle}.getAttribute("aria-pressed")`), "false");
+    assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem(${preference})).types`), ["markdown"]);
     await evaluate(`${row("article")}.click()`);
     await wait("return to note", `${body}?.includes("# Article")`);
     await drop(".cm-line", [image]);
@@ -191,7 +201,7 @@ async function exercise(window) {
     assert.equal(readFileSync(article, "utf8"), markdown);
 
     await drop(list, [folder]);
-    await evaluate(`${toggle}.click()`);
+    await chooseType("all");
     await wait("nested attachment", `!!${row("gallery.png")}`);
     assert.deepEqual(readFileSync(path.join(workspace, "media", "nested", "gallery.png")), readFileSync(image));
 
@@ -262,6 +272,33 @@ async function exercise(window) {
       "part-2.txt"
     ]);
     assert.ok(await evaluate(`${body}.includes("# Article")`), "sorting must preserve the open note");
+
+    await evaluate('document.querySelector("[data-file-sort-trigger]").click()');
+    await wait("sort menu closed", `!${options}.length`);
+    await evaluate(`${viewport}.scrollTop = 1800`);
+    await wait("scrolled sorted rows", `Number(document.querySelector("[data-note-item]").dataset.index) > 10`);
+    await evaluate(`${filter}.click()`);
+    const choose = async (selector) => {
+      const element = `document.querySelector(${JSON.stringify(selector)})`;
+      await wait(selector, element);
+      await evaluate(`${element}.click()`);
+    };
+    await choose("[data-file-extensions]");
+    await choose('[data-file-type=".txt"]');
+    await wait("first sorted text file", `${viewport}.scrollTop === 0 && ${titles}[0] === "part-1.txt"`);
+    await choose('[data-file-type=".png"]');
+    await wait("extension union", `${titles}[0] === "gallery.png" && ${titles}[3] === "part-1.txt"`);
+    await web.debugger.sendCommand("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      windowsVirtualKeyCode: 27
+    });
+    await wait("extension menu closed", `document.querySelectorAll("[data-file-filter-menu]").length === 1`);
+    await choose("[data-file-pinned]");
+    await wait("no matching pinned items", `!document.querySelector("[data-note-item]")`);
+    await choose("[data-file-filter-clear]");
+    await wait("clear preserves sort", `${titles}[0] === "article" && ${titles}[4] === "part-1.txt"`);
+    assert.ok(await evaluate(`${body}.includes("# Article")`), "filtering must preserve the open draft");
   } finally {
     web.debugger.detach();
   }

@@ -56,7 +56,9 @@
 
 ## Workspace files
 
-Click a file to open it in Zhiyuan. The list initially shows Markdown notes. Use the two-file icon above the list to show other files. Search includes hidden list entries by name, path and editable text.
+Click a file to open it in Zhiyuan. The list initially shows Markdown notes. Click the funnel next to Sort to choose one or more file types or specific extensions such as `.js` and `.ts`. Switching between types and extensions replaces the previous selection. Either works with the Modified and Pinned only filters. Choose Clear filters to show all files in the current scope.
+
+Each workspace remembers its own filters and sort order. Search still finds hidden files by name, path and editable text.
 
 | Mode              | Files                                                                            | What you can do                                                                                                          |
 | ----------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |

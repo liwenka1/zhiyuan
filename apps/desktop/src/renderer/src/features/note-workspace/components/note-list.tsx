@@ -1,7 +1,7 @@
 import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
-import { Files, Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
+import { Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
 import { motion } from "motion/react";
 import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -31,6 +31,8 @@ import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 import { defaultFileSort, type FileSort } from "../lib/file-sort";
 import { FileSortMenu } from "./file-sort-menu";
+import { FileFilterMenu, type FileFilterMenuProps } from "./file-filter-menu";
+import { allFiles, onlyMarkdown } from "@/lib/file-filter";
 
 interface Note {
   id: string;
@@ -122,6 +124,7 @@ export interface NoteListSelection {
 interface NoteListProps extends FileMenuActions {
   notes?: Note[];
   fileSort?: FileSort;
+  filter?: FileFilterMenuProps & { hasHiddenFiles: boolean };
   onFileSortChange?: (sort: FileSort) => void;
   selectedNoteId?: string;
   selectedNoteIds?: string[];
@@ -143,6 +146,7 @@ interface NoteListProps extends FileMenuActions {
 export function NoteList({
   notes = [],
   fileSort = defaultFileSort,
+  filter,
   onFileSortChange,
   selectedNoteId,
   selectedNoteIds = [],
@@ -162,15 +166,13 @@ export function NoteList({
   ...fileActions
 }: NoteListProps) {
   const { t } = useTranslation("note");
-  const showOtherFiles = useViewStore((state) => state.showOtherFiles);
-  const setShowOtherFiles = useViewStore((state) => state.setShowOtherFiles);
+  const notesOnly = !filter || onlyMarkdown(filter.value);
   const folderId = useFolderStore((state) => state.selectedFolderId);
   const includeChildren = useFolderStore((state) => state.includeChildren);
   const toggleChildren = useFolderStore((state) => state.toggleChildren);
   const hasChildren = useFolderStore(
     (state) => !!folderId && state.folders.some((item) => item.id.startsWith(`${folderId}/`))
   );
-  const toggleLabel = t(showOtherFiles ? "hideOtherFiles" : "showOtherFiles");
   const rootRef = useRef<HTMLDivElement>(null);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -270,7 +272,8 @@ export function NoteList({
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.target instanceof Element && event.target.closest("[data-file-sort-menu]")) return;
+      if (event.target instanceof Element && event.target.closest("[data-file-sort-menu], [data-file-filter-menu]"))
+        return;
       onSelectionChange?.({ noteIds: [], anchorId: null });
     };
     window.addEventListener("keydown", handleEscape);
@@ -288,7 +291,8 @@ export function NoteList({
       const isContextMenuInteraction = !!targetElement?.closest('[data-slot^="context-menu"]');
       if (isContextMenuInteraction) return;
       if (target && root.contains(target)) {
-        if (targetElement?.closest('[data-note-item="true"], [data-file-sort-trigger]')) return;
+        if (targetElement?.closest('[data-note-item="true"], [data-file-sort-trigger], [data-file-filter-trigger]'))
+          return;
       }
       onSelectionChange?.({ noteIds: [], anchorId: null });
     };
@@ -360,8 +364,8 @@ export function NoteList({
 
   // Wait until rows have their new keys. Earlier scrolls can be undone by the previous size corrections.
   useLayoutEffect(() => {
-    if (parentRef.current?.scrollTop) rowVirtualizer.scrollToIndex(0, { align: "start" });
-  }, [fileSort.field, fileSort.direction, rowVirtualizer]);
+    if (parentRef.current?.scrollTop) parentRef.current.scrollTop = 0;
+  }, [fileSort.field, fileSort.direction, filter?.value]);
 
   // A workspace match can switch folders and mount a new list. Wait for the initial sort and
   // viewport measurements so that the reset to the first row cannot undo the reveal.
@@ -391,19 +395,7 @@ export function NoteList({
           </span>
         )}
         {onFileSortChange && <FileSortMenu sort={fileSort} onChange={onFileSortChange} />}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="aria-pressed:bg-muted aria-pressed:text-foreground h-7 w-7 shrink-0 p-0"
-          aria-label={toggleLabel}
-          aria-pressed={showOtherFiles}
-          onClick={() => {
-            onSelectionChange?.({ noteIds: [], anchorId: null });
-            setShowOtherFiles(!showOtherFiles);
-          }}
-        >
-          <Files className="h-4 w-4" />
-        </Button>
+        {filter && <FileFilterMenu {...filter} />}
         <Button
           variant="ghost"
           size="sm"
@@ -456,10 +448,21 @@ export function NoteList({
               transition={{ duration: 0.3 }}
             >
               <Inbox className="mb-3 h-10 w-10 opacity-20" />
-              <p className="text-sm font-medium">{t(showOtherFiles ? "emptyState.noFiles" : "emptyState.noNotes")}</p>
-              <p className="text-tertiary-foreground mt-1 text-xs">
-                {t(showOtherFiles ? "emptyState.dropFiles" : "emptyState.createOrSelect")}
-              </p>
+              {filter?.hasHiddenFiles ? (
+                <>
+                  <p className="text-sm font-medium">{t("filter.noMatches")}</p>
+                  <Button variant="link" size="sm" onClick={() => filter.onChange(allFiles)}>
+                    {t("filter.clear")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-medium">{t(notesOnly ? "emptyState.noNotes" : "emptyState.noFiles")}</p>
+                  <p className="text-tertiary-foreground mt-1 text-xs">
+                    {t(notesOnly ? "emptyState.createOrSelect" : "emptyState.dropFiles")}
+                  </p>
+                </>
+              )}
             </motion.div>
           ) : (
             <div className="px-0" style={{ height: rowVirtualizer.getTotalSize() + 12, position: "relative" }}>

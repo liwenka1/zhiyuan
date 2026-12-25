@@ -9,6 +9,8 @@ import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
+import { getFileFilter } from "@/stores/use-file-filter";
+import { allFiles, notesOnly } from "@/lib/file-filter";
 import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
 import { markdownToHTML } from "@/lib/markdown-processor";
@@ -149,32 +151,162 @@ it("keeps the latest selection when an earlier Markdown read finishes late", asy
   expect(afterOpen).not.toHaveBeenCalled();
 });
 
-it("toggles the list next to URL creation, remembers it and counts only displayed entries", async () => {
+function filterProps(data: ReturnType<typeof useNoteData>) {
+  return {
+    value: data.fileFilter,
+    onChange: data.setFileFilter,
+    getTypeCounts: data.getTypeCounts,
+    hasHiddenFiles: data.hasHiddenFiles
+  };
+}
+
+it("combines list filters, updates counts and clears empty results without opening files", async () => {
+  const onSelectionChange = vi.fn();
+  const onSelectNote = vi.fn();
   function TestList() {
     const data = useNoteData();
     return createElement(
       "section",
       { "data-counts": data.foldersWithCount[0].noteCount + "/" + data.totalNoteCount },
-      createElement(NoteList, { notes: data.formattedNotes, onSelectNote: openWorkspaceFile })
+      createElement(NoteList, {
+        notes: data.formattedNotes,
+        filter: filterProps(data),
+        onSelectNote,
+        onSelectionChange,
+        selectedNoteIds: [draft.id]
+      })
     );
   }
   await act(() => root.render(createElement(TestList)));
-  const toggle = host.querySelector<HTMLButtonElement>("[aria-pressed]")!;
+  const trigger = host.querySelector<HTMLButtonElement>("[data-file-filter-trigger]")!;
   const counts = () => host.querySelector("section")!.dataset.counts;
-  expect(toggle.getAttribute("aria-label")).toBe(i18n.t("note:showOtherFiles"));
-  expect(toggle.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:createFromUrl"));
+  const click = async (selector: string) =>
+    act(() => {
+      const button = document.querySelector<HTMLElement>(selector)!;
+      button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      button.click();
+    });
+  expect(trigger.ariaLabel).toBe(i18n.t("note:filter.label"));
+  expect(trigger.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:createFromUrl"));
   expect(counts()).toBe("1/1");
   expect(host.textContent).not.toContain("guide.pdf");
-  await act(() => toggle.click());
+  await click("[data-file-filter-trigger]");
+  expect(document.querySelector("[data-file-type=markdown]")?.ariaChecked).toBe("true");
+  expect(onSelectionChange).not.toHaveBeenCalled();
+  await click("[data-file-type=all]");
   expect(counts()).toBe("3/4");
   const rows = host.querySelectorAll("[data-note-item]");
   expect(rows[0].querySelector("img")?.src).toContain("__window=window-token");
   expect(rows[1].textContent).toContain("guide.pdf");
   expect(rows[2].textContent).toContain("test");
-  expect(JSON.parse(localStorage.getItem("view-storage")!).state.showOtherFiles).toBe(true);
-  await act(() => toggle.click());
+  await click("[data-file-type=document]");
   expect(counts()).toBe("1/1");
+  await click("[data-file-type=image]");
+  expect(counts()).toBe("2/2");
+  expect(getFileFilter("/workspace").types).toEqual(["document", "image"]);
+  await click("[data-file-pinned]");
+  expect(counts()).toBe("0/0");
+  expect(host.textContent).toContain(i18n.t("note:filter.noMatches"));
+  await act(() => {
+    document
+      .querySelector<HTMLElement>("[data-file-pinned]")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  expect(trigger.ariaExpanded).toBe("false");
+  expect(onSelectionChange).not.toHaveBeenCalled();
+  await act(() =>
+    Array.from(host.querySelectorAll("button"))
+      .find((el) => el.textContent === i18n.t("note:filter.clear"))!
+      .click()
+  );
+  expect(counts()).toBe("3/4");
+  expect(getFileFilter("/workspace")).toEqual(allFiles);
+  expect(trigger.hasAttribute("data-filtered")).toBe(false);
+  expect(onSelectNote).not.toHaveBeenCalled();
+  expect(fileIpc.read).not.toHaveBeenCalled();
   expect(useNoteStore.getState().notes).toHaveLength(4);
+});
+
+it("keeps types, exact extensions, sorting and subfolder scope independent across workspaces", async () => {
+  let data!: ReturnType<typeof useNoteData>;
+  function Harness() {
+    data = useNoteData();
+    return null;
+  }
+  const ids = () => data.formattedNotes.map((file) => file.id);
+  const child = { ...file("nested.TS"), id: "docs/sub/nested.TS", folderId: "docs/sub" };
+  useFolderStore.setState({
+    folders: [
+      { id: "docs", name: "docs" },
+      { id: "docs/sub", name: "sub" }
+    ]
+  });
+  useNoteStore.setState({ notes: [child, file("utils.js"), picture, draft, pdf] });
+  await act(() => root.render(createElement(Harness)));
+  expect(data.fileFilter).toEqual(notesOnly);
+  await act(() => data.setFileSort({ field: "name", direction: "desc" }));
+  await act(() => data.setFileFilter({ ...allFiles, types: [".ts", ".js"] }));
+  expect(ids()).toEqual(["docs/utils.js", child.id]);
+  expect(data.getTypeCounts().get(".ts")).toBe(1);
+  expect(data.getTypeCounts().get("text")).toBe(2);
+  expect(data.foldersWithCount.map((f) => f.noteCount)).toEqual([2, 1]);
+  await act(() => useFolderStore.getState().toggleChildren());
+  expect(ids()).toEqual(["docs/utils.js"]);
+  expect(data.foldersWithCount.map((f) => f.noteCount)).toEqual([1, 1]);
+  await act(() => useWorkspaceStore.setState({ workspacePath: "/other" }));
+  expect(data.fileFilter).toEqual(notesOnly);
+  await act(() => data.setFileFilter(allFiles));
+  await act(() => useWorkspaceStore.setState({ workspacePath: "/workspace/" }));
+  expect(ids()).toEqual(["docs/utils.js"]);
+  await act(() => root.render(null));
+  await act(() => root.render(createElement(Harness)));
+  expect(data.fileFilter.types).toEqual([".ts", ".js"]);
+  expect(data.fileSort.field).toBe("name");
+  expect(fileIpc.read).not.toHaveBeenCalled();
+});
+
+it("validates file filters from disk and synchronizes windows for the same workspace", async () => {
+  const key = "file-filter:/workspace";
+  let data!: ReturnType<typeof useNoteData>;
+  function Harness() {
+    data = useNoteData();
+    return null;
+  }
+  localStorage.setItem(key, "{bad");
+  await act(() => root.render(createElement(Harness)));
+  expect(data.fileFilter).toEqual(notesOnly);
+  localStorage.setItem(key, JSON.stringify({ ...allFiles, types: ["image"] }));
+  await act(() => window.dispatchEvent(new StorageEvent("storage", { key: "file-filter:/other" })));
+  expect(data.fileFilter).toEqual(notesOnly);
+  await act(() => window.dispatchEvent(new StorageEvent("storage", { key })));
+  expect(data.formattedNotes.map((f) => f.id)).toEqual([picture.id]);
+  localStorage.removeItem(key);
+  await act(() => window.dispatchEvent(new StorageEvent("storage", { key })));
+  expect(data.fileFilter).toEqual(notesOnly);
+});
+
+it("updates a Today filter across local midnight without a file event", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 11, 25, 23, 59, 59));
+    useNoteStore.setState({ notes: [{ ...draft, updatedAt: new Date().toISOString() }] });
+    let data!: ReturnType<typeof useNoteData>;
+    function Harness() {
+      data = useNoteData();
+      return null;
+    }
+    await act(() => root.render(createElement(Harness)));
+    await act(() => data.setFileFilter({ ...allFiles, modified: "today" }));
+    expect(data.formattedNotes).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200);
+    });
+    expect(data.formattedNotes).toHaveLength(0);
+    expect(data.hasHiddenFiles).toBe(true);
+    await act(() => root.render(null));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("persists sorting per workspace and reapplies it on folder changes, reload and switching back", async () => {
@@ -235,9 +367,11 @@ it("changes both sort options from the list, preserves selections and keeps medi
   const onSelectNote = vi.fn();
   const selection = [picture.id, draft.id];
   function Harness() {
-    const { formattedNotes, fileSort, setFileSort } = useNoteData();
+    const data = useNoteData();
+    const { formattedNotes, fileSort, setFileSort } = data;
     return createElement(NoteList, {
       notes: formattedNotes,
+      filter: filterProps(data),
       fileSort,
       onFileSortChange: setFileSort,
       selectedNoteIds: selection,
@@ -259,7 +393,7 @@ it("changes both sort options from the list, preserves selections and keeps medi
   const titles = () => rows().map((row) => row.querySelector(".truncate")?.textContent);
   const trigger = host.querySelector<HTMLButtonElement>("[data-file-sort-trigger]")!;
   expect(trigger.ariaLabel).toBe(i18n.t("note:sort.label"));
-  expect(trigger.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:hideOtherFiles"));
+  expect(trigger.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:filter.label"));
   expect(titles()).toEqual([picture.title, pdf.title, draft.title]);
   const imageUrl = host.querySelector("img")!.src;
   const click = async (target: HTMLElement) => {
@@ -326,7 +460,7 @@ it("keeps media, documents and archives inside the workspace without touching dr
   expect(useNoteStore.getState().selectedNoteId).toBe("root.zip");
   expect(shellIpc.openPath).not.toHaveBeenCalled();
   expect(shellIpc.openWith).not.toHaveBeenCalled();
-  expect(useViewStore.getState().showOtherFiles).toBe(false);
+  expect(getFileFilter("/workspace")).toEqual(notesOnly);
   expect(openWorkspaceFile(draft.id)).toBe(true);
   expect(useNoteStore.getState().editorContent).toBe("draft");
 });
