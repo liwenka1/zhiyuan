@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { countFileTypes, filterFileMetadata, fileTypeMatcher, type FileFilter } from "@/lib/file-filter";
 import { setFileFilter, useFileFilter, useLocalDay } from "@/stores/use-file-filter";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
-import { inFolder, parentFolderId, resolveNoteRelativePath } from "@/lib/workspace-paths";
+import { inFolder, parentFolderId } from "@/lib/workspace-paths";
 import { useFileSort } from "./use-file-sort";
 import { sortWorkspaceFiles } from "../lib/file-sort";
 
@@ -41,29 +41,15 @@ export function useNoteData() {
   );
   const formattedNotes = useMemo(() => {
     const filteredNotes = selectedFolderId ? notes.filter(inScope) : notes;
-    const titleCounts = new Map<string, number>();
-    for (const note of filteredNotes) titleCounts.set(note.title, (titleCounts.get(note.title) ?? 0) + 1);
-
     return sortWorkspaceFiles(filteredNotes, fileSort).map((note) => ({
       id: note.id,
       title: note.title,
       filePath: note.filePath,
-      relativePath:
-        (titleCounts.get(note.title) ?? 0) > 1
-          ? (resolveNoteRelativePath(note, workspacePath) ?? undefined)
-          : undefined,
-      childPath:
-        selectedFolderId && note.folderId && note.folderId !== selectedFolderId
-          ? note.folderId
-              .slice(selectedFolderId.length + 1)
-              .split("/")
-              .join(" / ")
-          : undefined,
       createdAt: note.createdAt,
       updatedAt: note.updatedAt,
       isPinned: note.isPinned
     }));
-  }, [notes, selectedFolderId, inScope, workspacePath, fileSort]);
+  }, [notes, selectedFolderId, inScope, fileSort]);
 
   // 单次遍历建立计数，避免每个文件夹都重新扫描全部笔记（O(F*N)）。
   const foldersWithCount = useMemo(() => {

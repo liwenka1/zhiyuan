@@ -26,7 +26,7 @@ write("start.markdown", "# Start here" + "\n\nMarkdown paragraph".repeat(80));
 write("memo.txt", "\uFEFFhello\r\nsearchneedle\r\n");
 write("data.json", '{"key":123}');
 write("bad.txt", Buffer.from([255, 0, 1]));
-write("source.ts", "const secret = 1");
+write("source.ts", "function parseCore() {\n  const secret = 1;\n  return secret;\n}\n");
 const script = 'const articles = [\n  "Item 1",\n  "Item 2"\n];\n//' + " wide".repeat(100) + "\n// line".repeat(90);
 write("articles.js", script);
 write("grid.csv", 'name,score\r\n"Hello, world",001\r\n');
@@ -175,12 +175,18 @@ async function exercise(win) {
     await checkDirectEditor();
     for (let i = 0; i < 60 && !readFileSync(file("memo.txt"), "utf8").includes("changed"); i++) await delay(50);
     assert.equal(readFileSync(file("memo.txt"), "utf8"), "\uFEFFhello\r\nchanged\r\n");
-    await open("source.ts");
+    await open("source.ts", "const secret");
     await wait(cm + '?.textContent.includes("secret")');
     await wait(`${query("[data-file-name]")}?.textContent==="source.ts"`);
     await checkDirectEditor();
+    const symbol = query("[data-source-symbol]");
+    await wait(`${symbol}?.textContent === "parseCore" && getSelection()?.toString() === "const secret"`);
+    await click("[data-source-symbol]");
+    await wait(`document.activeElement === ${cm} && getSelection().isCollapsed &&
+      getSelection().anchorNode?.parentElement.closest(".cm-line") === ${cm}.firstElementChild`);
     await open("articles.js");
     await wait(`${cm}?.textContent.includes("articles")`);
+    assert.equal(await evaluate(`!!${symbol}`), false);
     const editor = query("[data-source-file] .cm-editor");
     const gutter = query("[data-source-file] .cm-gutters");
     const keyword = query("[data-source-file] .cm-line span");
@@ -300,6 +306,7 @@ async function exercise(win) {
       await open(name);
       await wait(`${query("[data-file-unavailable]")}?.textContent.includes(${JSON.stringify(name)})`);
       await wait(query("[data-file-unavailable] button"));
+      assert.equal(await evaluate(`${query("[data-file-name]")}.textContent`), name);
     }
     assert.equal(readFileSync(file("articles.js"), "utf8"), script.replace("Item 2", "Updated 2"));
     assert.equal(readFileSync(file("grid.csv"), "utf8"), 'name,score\r\n"Edited, cell",001\r\n');

@@ -188,6 +188,33 @@ async function exercise(win) {
         '[0].dataset.resultId === "旅行集.md" && !document.body.innerText.includes("正在搜索")'
     );
     assert.equal(readFileSync(outside, "utf8"), "深处的文字");
+    await keyPress("Escape", 27);
+    await wait(input + '.value === ""');
+
+    // Changing the list scope must not replace the open file or its breadcrumbs.
+    const folders = 'document.querySelectorAll("[data-breadcrumb-folder] button")';
+    const current = 'document.querySelector("[data-file-breadcrumbs] [aria-current=page]")';
+    assert.deepEqual(await evaluate(`Array.from(${folders}, item => item.textContent)`), ["旅行", "京都", "散步"]);
+    const nav = 'document.querySelector("[data-file-breadcrumbs]")';
+    const overflow = 'document.querySelector("[data-breadcrumb-menu] button")';
+    await evaluate(nav + '.style.maxWidth = "130px"');
+    await click(overflow);
+    await click('Array.from(document.querySelectorAll("[role=menuitem]")).find(item => item.textContent === "旅行")');
+    await wait(row("旅行") + '?.hasAttribute("data-selected-folder")');
+    await evaluate(nav + '.style.removeProperty("max-width")');
+    await wait("!" + overflow);
+    await click(folders + "[1]");
+    await wait(row("旅行/京都") + '?.hasAttribute("data-selected-folder")');
+    assert.equal(await evaluate(current + ".textContent"), "末尾.md");
+    const scope = 'document.querySelector(`button[aria-label="含子目录"]`)';
+    await click(scope);
+    await wait(scope + '.ariaPressed === "false"');
+    await click(current);
+    await wait(row("旅行/京都/散步") + '?.hasAttribute("data-selected-folder")');
+    await wait(
+      'Array.from(document.querySelectorAll("[data-note-item]")).some(row => row.textContent.includes("末尾"))'
+    );
+    assert.equal(await evaluate(current + ".textContent"), "末尾.md");
     console.log("Desktop search smoke passed");
   } finally {
     web.debugger.detach();

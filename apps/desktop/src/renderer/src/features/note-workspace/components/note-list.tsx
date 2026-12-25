@@ -38,8 +38,6 @@ interface Note {
   id: string;
   title: string;
   filePath?: string;
-  relativePath?: string;
-  childPath?: string;
   createdAt?: string;
   updatedAt?: string;
   isPinned?: boolean;
@@ -383,12 +381,27 @@ export function NoteList({
   }, [folderRevealRequest, notes, rowVirtualizer, selectedNoteId]);
 
   return (
-    <div ref={rootRef} className="relative flex h-full flex-col" {...dragHandlers}>
+    <div ref={rootRef} className="@container/notes relative flex h-full flex-col" {...dragHandlers}>
       {/* 外部文件拖入时的提示遮罩：作为面板内部子元素，
           会自动跟随面板的位置 / 尺寸变化，无需手动同步坐标 */}
       <DropHoverMask visible={isFileDropHover} hint={destinationHint} bottomGapPx={8} />
 
       <div className="flex h-12 shrink-0 items-center justify-end gap-2 px-3">
+        {hasChildren && (
+          <button
+            type="button"
+            aria-label={t("includeChildren")}
+            aria-pressed={includeChildren}
+            onClick={() => {
+              onSelectionChange?.({ noteIds: [], anchorId: null });
+              toggleChildren();
+            }}
+            className="text-muted-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-foreground mr-auto flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs @max-[270px]/notes:px-2"
+          >
+            <ListTree className="size-3.5" />
+            <span className="@max-[270px]/notes:hidden">{t(includeChildren ? "includeChildren" : "directOnly")}</span>
+          </button>
+        )}
         {isImportingExternal && (
           <span role="status" className="text-muted-foreground mr-auto truncate text-xs">
             {t("externalDrop.importingHint")}
@@ -416,27 +429,6 @@ export function NoteList({
         </Button>
       </div>
 
-      {folderId && (
-        <div className="text-muted-foreground mx-3 mb-1.5 flex h-7 shrink-0 items-center gap-1 text-xs">
-          <span className="min-w-0 flex-1 truncate text-left" dir="rtl">
-            <bdi dir="ltr">{folderId.split("/").join(" / ")}</bdi>
-          </span>
-          {hasChildren && (
-            <button
-              type="button"
-              aria-pressed={includeChildren}
-              onClick={() => {
-                onSelectionChange?.({ noteIds: [], anchorId: null });
-                toggleChildren();
-              }}
-              className="hover:bg-accent aria-pressed:bg-accent aria-pressed:text-foreground flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1"
-            >
-              <ListTree className="size-3.5" />
-              {t(includeChildren ? "includeChildren" : "directOnly")}
-            </button>
-          )}
-        </div>
-      )}
       {/* 笔记列表 */}
       <div className="relative flex-1 overflow-hidden">
         <ScrollArea className="h-full overflow-hidden" viewportRef={parentRef}>
@@ -469,7 +461,6 @@ export function NoteList({
               {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                 const note = notes[virtualRow.index];
                 if (!note) return null;
-                const childPath = note.relativePath ? undefined : note.childPath;
                 const isSelected = selectedNoteIds.length > 0 ? selectedSet.has(note.id) : selectedNoteId === note.id;
                 const isHovered = hoveredId === note.id;
                 const contextSelectedIds = selectedSet.has(note.id) ? selectedNoteIds : [note.id];
@@ -493,6 +484,7 @@ export function NoteList({
                       >
                         <ListRow
                           layoutId="note-hover-bg"
+                          aria-description={note.id.includes("/") ? note.id : undefined}
                           hovered={isHovered}
                           selected={isSelected}
                           muted={!isSelected}
@@ -521,33 +513,24 @@ export function NoteList({
                           label={note.title}
                           labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
                           description={
-                            displayTime || note.isPinned || note.relativePath || childPath ? (
+                            displayTime || note.isPinned ? (
                               <div
                                 className={cn(
-                                  "mt-1.5 space-y-0.5 text-xs leading-tight",
+                                  "mt-1.5 flex items-center gap-2 text-xs leading-tight",
                                   isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
                                 )}
                               >
-                                {note.relativePath && <div className="truncate">{note.relativePath}</div>}
-                                {(displayTime || note.isPinned || childPath) && (
-                                  <div className="flex items-center gap-2">
-                                    {childPath && <span className="truncate">{childPath}</span>}
-                                    {childPath && displayTime && <span aria-hidden>·</span>}
-                                    {note.isPinned ? (
-                                      <Pin
-                                        className={cn("h-3 w-3", isSelected ? "text-highlight" : "text-highlight/70")}
-                                      />
-                                    ) : null}
-                                    {displayTime && (
-                                      <time
-                                        className="shrink-0"
-                                        dateTime={displayTime}
-                                        aria-description={t(`sort.${timeField}`)}
-                                      >
-                                        {formatDateTime(displayTime)}
-                                      </time>
-                                    )}
-                                  </div>
+                                {note.isPinned ? (
+                                  <Pin className={cn("h-3 w-3", isSelected ? "text-highlight" : "text-highlight/70")} />
+                                ) : null}
+                                {displayTime && (
+                                  <time
+                                    className="shrink-0"
+                                    dateTime={displayTime}
+                                    aria-description={t(`sort.${timeField}`)}
+                                  >
+                                    {formatDateTime(displayTime)}
+                                  </time>
                                 )}
                               </div>
                             ) : null

@@ -3,6 +3,8 @@
   "emptyState": {
     "title": "Select or create a note to start writing"
   },
+  "filePath": "File path",
+  "parentFolders": "Parent folders",
   "toolbar": {
     "preview": "Preview Mode",
     "split": "Split Mode",

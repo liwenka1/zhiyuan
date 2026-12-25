@@ -8,7 +8,7 @@ import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
 
 vi.mock("@/stores", () => {
-  const notes = ["Notes/A/index.md", "Notes/B/index.md", "Notes/unique.md"].map((id) => ({
+  const notes = ["Notes/A/index.md", "Notes/B/index.md", "Notes/A/unique.md"].map((id) => ({
     id,
     title: id.endsWith("index.md") ? "index" : "unique",
     filePath: `/workspace/${id}`,
@@ -45,7 +45,7 @@ vi.mock("@tanstack/react-virtual", () => ({
   })
 }));
 
-it("shows the file paths of same-titled notes together in their top-level folder", async () => {
+it("keeps paths out of the list while distinguishing same-titled files by id and accessible description", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -61,10 +61,13 @@ it("shows the file paths of same-titled notes together in their top-level folder
     const rows = container.querySelectorAll<HTMLElement>("[data-note-item]");
     expect(rows).toHaveLength(3);
     expect(container.querySelector("button[title], button [title]")).toBeNull();
-    expect(rows[0].textContent).toContain("Notes/A/index.md");
-    expect(rows[1].textContent).toContain("Notes/B/index.md");
+    expect(container.textContent).not.toContain("Notes");
+    expect(rows[0].textContent).toBe(rows[1].textContent);
+    expect(rows[0].querySelector("button")?.getAttribute("aria-description")).toBe("Notes/A/index.md");
+    expect(rows[1].querySelector("button")?.getAttribute("aria-description")).toBe("Notes/B/index.md");
     expect(rows[2].textContent).toContain("unique");
-    expect(rows[2].textContent).not.toContain("Notes/unique.md");
+    expect(rows[2].textContent).not.toContain("A");
+    expect(container.querySelector('button[aria-pressed="true"]')).not.toBeNull();
 
     await act(() => rows[1].querySelector("button")!.click());
     expect(onSelectNote).toHaveBeenCalledExactlyOnceWith("Notes/B/index.md");

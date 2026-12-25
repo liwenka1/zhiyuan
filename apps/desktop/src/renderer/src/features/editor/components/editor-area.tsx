@@ -1,6 +1,7 @@
 import { isAttachment, workspaceFileKind } from "@shared/workspace-files";
 import { SourceEditor } from "./source-editor";
 import { FileToolbar } from "./file-toolbar";
+import { FileBreadcrumbs } from "./file-breadcrumbs";
 import { AttachmentPreview } from "./attachment-preview";
 import { useEffect, useLayoutEffect, useMemo, useCallback, memo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
@@ -66,6 +67,7 @@ export function EditorArea({
   const setTerminalHeight = useViewStore((state) => state.setTerminalHeight);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
   const [fileTools, setFileTools] = useState<HTMLDivElement | null>(null);
+  const [symbolSlot, setSymbolSlot] = useState<HTMLSpanElement | null>(null);
   const editorShellRef = useRef<HTMLDivElement>(null);
   const outerGroupRef = useGroupRef();
   const isOuterProgrammaticRef = useRef(false);
@@ -166,7 +168,8 @@ export function EditorArea({
     return () => window.removeEventListener("app:set-terminal-open", handleTerminal as EventListener);
   }, []);
 
-  const attachment = noteId && isAttachment(noteId) ? openNotes.find((note) => note.id === noteId) : undefined;
+  const activeFile = openNotes.find((note) => note.id === noteId);
+  const attachment = activeFile && isAttachment(activeFile.id) ? activeFile : undefined;
   const editorMainContent =
     !hasNote && !content && notesToRender.length === 0 ? (
       <EmptyEditor />
@@ -179,6 +182,7 @@ export function EditorArea({
               file={attachment}
               content={content}
               tools={fileTools}
+              symbolSlot={symbolSlot}
               onChange={onChange}
             />
           ) : (
@@ -209,18 +213,16 @@ export function EditorArea({
           作为编辑区根节点的子元素，自动跟随面板位置和尺寸。 */}
       <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
-      {attachment ? (
-        <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
-          {(workspaceFileKind(attachment.id) === "text" || workspaceFileKind(attachment.id) === "document") && (
-            <span data-file-name className="text-muted-foreground mr-auto min-w-0 truncate pl-1 text-sm" dir="auto">
-              {attachment.fileName ?? attachment.title}
-            </span>
-          )}
-          <div ref={setFileTools} className="flex shrink-0 items-center gap-1" />
-        </FileToolbar>
-      ) : (
-        <EditorToolbar content={content} covered={covered} {...fileActions} />
-      )}
+      <div className="flex min-w-0 shrink-0 items-center justify-end">
+        {activeFile && <FileBreadcrumbs id={activeFile.id} symbolRef={setSymbolSlot} />}
+        {attachment ? (
+          <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
+            <div ref={setFileTools} className="flex shrink-0 items-center gap-1" />
+          </FileToolbar>
+        ) : (
+          <EditorToolbar content={content} covered={covered} {...fileActions} />
+        )}
+      </div>
       <div ref={editorShellRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <ResizablePanelGroup
           orientation="vertical"
