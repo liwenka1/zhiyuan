@@ -58,12 +58,13 @@
 
 Click a file to open it in Zhiyuan. The list initially shows Markdown notes. Use the two-file icon above the list to show other files. Search includes hidden list entries by name, path and editable text.
 
-| Mode              | Files                                                                          | What you can do                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Edit and preview  | `.md`, `.markdown`                                                             | Use the same Markdown editor, split view, export and publishing tools.                                                               |
-| Edit and preview  | TXT, JSON, YAML, XML, HTML, MDX, CSV, TSV and common source files              | Switch between source and preview. CSV and TSV open in a table. Static HTML and MDX previews disable scripts and external resources. |
-| Read-only preview | PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, images, audio and video | Page through and zoom PDFs or switch worksheets. Complex and legacy Office documents may use a simplified layout.                    |
-| Choose an app     | Archives and unreadable files                                                  | The page explains the limitation. Use the button to choose a local application.                                                      |
+| Mode              | Files                                                                            | What you can do                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Edit and preview  | `.md`, `.markdown`                                                               | Use the same Markdown editor, split view, export and publishing tools.                                                   |
+| Edit and preview  | CSV, TSV, HTML, HTM and MDX                                                      | CSV and TSV open as tables. HTML, HTM and MDX offer static previews with scripts and external resources disabled.        |
+| Edit directly     | TXT, LOG, JSON, YAML, XML, JS, TS and other text, configuration and source files | Find, replace and edit text directly. TXT and LOG wrap long lines. Supported languages include highlighting and folding. |
+| Read-only preview | PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, images, audio and video   | Page through and zoom PDFs or switch worksheets. Complex and legacy Office documents may use a simplified layout.        |
+| Choose an app     | Archives and unreadable files                                                    | The page explains the limitation. Use the button to choose a local application.                                          |
 
 Document parsing runs locally. The additional text and source formats support UTF-8 files up to 8 MiB. PDF, Office and e-book previews accept files up to 64 MiB. Large tables may show a subset of the data without changing the original file.
 

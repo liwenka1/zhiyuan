@@ -35,7 +35,6 @@ export const sourceLayout = {
   ".cm-activeLine": { backgroundColor: currentLine },
   ".cm-activeLineGutter": { backgroundColor: currentLine, color: "var(--foreground)" },
   ".cm-selectionMatch": { backgroundColor: "color-mix(in srgb, var(--primary) 13%, transparent)" },
-  ".cm-content[contenteditable=false]": { cursor: "text", userSelect: "text" },
   ".cm-foldPlaceholder": {
     backgroundColor: "var(--muted)",
     color: "var(--foreground)",

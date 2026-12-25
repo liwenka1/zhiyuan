@@ -5,7 +5,13 @@ import remarkGfm from "remark-gfm";
 import { staticDocument } from "./safe-html";
 import { ParsedPreview } from "./parsed-preview";
 
-export default function SourcePreview({ ext, source }: { ext: string; source: string }) {
+export default function SourcePreview({
+  ext,
+  source
+}: {
+  ext: "csv" | "tsv" | "html" | "htm" | "mdx";
+  source: string;
+}) {
   const { t } = useTranslation("note");
   const html = useMemo(() => (ext === "html" || ext === "htm" ? staticDocument(source) : null), [ext, source]);
   if (ext === "csv" || ext === "tsv") return <ParsedPreview ext={ext} source={source} />;

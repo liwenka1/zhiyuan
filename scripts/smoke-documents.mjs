@@ -32,6 +32,7 @@ write("articles.js", script);
 write("grid.csv", 'name,score\r\n"Hello, world",001\r\n');
 write("tabs.tsv", "a\tb\tc\n1\t2\t3");
 write("web.html", '<h1>Static example</h1><script>window.danger = true</script><img src="https://invalid.test/pixel">');
+write("example.HTM", "<p>Example page</p>");
 write("post.mdx", "# Post title\n\n<Widget />");
 write("backup.zip", "unsupported");
 write("broken.pdf", "invalid");
@@ -138,6 +139,10 @@ async function exercise(win) {
     await wait('!document.querySelector("[role=option]")');
   };
   const cm = query("[data-source-file] .cm-content");
+  const checkDirectEditor = async () => {
+    await wait(`${cm}?.isContentEditable && ${query("[data-source-file] .cm-lineNumbers")}`);
+    assert.equal(await evaluate(`!!${query("[data-source-mode], [data-source-preview]")}`), false);
+  };
   web.debugger.attach();
   try {
     await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -145,46 +150,46 @@ async function exercise(win) {
     win.hide();
     await open("memo.txt", "searchneedle");
     await wait(`${cm}?.textContent.includes("searchneedle") && getSelection()?.toString()==="searchneedle"`);
+    await checkDirectEditor();
     await web.insertText("changed");
     await wait(cm + '.textContent.includes("changed")');
     await open("data.json");
     await wait(cm + '?.textContent.includes("123")');
+    await checkDirectEditor();
     for (let i = 0; i < 60 && !readFileSync(file("memo.txt"), "utf8").includes("changed"); i++) await delay(50);
     assert.equal(readFileSync(file("memo.txt"), "utf8"), "\uFEFFhello\r\nchanged\r\n");
     await open("source.ts");
     await wait(cm + '?.textContent.includes("secret")');
     await wait(`${query("[data-file-name]")}?.textContent==="source.ts"`);
+    await checkDirectEditor();
     await open("articles.js");
     await wait(`${cm}?.textContent.includes("articles")`);
     const editor = query("[data-source-file] .cm-editor");
     const gutter = query("[data-source-file] .cm-gutters");
     const keyword = query("[data-source-file] .cm-line span");
-    const verifyTheme = async (mode, editing) => {
+    const verifyTheme = async (mode) => {
       await evaluate(`window.api.theme.set(${JSON.stringify(mode)})`);
       await wait(`getComputedStyle(${editor}).colorScheme === ${JSON.stringify(mode)}`);
-      await wait(`${keyword}?.textContent === "const" && ${cm}.isContentEditable === ${editing}`);
-      await wait(`Boolean(${gutter}) === ${editing}`);
+      await wait(`${keyword}?.textContent === "const"`);
+      await checkDirectEditor();
       const surface = await evaluate(`getComputedStyle(document.body).backgroundColor`);
       assert.equal(await evaluate(`getComputedStyle(${editor}).backgroundColor`), surface);
-      if (editing) assert.equal(await evaluate(`getComputedStyle(${gutter}).backgroundColor`), surface);
+      assert.equal(await evaluate(`getComputedStyle(${gutter}).backgroundColor`), surface);
       const foreground = await evaluate(`getComputedStyle(document.body).color`);
       assert.equal(await evaluate(`getComputedStyle(${cm}).color`), foreground);
       const accent = await evaluate(`getComputedStyle(${keyword}).color`);
       assert.notEqual(accent, foreground);
       return accent;
     };
-    const dark = await verifyTheme("dark", true);
+    const dark = await verifyTheme("dark");
     await click(".cm-foldOpen");
     await wait(query(".cm-foldPlaceholder"));
-    assert.equal(
-      await evaluate(`!!${query(".cm-foldPlaceholder[title], .cm-foldGutter [title], [data-source-mode][title]")}`),
-      false
-    );
+    assert.equal(await evaluate(`!!${query(".cm-foldPlaceholder[title], .cm-foldGutter [title]")}`), false);
     await click(".cm-foldPlaceholder");
     await wait(`${cm}.textContent.includes("Item 2")`);
-    await click('[data-source-mode="preview"]');
-    assert.equal(await verifyTheme("dark", false), dark);
-    // Read-only code supports finding text without offering replacement or opening a second panel.
+    assert.notEqual(await verifyTheme("light"), dark);
+    await evaluate('window.api.theme.set("system")');
+    // Keep one search panel and edit the selected match directly.
     await evaluate(`${cm}.focus()`);
     const modifier = process.platform === "darwin" ? "metaKey" : "ctrlKey";
     await evaluate(
@@ -196,18 +201,13 @@ async function exercise(win) {
     await wait(`${source}.innerText.includes("1/2")`);
     await click('[data-source-file] button[aria-label="下一个"]');
     await wait(`${source}.innerText.includes("2/2")`);
-    assert.equal(
-      await evaluate(`!!${query('[data-source-file] .cm-search, [data-source-file] button[aria-label="切换替换"]')}`),
-      false
-    );
+    assert.equal(await evaluate(`!!${query("[data-source-file] .cm-search")}`), false);
+    await wait(query('[data-source-file] button[aria-label="切换替换"]'));
     await click('[data-source-file] button[aria-label="关闭"]');
 
-    const light = await verifyTheme("light", false);
-    assert.notEqual(light, dark);
-    await click('[data-source-mode="edit"]');
-    assert.equal(await verifyTheme("light", true), light);
-    assert.equal(readFileSync(file("articles.js"), "utf8"), script);
-    await evaluate('window.api.theme.set("system")');
+    await wait('getSelection()?.toString()==="Item"');
+    await web.insertText("Updated");
+    await wait(`${cm}.textContent.includes("Updated 2")`);
 
     await open("grid.csv");
     await wait(`${query("[data-table-preview]")}?.textContent.includes("Hello, world")`);
@@ -222,12 +222,20 @@ async function exercise(win) {
     await wait(`${query("[data-table-preview]")}?.textContent.includes("Edited, cell")`);
     await open("tabs.tsv");
     await wait(`document.querySelectorAll("[data-table-preview] td").length===6`);
+    await click('[data-source-mode="edit"]');
+    await wait(`${cm}?.isContentEditable`);
+    await click('[data-source-mode="preview"]');
+    await wait(query("[data-table-preview]"));
     await open("web.html");
     await wait(cm + '?.textContent.includes("danger")');
     await click('[data-source-mode="preview"]');
     await wait(`${query("[data-static-html]")}?.srcdoc.includes("Static example")`);
     assert.equal(await evaluate(query("[data-static-html]") + ".srcdoc.includes('invalid.test')"), false);
     await renderedFrame("Static example");
+    await open("example.HTM");
+    await wait(cm + '?.textContent.includes("Example page")');
+    await click('[data-source-mode="preview"]');
+    await wait(`${query("[data-static-html]")}?.srcdoc.includes("Example page")`);
     await open("post.mdx");
     await wait(cm + '?.textContent.includes("Widget")');
     await click('[data-source-mode="preview"]');
@@ -244,6 +252,7 @@ async function exercise(win) {
     for (const ext of ["xml", "yaml", "yml"]) {
       await open("plain." + ext);
       await wait(cm + '?.textContent.includes("localtext")');
+      await checkDirectEditor();
     }
     for (const ext of ["xls", "xlsx", "ods"]) {
       await open("multi." + ext);
@@ -266,6 +275,7 @@ async function exercise(win) {
       await wait(`${query("[data-file-unavailable]")}?.textContent.includes(${JSON.stringify(name)})`);
       await wait(query("[data-file-unavailable] button"));
     }
+    assert.equal(readFileSync(file("articles.js"), "utf8"), script.replace("Item 2", "Updated 2"));
     assert.equal(readFileSync(file("grid.csv"), "utf8"), 'name,score\r\n"Edited, cell",001\r\n');
     assert.deepEqual(unexpected, []);
     assert.deepEqual(readFileSync(file("bad.txt")), Buffer.from([255, 0, 1]));

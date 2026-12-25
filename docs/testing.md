@@ -9,7 +9,7 @@
 - `pnpm verify:desktop-build`：确认 main、preload、renderer 入口和应用版本都存在且有效。
 - `pnpm smoke:desktop`：通过真实路径与符号链接别名冷启动生产产物，确认指定的临时笔记自动选中、工作区外图片能通过实际协议请求显示、媒体协议能返回正确的字节范围，编辑后核对实际落盘并等待应用正常退出。传入打包应用的可执行文件路径可验证 PNG 和 HTML 资源包导出，macOS 应用包还会验证终端能启动 shell 并返回命令输出。
 - 构建后运行 `pnpm smoke:attachments`，在隔离的 Electron 工作区拖入 Markdown、同级图片和嵌套目录，检查分栏预览缺图恢复、正文与磁盘内容不变、列表开关持久化、隐藏文件搜索、重名处理及正文相对引用的保存。
-- 构建后运行 `pnpm smoke:documents`，用隔离的 Electron 工作区生成样本，覆盖 Markdown、文本和代码、CSV、TSV、HTML、MDX、PDF、Office、OpenDocument、RTF、EPUB 和不支持的文件。检查全文搜索定位、切换后的实际落盘、静态预览隔离、PDF 翻页缩放、多工作表切换以及损坏文件的处理。旧版 `.doc` 样本通过 macOS 自带的 `textutil` 生成。
+- 构建后运行 `pnpm smoke:documents`，用隔离的 Electron 工作区生成样本，覆盖 Markdown、文本和代码、CSV、TSV、HTML、MDX、PDF、Office、OpenDocument、RTF、EPUB 和不支持的文件。检查文本和代码直接进入编辑器、工具栏只为有独立预览的格式提供切换、全文搜索定位、代码折叠与主题切换、查找后编辑并切换文件的实际落盘、静态预览隔离、PDF 翻页缩放、多工作表切换以及损坏文件的处理。旧版 `.doc` 样本通过 macOS 自带的 `textutil` 生成。
 - 构建后运行 `pnpm smoke:search`，在隔离的 Electron 工作区新建并拖动子目录，用中文输入法搜索未打开的笔记，检查搜索范围、选中命中行、展开目录、滚动长列表和修改后的再次搜索。测试只创建并编辑临时文件。
 - `pnpm build:desktop`：执行桌面端类型检查和生产构建。
 

@@ -5,7 +5,6 @@
   },
   "toolbar": {
     "preview": "预览模式",
-    "readOnly": "只读模式",
     "split": "分栏模式",
     "presentation": "演示模式",
     "format": "格式化",

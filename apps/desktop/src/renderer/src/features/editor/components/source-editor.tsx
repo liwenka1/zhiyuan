@@ -67,9 +67,10 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
   const { t } = useTranslation("editor");
   const ext = extension(file.id);
   const table = ext === "csv" || ext === "tsv";
-  const [preview, setPreview] = useState(table);
-  const hasPreview = table || ext === "html" || ext === "htm" || ext === "mdx";
-  const rendered = preview && hasPreview;
+  // 只有能渲染表格或排版内容的文件才提供预览。
+  const canPreview = table || ext === "html" || ext === "htm" || ext === "mdx";
+  const [showPreview, setShowPreview] = useState(table);
+  const preview = canPreview && showPreview;
   const [view, setView] = useState<EditorView | null>(null);
   const syntax = useLanguage(file.id);
   const [newline] = useState(() => content.match(/\r\n?|\n/)?.[0] ?? "\n");
@@ -84,7 +85,7 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
   const blocked = useOperationStore((state) => state.fileOperationCount > 0 || state.closeRequestCount > 0);
   const search = useEditorSearch(view);
   const pending = useHasPendingMatch(file.id);
-  if (pending && preview) setPreview(false);
+  if (pending && preview) setShowPreview(false);
   useWorkspaceMatch(view, file.id, !preview);
   const open = search.open;
   const extensions = useMemo(
@@ -100,42 +101,43 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
           }
         }
       ]),
-      preview ? EditorView.contentAttributes.of({ tabindex: "0" }) : sourceFolding,
-      ...(preview || plainText ? [EditorView.lineWrapping] : [])
+      sourceFolding,
+      ...(plainText ? [EditorView.lineWrapping] : [])
     ],
-    [syntax, open, preview, plainText]
+    [syntax, open, plainText]
   );
 
   return (
     <div
       data-active-note
       data-source-file
-      data-source-preview={rendered || undefined}
+      data-source-preview={preview || undefined}
       tabIndex={-1}
       className="relative h-full min-w-0 outline-none"
     >
-      {tools &&
+      {canPreview &&
+        tools &&
         createPortal(
           <Toggle
             size="icon-sm"
-            aria-label={t(hasPreview ? "toolbar.preview" : "toolbar.readOnly")}
+            aria-label={t("toolbar.preview")}
             data-source-mode={preview ? "edit" : "preview"}
             pressed={preview}
-            onPressedChange={setPreview}
+            onPressedChange={setShowPreview}
           >
             <Eye />
           </Toggle>,
           tools
         )}
-      {rendered && (
+      {preview && (
         <PreviewBoundary file={file}>
           <Suspense fallback={<FileLoading />}>
             <SourcePreview source={content} ext={ext} />
           </Suspense>
         </PreviewBoundary>
       )}
-      <div className={rendered ? "hidden" : "h-full"}>
-        <SearchPanel search={search} readOnly={preview} />
+      <div className={preview ? "hidden" : "h-full"}>
+        <SearchPanel search={search} />
         <CodeMirror
           className="h-full"
           height="100%"
@@ -145,13 +147,7 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
           editable={!preview}
           extensions={extensions}
           onCreateEditor={setView}
-          basicSetup={{
-            searchKeymap: false,
-            lineNumbers: !preview,
-            foldGutter: false,
-            highlightActiveLineGutter: !preview,
-            highlightActiveLine: !preview
-          }}
+          basicSetup={{ searchKeymap: false, foldGutter: false }}
           onChange={(next) => {
             if (
               preview ||
