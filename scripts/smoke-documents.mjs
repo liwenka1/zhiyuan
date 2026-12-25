@@ -27,6 +27,8 @@ write("memo.txt", "\uFEFFhello\r\nsearchneedle\r\n");
 write("data.json", '{"key":123}');
 write("bad.txt", Buffer.from([255, 0, 1]));
 write("source.ts", "const secret = 1");
+const script = 'const articles = [\n  "Item 1",\n  "Item 2"\n];';
+write("articles.js", script);
 write("grid.csv", 'name,score\r\n"Hello, world",001\r\n');
 write("tabs.tsv", "a\tb\tc\n1\t2\t3");
 write("web.html", '<h1>Static example</h1><script>window.danger = true</script><img src="https://invalid.test/pixel">');
@@ -152,6 +154,43 @@ async function exercise(win) {
     await open("source.ts");
     await wait(cm + '?.textContent.includes("secret")');
     await wait(`${query("[data-file-name]")}?.textContent==="source.ts"`);
+    await open("articles.js");
+    await wait(`${cm}?.textContent.includes("articles")`);
+    const editor = query("[data-source-file] .cm-editor");
+    const gutter = query("[data-source-file] .cm-gutters");
+    const keyword = query("[data-source-file] .cm-line span");
+    const verifyTheme = async (mode, editing) => {
+      await evaluate(`window.api.theme.set(${JSON.stringify(mode)})`);
+      await wait(`getComputedStyle(${editor}).colorScheme === ${JSON.stringify(mode)}`);
+      await wait(`${keyword}?.textContent === "const" && ${cm}.isContentEditable === ${editing}`);
+      await wait(`Boolean(${gutter}) === ${editing}`);
+      const surface = await evaluate(`getComputedStyle(document.body).backgroundColor`);
+      assert.equal(await evaluate(`getComputedStyle(${editor}).backgroundColor`), surface);
+      if (editing) assert.equal(await evaluate(`getComputedStyle(${gutter}).backgroundColor`), surface);
+      const foreground = await evaluate(`getComputedStyle(document.body).color`);
+      assert.equal(await evaluate(`getComputedStyle(${cm}).color`), foreground);
+      const accent = await evaluate(`getComputedStyle(${keyword}).color`);
+      assert.notEqual(accent, foreground);
+      return accent;
+    };
+    const dark = await verifyTheme("dark", true);
+    await click(".cm-foldOpen");
+    await wait(query(".cm-foldPlaceholder"));
+    assert.equal(
+      await evaluate(`!!${query(".cm-foldPlaceholder[title], .cm-foldGutter [title], [data-source-mode][title]")}`),
+      false
+    );
+    await click(".cm-foldPlaceholder");
+    await wait(`${cm}.textContent.includes("Item 2")`);
+    await click('[data-source-mode="preview"]');
+    assert.equal(await verifyTheme("dark", false), dark);
+    const light = await verifyTheme("light", false);
+    assert.notEqual(light, dark);
+    await click('[data-source-mode="edit"]');
+    assert.equal(await verifyTheme("light", true), light);
+    assert.equal(readFileSync(file("articles.js"), "utf8"), script);
+    await evaluate('window.api.theme.set("system")');
+
     await open("grid.csv");
     await wait(`${query("[data-table-preview]")}?.textContent.includes("Hello, world")`);
     await click('[data-source-mode="edit"]');

@@ -2,36 +2,66 @@ import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
+import { sourceLayout, sourceHighlighting } from "./source-theme";
+
+const markdownLayout = {
+  // 活动行
+  ".cm-activeLine": {
+    backgroundColor: "transparent"
+  },
+
+  // 行号槽
+  ".cm-gutters": {
+    backgroundColor: "var(--background)",
+    color: "var(--muted-foreground)",
+    border: "none"
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "transparent"
+  },
+
+  // 折叠
+  ".cm-foldPlaceholder": {
+    backgroundColor: "var(--muted)",
+    border: "none",
+    color: "var(--muted-foreground)"
+  }
+};
 
 /**
  * 创建使用项目 CSS 变量的自定义编辑器主题
  */
-export function createCustomTheme(isDark: boolean): Extension {
+export function createCustomTheme(isDark: boolean, mode: "markdown" | "code" | "text" = "markdown"): Extension {
+  const source = mode !== "markdown";
+  const fontSize = mode === "code" ? "calc(var(--editor-font-size) * 0.875)" : "var(--editor-font-size)";
   const baseTheme = EditorView.theme(
     {
       // 编辑器容器
       "&": {
-        height: "auto",
+        height: source ? "100%" : "auto",
+        ...(source && { colorScheme: isDark ? "dark" : "light", fontSize }),
         backgroundColor: "var(--background)",
         color: "var(--foreground)"
       },
       "&.cm-focused": {
         outline: "none"
       },
-      // 内容区
+      // Markdown 由外层滚动。源码的行号、折叠栏与正文共用 CodeMirror 的滚动区域。
       ".cm-content": {
         caretColor: "var(--foreground)",
-        padding: "0 var(--editor-padding) var(--editor-bottom-space) var(--editor-padding)",
-        fontFamily: "var(--editor-font)",
-        fontSize: "var(--editor-font-size)",
+        padding: source
+          ? "0.375rem 0 var(--editor-bottom-space)"
+          : "0 var(--editor-padding) var(--editor-bottom-space)",
+        fontFamily: mode === "code" ? "var(--editor-font-mono)" : "var(--editor-font)",
+        fontSize,
         lineHeight: "var(--editor-line-height)",
-        letterSpacing: "var(--editor-letter-spacing)"
+        letterSpacing: mode === "code" ? "normal" : "var(--editor-letter-spacing)"
       },
       ".cm-scroller": {
-        overflow: "visible"
+        overflow: source ? "auto" : "visible"
       },
       ".cm-line": {
-        padding: "0"
+        padding: source ? "0 var(--editor-padding)" : "0"
       },
 
       // 光标
@@ -63,27 +93,7 @@ export function createCustomTheme(isDark: boolean): Extension {
         borderRadius: "2px"
       },
 
-      // 活动行
-      ".cm-activeLine": {
-        backgroundColor: "transparent"
-      },
-
-      // 行号槽
-      ".cm-gutters": {
-        backgroundColor: "var(--background)",
-        color: "var(--muted-foreground)",
-        border: "none"
-      },
-      ".cm-activeLineGutter": {
-        backgroundColor: "transparent"
-      },
-
-      // 折叠
-      ".cm-foldPlaceholder": {
-        backgroundColor: "var(--muted)",
-        border: "none",
-        color: "var(--muted-foreground)"
-      },
+      ...(source ? sourceLayout : markdownLayout),
 
       // 提示框
       ".cm-tooltip": {
@@ -154,7 +164,9 @@ export function createCustomTheme(isDark: boolean): Extension {
     { dark: isDark }
   );
 
-  // 语法高亮样式
+  if (source) return [baseTheme, sourceHighlighting];
+
+  // Markdown 语法高亮样式
   const highlightStyle = HighlightStyle.define([
     // 标题
     { tag: tags.heading1, fontWeight: "700", color: "var(--editor-title)" },
