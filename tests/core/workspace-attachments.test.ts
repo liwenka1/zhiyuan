@@ -38,10 +38,9 @@ vi.mock("@/hooks", () => ({
   useExternalMarkdownDrop: () => ({ isFileDropHover: false, isImportingExternal: false, dragHandlers: {} })
 }));
 vi.mock("@tanstack/react-virtual", () => ({
-  useVirtualizer: ({ count }: { count: number }) => ({
-    getTotalSize: () => count * 56,
-    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, start: index * 56 })),
-    measureElement: () => {}
+  useVirtualizer: ({ count, estimateSize }: { count: number; estimateSize: () => number }) => ({
+    getTotalSize: () => count * estimateSize(),
+    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, start: index * estimateSize() }))
   })
 }));
 
@@ -362,7 +361,7 @@ it("validates saved sorting and tracks only the active workspace's preference fr
   expect(data.fileSort).toEqual({ field: "updatedAt", direction: "desc" });
 });
 
-it("changes both sort options from the list and keeps selections and icons with their files", async () => {
+it("groups sort and layout choices and keeps selections, icons and sorting when switching rows", async () => {
   const onSelectionChange = vi.fn();
   const onSelectNote = vi.fn();
   const selection = [picture.id, draft.id];
@@ -407,18 +406,33 @@ it("changes both sort options from the list and keeps selections and icons with 
     options()
       .filter((item) => item.ariaChecked === "true")
       .map((item) => item.textContent);
-  expect(options().map((item) => item.textContent)).toEqual(
-    ["name", "createdAt", "updatedAt", "asc", "desc"].map((key) => i18n.t("note:sort." + key))
+  const labels = (...keys: string[]) => keys.map((key) => i18n.t("note:sort." + key));
+  const groups = [...document.querySelectorAll('[data-file-sort-menu] [role="group"]')];
+  expect(groups.map((group) => document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent)).toEqual(
+    labels("field", "direction", "layout")
   );
-  expect(checked()).toEqual([i18n.t("note:sort.updatedAt"), i18n.t("note:sort.desc")]);
+  expect(groups.map((group) => group.querySelectorAll('[role="menuitemradio"]').length)).toEqual([3, 2, 2]);
+  expect(options().map((item) => item.textContent)).toEqual(
+    labels("name", "createdAt", "updatedAt", "asc", "desc", "standard", "compact")
+  );
+  expect(checked()).toEqual(labels("updatedAt", "desc", "standard"));
   await click(options()[1]);
   expect(titles()).toEqual([draft.title, picture.title, pdf.title]);
   expect(rows().map((row) => row.querySelector("time")!.dateTime)).toEqual(["2025-01-03", "2025-01-02", "2025-01-01"]);
   expect(rows()[1].querySelector('[data-file-icon="image"]')).not.toBeNull();
   await click(options()[3]);
   expect(titles()).toEqual([pdf.title, picture.title, draft.title]);
-  expect(checked()).toEqual([i18n.t("note:sort.createdAt"), i18n.t("note:sort.asc")]);
+  expect(checked()).toEqual(labels("createdAt", "asc", "standard"));
+  await click(options()[6]);
+  expect(checked()).toEqual(labels("createdAt", "asc", "compact"));
+  expect(titles()).toEqual([pdf.title, picture.title, draft.title]);
+  expect(rows()[1].querySelector('[data-file-icon="image"]')).not.toBeNull();
+  expect(host.querySelector("time")).toBeNull();
+  expect(getFileFilter("/workspace")).toEqual(allFiles);
   await click(options()[0]);
+  expect(checked()).toEqual(labels("name", "asc", "compact"));
+  expect(host.querySelector("time")).toBeNull();
+  await click(options()[5]);
   expect(titles()).toEqual([picture.title, pdf.title, draft.title]);
   expect(rows()[0].querySelector("time")!.dateTime).toBe(picture.updatedAt);
   await act(() => {
@@ -437,6 +451,42 @@ it("changes both sort options from the list and keeps selections and icons with 
     anchorId: draft.id,
     noteIds: [picture.id, pdf.id, draft.id]
   });
+});
+
+it("remembers list layout per workspace and syncs only its own key without changing sort", async () => {
+  const onFileSortChange = vi.fn();
+  const notes = [{ ...draft, isPinned: true }, pdf];
+  const mount = () => act(() => root.render(createElement(NoteList, { notes, onFileSortChange })));
+  const switchTo = (workspacePath: string) => act(() => useWorkspaceStore.setState({ workspacePath }));
+  const sync = (key: string) =>
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+  const dates = () => host.querySelectorAll("time").length;
+  const key = "file-list-layout:/workspace";
+  await mount();
+  expect(dates()).toBe(2);
+  const button = host.querySelector<HTMLButtonElement>("[data-file-sort-trigger]")!;
+  await act(() => button.click());
+  const options = document.querySelectorAll<HTMLElement>('[data-file-sort-menu] [role="menuitemradio"]');
+  await act(() => options[6].click());
+  expect(dates()).toBe(0);
+  expect(host.querySelector("[data-note-item] .lucide-pin")).not.toBeNull();
+  expect(onFileSortChange).not.toHaveBeenCalled();
+  expect(localStorage.getItem("file-sort:/workspace")).toBeNull();
+  await act(() => root.render(null));
+  await mount();
+  expect(dates()).toBe(0);
+  await switchTo("/other");
+  expect(dates()).toBe(2);
+  await switchTo("/workspace/");
+  expect(dates()).toBe(0);
+  localStorage.setItem(key, JSON.stringify({ state: { layout: "invalid" }, version: 0 }));
+  await sync("file-list-layout:/other");
+  expect(dates()).toBe(0);
+  await sync(key);
+  expect(dates()).toBe(2);
+  expect(host.querySelector("[data-note-item] .lucide-pin")).not.toBeNull();
 });
 
 it("keeps media, documents and archives inside the workspace without touching drafts", async () => {

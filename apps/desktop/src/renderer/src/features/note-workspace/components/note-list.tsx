@@ -19,7 +19,7 @@ import {
 import { cn, formatDateTime } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
-import { useFolderStore, useNoteStore } from "@/stores";
+import { useFolderStore, useNoteStore, useWorkspaceStore } from "@/stores";
 import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
 import {
   useExternalMarkdownDrop,
@@ -29,6 +29,7 @@ import {
 } from "@/hooks";
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
+import { useFileListLayout } from "../hooks/use-file-list-preferences";
 import { defaultFileSort, type FileSort } from "../lib/file-sort";
 import { FileSortMenu } from "./file-sort-menu";
 import { FileFilterMenu, type FileFilterMenuProps } from "./file-filter-menu";
@@ -44,6 +45,7 @@ interface Note {
 }
 
 const NOTE_DRAG_PREFIX = "note-";
+const LIST_BOTTOM_PADDING = 12;
 
 function setComposedRef<T>(ref: React.Ref<T> | undefined, value: T) {
   if (typeof ref === "function") {
@@ -59,7 +61,6 @@ function DraggableNoteRow({
   note,
   virtualRowIndex,
   virtualRowStart,
-  measureRef,
   onDraggingChange,
   children,
   className: containerClassName,
@@ -69,7 +70,6 @@ function DraggableNoteRow({
   note: Note;
   virtualRowIndex: number;
   virtualRowStart: number;
-  measureRef: (el: HTMLDivElement | null) => void;
   onDraggingChange?: (note: Note, isDragging: boolean) => void;
   children: React.ReactNode;
 } & React.HTMLAttributes<HTMLDivElement>) {
@@ -82,11 +82,10 @@ function DraggableNoteRow({
   });
   const refCallback = useCallback(
     (el: HTMLDivElement | null) => {
-      measureRef(el);
       setNodeRef(el);
       setComposedRef(forwardedRef, el);
     },
-    [forwardedRef, measureRef, setNodeRef]
+    [forwardedRef, setNodeRef]
   );
   const style: React.CSSProperties = {
     ...(containerStyle as React.CSSProperties),
@@ -164,6 +163,10 @@ export function NoteList({
   ...fileActions
 }: NoteListProps) {
   const { t } = useTranslation("note");
+  const workspacePath = useWorkspaceStore((state) => state.workspacePath);
+  const { layout, setLayout } = useFileListLayout(workspacePath);
+  const compact = layout === "compact";
+  const rowHeight = compact ? 36 : 55;
   const notesOnly = !filter || onlyMarkdown(filter.value);
   const folderId = useFolderStore((state) => state.selectedFolderId);
   const includeChildren = useFolderStore((state) => state.includeChildren);
@@ -347,7 +350,8 @@ export function NoteList({
     };
   }, [t, selectedSet, selectedNoteIds, notesById]);
 
-  const getItemKey = useCallback((index: number) => notes[index].id, [notes]);
+  // 布局变化时刷新虚拟行的尺寸缓存，文件自身的 React key 保持不变。
+  const getItemKey = useCallback((index: number) => `${layout}:${notes[index].id}`, [layout, notes]);
   const folderRevealRequest = useViewStore((state) => state.folderRevealRequest);
   const timeField = fileSort.field === "createdAt" ? "createdAt" : "updatedAt";
 
@@ -356,9 +360,21 @@ export function NoteList({
     count: notes.length,
     getItemKey,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 56,
+    estimateSize: () => rowHeight,
     overscan: 6
   });
+
+  // 按首个可见文件及行内滚动比例换算位置。已滚到底时保留末行。
+  const previousHeight = useRef(rowHeight);
+  useLayoutEffect(() => {
+    const before = previousHeight.current;
+    previousHeight.current = rowHeight;
+    const viewport = parentRef.current;
+    if (!viewport || before === rowHeight) return;
+    const offset = rowVirtualizer.scrollOffset ?? viewport.scrollTop;
+    const atBottom = offset > 0 && offset + viewport.clientHeight >= notes.length * before + LIST_BOTTOM_PADDING - 1;
+    viewport.scrollTop = atBottom ? viewport.scrollHeight : (offset / before) * rowHeight;
+  }, [rowHeight, rowVirtualizer, notes.length]);
 
   // Wait until rows have their new keys. Earlier scrolls can be undone by the previous size corrections.
   useLayoutEffect(() => {
@@ -407,7 +423,9 @@ export function NoteList({
             {t("externalDrop.importingHint")}
           </span>
         )}
-        {onFileSortChange && <FileSortMenu sort={fileSort} onChange={onFileSortChange} />}
+        {onFileSortChange && (
+          <FileSortMenu sort={fileSort} onChange={onFileSortChange} layout={layout} onLayoutChange={setLayout} />
+        )}
         {filter && <FileFilterMenu {...filter} />}
         <Button
           variant="ghost"
@@ -457,7 +475,10 @@ export function NoteList({
               )}
             </motion.div>
           ) : (
-            <div className="px-0" style={{ height: rowVirtualizer.getTotalSize() + 12, position: "relative" }}>
+            <div
+              className="px-0"
+              style={{ height: rowVirtualizer.getTotalSize() + LIST_BOTTOM_PADDING, position: "relative" }}
+            >
               {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                 const note = notes[virtualRow.index];
                 if (!note) return null;
@@ -466,7 +487,10 @@ export function NoteList({
                 const contextSelectedIds = selectedSet.has(note.id) ? selectedNoteIds : [note.id];
                 const contextSelectedCount = contextSelectedIds.length;
                 const isMultiContext = contextSelectedCount > 1;
-                const time = note[timeField];
+                const pin = note.isPinned && (
+                  <Pin className={cn("size-3", isSelected ? "text-highlight" : "text-highlight/70")} />
+                );
+                const time = compact ? undefined : note[timeField];
                 const displayTime = time && Number.isFinite(Date.parse(time)) ? time : undefined;
                 const hasAttachments = contextSelectedIds.some(isAttachment);
                 const contextHasUnpinned =
@@ -478,7 +502,6 @@ export function NoteList({
                         note={note}
                         virtualRowIndex={virtualRow.index}
                         virtualRowStart={virtualRow.start}
-                        measureRef={rowVirtualizer.measureElement}
                         onDraggingChange={handleNoteDraggingChange}
                       >
                         <ListRow
@@ -487,13 +510,14 @@ export function NoteList({
                           hovered={isHovered}
                           selected={isSelected}
                           muted={!isSelected}
-                          align="start"
+                          align={compact ? "center" : "start"}
+                          style={{ height: rowHeight }}
                           onMouseEnter={() => setHoveredId(note.id)}
                           onMouseLeave={() => setHoveredId(null)}
                           onPointerDown={(event) => handleNotePointerDown(note, event)}
                           onClick={(event) => handleNoteClick(note, event)}
                           onContextMenu={() => handleNoteContextMenu(note)}
-                          leadingClassName="mt-px w-4 flex-col gap-2"
+                          leadingClassName={compact ? "w-4" : "mt-px w-4 flex-col gap-2"}
                           leading={
                             <>
                               {playingNoteIds.includes(note.id) ? (
@@ -501,11 +525,10 @@ export function NoteList({
                               ) : (
                                 <WorkspaceFileIcon id={note.id} />
                               )}
-                              {note.isPinned && (
-                                <Pin className={cn("size-3", isSelected ? "text-highlight" : "text-highlight/70")} />
-                              )}
+                              {!compact && pin}
                             </>
                           }
+                          trailing={compact && pin}
                           label={note.title}
                           labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
                           descriptionClassName={cn(

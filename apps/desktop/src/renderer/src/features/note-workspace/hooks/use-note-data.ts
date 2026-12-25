@@ -3,7 +3,7 @@ import { countFileTypes, filterFileMetadata, fileTypeMatcher, type FileFilter } 
 import { setFileFilter, useFileFilter, useLocalDay } from "@/stores/use-file-filter";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { inFolder, parentFolderId } from "@/lib/workspace-paths";
-import { useFileSort } from "./use-file-sort";
+import { useFileSort } from "./use-file-list-preferences";
 import { sortWorkspaceFiles } from "../lib/file-sort";
 
 /**

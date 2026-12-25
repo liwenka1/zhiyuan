@@ -2,9 +2,12 @@
   "directOnly": "This folder",
   "includeChildren": "Subfolders",
   "sort": {
-    "label": "Sort files",
+    "label": "Sort and display",
     "field": "Sort by",
     "direction": "Sort order",
+    "layout": "List layout",
+    "standard": "Two lines",
+    "compact": "Single line",
     "name": "File name",
     "createdAt": "Created",
     "updatedAt": "Modified",

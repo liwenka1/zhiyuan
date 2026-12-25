@@ -2,9 +2,12 @@
   "directOnly": "仅当前层",
   "includeChildren": "含子目录",
   "sort": {
-    "label": "文件排序",
+    "label": "排序与显示",
     "field": "排序依据",
     "direction": "排序方向",
+    "layout": "列表显示",
+    "standard": "双行",
+    "compact": "单行",
     "name": "文件名称",
     "createdAt": "创建时间",
     "updatedAt": "修改时间",

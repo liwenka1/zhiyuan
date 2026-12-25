@@ -272,9 +272,28 @@ async function exercise(window) {
     await wait("scrolled rows", `Number(document.querySelector("[data-note-item]").dataset.index) > 10`);
     await evaluate(`document.querySelector("[data-file-sort-trigger]").click()`);
     const options = `document.querySelectorAll('[data-file-sort-menu] [role="menuitemradio"]')`;
-    await wait("sort options", `${options}.length === 5`);
+    await wait("sort and display options", `${options}.length === 7`);
     assert.equal(await evaluate(`${options}[2].ariaChecked`), "true");
     assert.equal(await evaluate(`${options}[4].ariaChecked`), "true");
+    assert.equal(await evaluate(`${options}[5].ariaChecked`), "true");
+    const firstVisible = `(() => {
+      const top = ${viewport}.getBoundingClientRect().top;
+      return Array.from(document.querySelectorAll('[data-note-item]')).find(el => el.getBoundingClientRect().bottom > top)?.dataset.index;
+    })()`;
+    const anchor = await evaluate(firstVisible);
+    assert.ok(Number(anchor) > 10);
+    const atAnchor = `${firstVisible} === ${JSON.stringify(anchor)}`;
+    const rowHeight = `document.querySelector('${list}').clientHeight`;
+    const standardHeight = await evaluate(rowHeight);
+    await evaluate(`${options}[6].click()`);
+    await wait("compact layout keeps the same file in view", `${atAnchor} && ${rowHeight} < ${standardHeight}`);
+    assert.equal(await evaluate('!!document.querySelector("[data-note-item] time")'), false);
+    assert.equal(await evaluate(`${options}[6].ariaChecked`), "true");
+    await evaluate(`${options}[5].click()`);
+    await wait(
+      "restored dates and scroll position",
+      `${atAnchor} && Math.abs(${viewport}.scrollTop - 1800) <= 1 && document.querySelector("[data-note-item] time")`
+    );
     await evaluate(`${options}[0].click()`);
     await wait(
       "name descending from top",
