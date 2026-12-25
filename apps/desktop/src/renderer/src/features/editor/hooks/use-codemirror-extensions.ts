@@ -1,9 +1,9 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { search } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { ExternalChange } from "@uiw/react-codemirror";
 import { languages } from "@codemirror/language-data";
+import { editorSearchExtension } from "./use-editor-search";
 import { createFileDropExtension, createCustomKeymapExtension, createCustomTheme } from "./codemirror-extensions";
 
 interface UseCodemirrorOptions {
@@ -27,7 +27,7 @@ export function useCodemirrorExtensions(options: UseCodemirrorOptions = {}): {
       codeLanguages: languages
     }),
     EditorView.lineWrapping,
-    search({ createPanel: () => ({ dom: document.createElement("div") }) }),
+    editorSearchExtension,
     customKeymap,
     createFileDropExtension()
   ];

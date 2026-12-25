@@ -1,7 +1,18 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { EditorView } from "@codemirror/view";
-import { SearchQuery, findNext, findPrevious, replaceNext, replaceAll, setSearchQuery } from "@codemirror/search";
+import {
+  search,
+  SearchQuery,
+  findNext,
+  findPrevious,
+  replaceNext,
+  replaceAll,
+  setSearchQuery
+} from "@codemirror/search";
 import { useDebounce } from "ahooks";
+
+// 两种编辑器都使用纸鸢的搜索框。提前注册查询状态，避免跳到下一项时弹出 CodeMirror 的搜索框。
+export const editorSearchExtension = search({ createPanel: () => ({ dom: document.createElement("div") }) });
 
 export interface SearchState {
   isOpen: boolean;

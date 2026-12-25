@@ -184,6 +184,24 @@ async function exercise(win) {
     await wait(`${cm}.textContent.includes("Item 2")`);
     await click('[data-source-mode="preview"]');
     assert.equal(await verifyTheme("dark", false), dark);
+    // Read-only code supports finding text without offering replacement or opening a second panel.
+    await evaluate(`${cm}.focus()`);
+    const modifier = process.platform === "darwin" ? "metaKey" : "ctrlKey";
+    await evaluate(
+      `${cm}.dispatchEvent(new KeyboardEvent("keydown", {key:"f", code:"KeyF", ${modifier}:true, bubbles:true, cancelable:true}))`
+    );
+    await wait('document.activeElement.matches("[data-source-file] input")');
+    await web.insertText("Item");
+    const source = query("[data-source-file]");
+    await wait(`${source}.innerText.includes("1/2")`);
+    await click('[data-source-file] button[aria-label="下一个"]');
+    await wait(`${source}.innerText.includes("2/2")`);
+    assert.equal(
+      await evaluate(`!!${query('[data-source-file] .cm-search, [data-source-file] button[aria-label="切换替换"]')}`),
+      false
+    );
+    await click('[data-source-file] button[aria-label="关闭"]');
+
     const light = await verifyTheme("light", false);
     assert.notEqual(light, dark);
     await click('[data-source-mode="edit"]');

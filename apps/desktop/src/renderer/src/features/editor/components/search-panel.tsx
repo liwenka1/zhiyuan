@@ -7,9 +7,10 @@ import type { UseEditorSearchReturn } from "../hooks/use-editor-search";
 
 interface SearchPanelProps {
   search: UseEditorSearchReturn;
+  readOnly?: boolean;
 }
 
-export function SearchPanel({ search }: SearchPanelProps) {
+export function SearchPanel({ search, readOnly = false }: SearchPanelProps) {
   const { t } = useTranslation("editor");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
@@ -80,21 +81,23 @@ export function SearchPanel({ search }: SearchPanelProps) {
         >
           <ChevronDown className="size-4" />
         </IconButton>
-        <IconButton
-          className={state.showReplace ? "bg-muted text-foreground" : ""}
-          onClick={toggleReplace}
-          aria-label={t("search.toggleReplace")}
-          aria-expanded={state.showReplace}
-        >
-          <Replace className="size-4" />
-        </IconButton>
+        {!readOnly && (
+          <IconButton
+            className={state.showReplace ? "bg-muted text-foreground" : ""}
+            onClick={toggleReplace}
+            aria-label={t("search.toggleReplace")}
+            aria-expanded={state.showReplace}
+          >
+            <Replace className="size-4" />
+          </IconButton>
+        )}
         <IconButton onClick={close} aria-label={t("search.close")}>
           <X className="size-4" />
         </IconButton>
       </div>
 
       {/* 替换行 */}
-      {state.showReplace && (
+      {!readOnly && state.showReplace && (
         <div className="mt-2 flex items-center gap-1.5">
           <Input
             className="h-8 w-48"

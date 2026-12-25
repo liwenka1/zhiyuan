@@ -13,7 +13,7 @@ import type { Note } from "@/types";
 import { useNoteStore, useThemeStore, useWorkspaceStore } from "@/stores";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
 import { useWorkspaceMatch, useHasPendingMatch } from "../hooks/use-workspace-match";
-import { useEditorSearch } from "../hooks/use-editor-search";
+import { editorSearchExtension, useEditorSearch } from "../hooks/use-editor-search";
 import { createCustomTheme } from "../hooks/codemirror-extensions/theme";
 import { SearchPanel } from "./search-panel";
 import { FileLoading, PreviewBoundary } from "./file-preview/file-unavailable";
@@ -90,6 +90,7 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
   const extensions = useMemo(
     () => [
       syntax,
+      editorSearchExtension,
       keymap.of([
         {
           key: "Mod-f",
@@ -134,7 +135,7 @@ export function SourceEditor({ file, content, tools, onChange }: Props) {
         </PreviewBoundary>
       )}
       <div className={rendered ? "hidden" : "h-full"}>
-        <SearchPanel search={search} />
+        <SearchPanel search={search} readOnly={preview} />
         <CodeMirror
           className="h-full"
           height="100%"
