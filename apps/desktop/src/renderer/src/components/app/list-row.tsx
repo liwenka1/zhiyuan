@@ -12,7 +12,6 @@ interface ListRowProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   description?: React.ReactNode;
   trailing?: React.ReactNode;
   align?: "center" | "start";
-  descriptionFullWidth?: boolean;
   contentClassName?: string;
   leadingClassName?: string;
   labelClassName?: string;
@@ -31,7 +30,6 @@ const ListRow = React.forwardRef<HTMLButtonElement, ListRowProps>(function ListR
     description,
     trailing,
     align = "center",
-    descriptionFullWidth = false,
     contentClassName,
     leadingClassName,
     labelClassName,
@@ -66,41 +64,22 @@ const ListRow = React.forwardRef<HTMLButtonElement, ListRowProps>(function ListR
       ) : null}
       <div className={cn("bg-accent absolute inset-0 rounded-md", selected ? "opacity-100" : "opacity-0")} />
 
-      {descriptionFullWidth ? (
-        <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-          <div className={cn("flex min-w-0 items-start gap-2", contentClassName)}>
-            {leading ? (
-              <div className={cn("flex shrink-0 items-center", align === "start" && "self-start", leadingClassName)}>
-                {leading}
-              </div>
-            ) : null}
-            <div className="min-w-0 flex-1 text-left">
-              <div className={cn("truncate text-sm leading-tight", labelClassName)}>{label}</div>
-            </div>
-            {trailing ? <div className="shrink-0">{trailing}</div> : null}
-          </div>
-          {description ? <div className={cn("text-left", descriptionClassName)}>{description}</div> : null}
+      {leading ? (
+        <div
+          className={cn(
+            "relative z-10 flex shrink-0 items-center",
+            align === "start" && "self-start",
+            leadingClassName
+          )}
+        >
+          {leading}
         </div>
-      ) : (
-        <>
-          {leading ? (
-            <div
-              className={cn(
-                "relative z-10 flex shrink-0 items-center",
-                align === "start" && "self-start",
-                leadingClassName
-              )}
-            >
-              {leading}
-            </div>
-          ) : null}
-          <div className={cn("relative z-10 min-w-0 flex-1 text-left", contentClassName)}>
-            <div className={cn("truncate text-sm leading-tight", labelClassName)}>{label}</div>
-            {description ? <div className={cn("text-left", descriptionClassName)}>{description}</div> : null}
-          </div>
-          {trailing ? <div className="relative z-10 shrink-0">{trailing}</div> : null}
-        </>
-      )}
+      ) : null}
+      <div className={cn("relative z-10 min-w-0 flex-1 text-left", contentClassName)}>
+        <div className={cn("truncate text-sm leading-tight", labelClassName)}>{label}</div>
+        {description ? <div className={cn("text-left", descriptionClassName)}>{description}</div> : null}
+      </div>
+      {trailing ? <div className="relative z-10 shrink-0">{trailing}</div> : null}
     </button>
   );
 });

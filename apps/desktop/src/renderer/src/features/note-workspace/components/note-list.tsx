@@ -466,7 +466,6 @@ export function NoteList({
                 const contextSelectedIds = selectedSet.has(note.id) ? selectedNoteIds : [note.id];
                 const contextSelectedCount = contextSelectedIds.length;
                 const isMultiContext = contextSelectedCount > 1;
-                const attachment = isAttachment(note.id);
                 const time = note[timeField];
                 const displayTime = time && Number.isFinite(Date.parse(time)) ? time : undefined;
                 const hasAttachments = contextSelectedIds.some(isAttachment);
@@ -489,43 +488,36 @@ export function NoteList({
                           selected={isSelected}
                           muted={!isSelected}
                           align="start"
-                          descriptionFullWidth={!attachment}
                           onMouseEnter={() => setHoveredId(note.id)}
                           onMouseLeave={() => setHoveredId(null)}
                           onPointerDown={(event) => handleNotePointerDown(note, event)}
                           onClick={(event) => handleNoteClick(note, event)}
                           onContextMenu={() => handleNoteContextMenu(note)}
+                          leadingClassName="mt-px w-4 flex-col gap-2"
                           leading={
-                            playingNoteIds.includes(note.id) ? (
-                              <Volume2 className="text-primary mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            ) : (
-                              <WorkspaceFileIcon id={note.id} className="mt-px" />
-                            )
+                            <>
+                              {playingNoteIds.includes(note.id) ? (
+                                <Volume2 className="text-primary size-4 p-px" />
+                              ) : (
+                                <WorkspaceFileIcon id={note.id} />
+                              )}
+                              {note.isPinned && (
+                                <Pin className={cn("size-3", isSelected ? "text-highlight" : "text-highlight/70")} />
+                              )}
+                            </>
                           }
                           label={note.title}
                           labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
+                          descriptionClassName={cn(
+                            "mt-1.5 text-xs leading-tight whitespace-nowrap",
+                            isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
+                          )}
                           description={
-                            displayTime || note.isPinned ? (
-                              <div
-                                className={cn(
-                                  "mt-1.5 flex items-center gap-2 text-xs leading-tight",
-                                  isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
-                                )}
-                              >
-                                {note.isPinned ? (
-                                  <Pin className={cn("h-3 w-3", isSelected ? "text-highlight" : "text-highlight/70")} />
-                                ) : null}
-                                {displayTime && (
-                                  <time
-                                    className="shrink-0"
-                                    dateTime={displayTime}
-                                    aria-description={t(`sort.${timeField}`)}
-                                  >
-                                    {formatDateTime(displayTime)}
-                                  </time>
-                                )}
-                              </div>
-                            ) : null
+                            displayTime && (
+                              <time dateTime={displayTime} aria-description={t(`sort.${timeField}`)}>
+                                {formatDateTime(displayTime)}
+                              </time>
+                            )
                           }
                         />
                       </DraggableNoteRow>

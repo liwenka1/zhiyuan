@@ -169,6 +169,12 @@ async function exercise(window) {
     await chooseType("all");
     await wait("visible attachment", `!!${row("late.png")}`);
     await checkFileIcon(row("late.png"), "image");
+    const datesAligned = await evaluate(`Array.from(document.querySelectorAll('${list}')).every(button => {
+      const title = button.querySelector(".truncate").getBoundingClientRect();
+      const date = button.querySelector("time").getBoundingClientRect();
+      return date.left === title.left && date.top >= title.bottom;
+    })`);
+    assert.ok(datesAligned, "dates must start below the file name for both notes and attachments");
     assert.equal(await evaluate('!!document.querySelector("[data-note-item] :is(img, video)")'), false);
     const preference = JSON.stringify("file-filter:" + workspace.replaceAll("\\", "/"));
     assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem(${preference})).types`), []);
