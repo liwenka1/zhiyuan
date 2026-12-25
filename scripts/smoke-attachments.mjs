@@ -141,6 +141,14 @@ async function exercise(window) {
     // macOS can forward physical pointer movements through a click-through window.
     window.hide();
     await checkToolbar("Markdown");
+    const icon = '[data-file-icon="markdown"]';
+    for (const region of ["[data-file-breadcrumbs]", "[data-note-item]"]) {
+      const element = `document.querySelector(${JSON.stringify(region + " " + icon)})`;
+      await wait(
+        "local Markdown icon",
+        `${element}?.clientWidth === 16 && getComputedStyle(${element}).backgroundImage.includes("data:image/svg+xml")`
+      );
+    }
     await drop(list, [article]);
     await wait("imported article row", `!!${row("article")}`);
     assert.equal(await evaluate(`${body}.includes("# Start")`), true);
@@ -284,6 +292,7 @@ async function exercise(window) {
       await evaluate(`${element}.click()`);
     };
     await choose("[data-file-extensions]");
+    await wait("text filter icon", `document.querySelector('[data-file-type=".txt"] [data-file-icon="document"]')`);
     await choose('[data-file-type=".txt"]');
     await wait("first sorted text file", `${viewport}.scrollTop === 0 && ${titles}[0] === "part-1.txt"`);
     await choose('[data-file-type=".png"]');

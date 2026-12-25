@@ -192,6 +192,7 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(host.textContent).not.toContain("guide.pdf");
   await click("[data-file-filter-trigger]");
   expect(document.querySelector("[data-file-type=markdown]")?.ariaChecked).toBe("true");
+  expect(document.querySelector('[data-file-type=markdown] [data-file-icon="markdown"]')).not.toBeNull();
   expect(onSelectionChange).not.toHaveBeenCalled();
   await click("[data-file-type=all]");
   expect(counts()).toBe("3/4");
@@ -620,9 +621,21 @@ it("retries the original spelling for case and Unicode aliases while preferring 
   expect(fileIpc.write).not.toHaveBeenCalled();
 });
 
-it("uses a spreadsheet icon for mixed-case workbook extensions", async () => {
-  await act(() => root.render(createElement(WorkspaceFileIcon, { id: "folder/sheet.XLSX" })));
-  expect(host.querySelector("svg.lucide-file-spreadsheet")).not.toBeNull();
+it.each([
+  ["img", "cover.png", "image"],
+  ["video", "clip.mp4", "video"]
+])("keeps the %s thumbnail until loading fails, then retries on file change", async (tag, id, icon) => {
+  const show = (updatedAt: string) =>
+    act(() => root.render(createElement(WorkspaceFileIcon, { id, path: `/workspace/${id}`, updatedAt })));
+  await show("a");
+  const media = host.querySelector(tag)!;
+  expect(media.getAttribute("src")).toContain("local-media:");
+  await act(() => {
+    media.dispatchEvent(new Event("error"));
+  });
+  expect(host.querySelector("[data-file-icon]")?.getAttribute("data-file-icon")).toBe(icon);
+  await show("b");
+  expect(host.querySelector(tag)?.getAttribute("src")).toContain("v=b");
 });
 
 it.each(["Macintosh", "Windows"])("keeps Markdown shortcuts out of attachment previews on %s", async (platform) => {

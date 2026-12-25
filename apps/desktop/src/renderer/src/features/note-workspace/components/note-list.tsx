@@ -503,10 +503,7 @@ export function NoteList({
                                 id={note.id}
                                 path={note.filePath}
                                 updatedAt={note.updatedAt}
-                                className={cn(
-                                  "mt-0.5 h-3.5 w-3.5 shrink-0",
-                                  isSelected ? "text-foreground" : "text-muted-foreground"
-                                )}
+                                className="mt-px"
                               />
                             )
                           }

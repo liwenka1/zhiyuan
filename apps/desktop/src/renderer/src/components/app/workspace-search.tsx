@@ -325,7 +325,7 @@ function WorkspaceSearchInput({
                         {result.kind === "folder" ? (
                           <Folder aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
                         ) : (
-                          <WorkspaceFileIcon id={result.id} className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                          <WorkspaceFileIcon id={result.id} className="mt-0.5" />
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline gap-2">

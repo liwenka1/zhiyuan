@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Funnel } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { FileTypeIcon } from "@/components/app/workspace-file-icon";
 import { IconButton } from "@/components/ui/button";
 import {
   ContextMenuCheckboxItem,
@@ -45,6 +46,7 @@ function TypeOptions({ value, onChange, getTypeCounts }: FileFilterMenuProps) {
       closeOnClick={false}
       onCheckedChange={() => onChange({ ...value, types: toggleFileType(value.types, type) })}
     >
+      <FileTypeIcon type={type} />
       {label}
       <span className="text-muted-foreground ml-auto text-xs tabular-nums">{counts.get(type) ?? 0}</span>
     </ContextMenuCheckboxItem>

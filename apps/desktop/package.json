@@ -120,6 +120,7 @@
     "eslint-plugin-react-refresh": "^0.5.0",
     "eslint-plugin-tailwindcss": "4.0.0-beta.0",
     "fflate": "0.8.4",
+    "material-icon-theme": "5.41.0",
     "office-oxide-wasm": "0.1.8",
     "officeparser": "8.9.1",
     "papaparse": "5.7.2",

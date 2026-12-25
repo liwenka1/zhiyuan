@@ -1,17 +1,33 @@
 import { useState } from "react";
-import { FileArchive, FileAudio, FileImage, FileSpreadsheet, FileText, FileVideo } from "lucide-react";
-import { workspaceFileKind } from "@shared/workspace-files";
+import icons from "virtual:workspace-file-icons";
+import { extension, workspaceFileKind } from "@shared/workspace-files";
 import { workspaceMediaUrl } from "@/lib/local-resource";
+import type { FileType } from "@/lib/file-filter";
+import { cn } from "@/lib/utils";
+import { getWorkspaceEntryName } from "@/lib/workspace-paths";
 
-const icons = {
-  image: FileImage,
-  audio: FileAudio,
-  video: FileVideo,
-  archive: FileArchive,
-  document: FileText,
-  text: FileText,
-  markdown: FileText
-};
+function fileIcon(id: string) {
+  const name = getWorkspaceEntryName(id).toLowerCase();
+  if (Object.hasOwn(icons.names, name)) return icons.names[name];
+  const ext = extension(name);
+  if (Object.hasOwn(icons.extensions, ext)) return icons.extensions[ext];
+  return ext ? "file" : icons.kinds.markdown;
+}
+
+function Icon({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      data-file-icon={name}
+      className={cn("pointer-events-none inline-block size-4 shrink-0 bg-contain bg-center bg-no-repeat", className)}
+    />
+  );
+}
+
+export function FileTypeIcon({ type }: { type: FileType }) {
+  const name = type.startsWith(".") ? fileIcon(type) : icons.kinds[type as keyof typeof icons.kinds];
+  return <Icon name={name} />;
+}
 
 export function WorkspaceFileIcon({
   id,
@@ -42,6 +58,5 @@ export function WorkspaceFileIcon({
       );
     }
   }
-  const Icon = /\.(xlsx?|csv|tsv|ods)$/i.test(id) ? FileSpreadsheet : icons[kind ?? "markdown"];
-  return <Icon aria-hidden className={className} />;
+  return <Icon name={fileIcon(id)} className={className} />;
 }

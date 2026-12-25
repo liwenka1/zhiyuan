@@ -18,5 +18,5 @@
       "@shared/*": ["apps/desktop/src/shared/*"]
     }
   },
-  "include": ["tests/**/*.ts", "apps/desktop/src/preload/index.d.ts"]
+  "include": ["tests/**/*.ts", "apps/desktop/src/preload/index.d.ts", "apps/desktop/src/renderer/src/env.d.ts"]
 }

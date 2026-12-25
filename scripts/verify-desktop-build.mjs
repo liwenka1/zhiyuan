@@ -8,7 +8,12 @@ const desktopRoot = path.join(repoRoot, "apps", "desktop");
 const outputRoot = path.join(desktopRoot, "out");
 const packageJsonPath = path.join(desktopRoot, "package.json");
 
-const requiredFiles = ["main/index.js", "preload/index.cjs", "renderer/index.html"];
+const requiredFiles = [
+  "main/index.js",
+  "preload/index.cjs",
+  "renderer/index.html",
+  "renderer/licenses/material-icon-theme.txt"
+];
 
 for (const relativePath of requiredFiles) {
   const filePath = path.join(outputRoot, relativePath);

@@ -2,30 +2,10 @@ import { memo, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { ChevronRight, Ellipsis, Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { extension } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { ContextMenuContent, ContextMenuItem } from "@/components/ui/context-menu";
 import { parentFolderId } from "@/lib/workspace-paths";
 import { useFolderStore } from "@/stores";
-
-function FileIcon({ id }: { id: string }) {
-  const ext = extension(id);
-  if (/^(?:[cm]?js|jsx)$/.test(ext)) {
-    return (
-      <span aria-hidden className="text-[11px] font-bold text-yellow-700 [.dark_&]:text-yellow-300">
-        JS
-      </span>
-    );
-  }
-  if (/^(?:[cm]?ts|tsx)$/.test(ext)) {
-    return (
-      <span aria-hidden className="text-primary text-[11px] font-bold">
-        TS
-      </span>
-    );
-  }
-  return <WorkspaceFileIcon id={id} className="size-3.5 shrink-0" />;
-}
 
 function Separator() {
   return <ChevronRight aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />;
@@ -138,7 +118,7 @@ export const FileBreadcrumbs = memo(function FileBreadcrumbs({
           className="hover:text-foreground flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-1"
           onClick={() => revealFolder(parentFolderId(id), false)}
         >
-          <FileIcon id={id} />
+          <WorkspaceFileIcon id={id} />
           <bdi data-file-name className="flex min-w-0">
             <span data-file-stem className="truncate">
               {name.slice(0, stemEnd)}

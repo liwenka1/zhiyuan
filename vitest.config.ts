@@ -1,9 +1,11 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
+import { workspaceFileIcons } from "./apps/desktop/scripts/workspace-file-icons";
 
 const repoRoot = path.resolve(__dirname);
 
 export default defineConfig({
+  plugins: [workspaceFileIcons()],
   resolve: {
     alias: {
       // Keep React and its renderer on the desktop versions even if pnpm hoists the landing page versions.

@@ -4,6 +4,7 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import pkg from "./package.json";
+import { workspaceFileIcons } from "./scripts/workspace-file-icons";
 
 const pdfAssets = resolve(__dirname, "node_modules/pdfjs-dist");
 export default defineConfig({
@@ -59,6 +60,7 @@ export default defineConfig({
       }
     },
     plugins: [
+      workspaceFileIcons(),
       {
         name: "local-pdf-assets",
         apply: "build",

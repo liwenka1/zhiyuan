@@ -4,3 +4,12 @@
 ::selection {
   background-color: color-mix(in srgb, var(--primary) 40%, transparent);
 }
+
+/* 深色背景上的深蓝色图形在 16px 下容易和选中底色融在一起。 */
+.dark [data-file-icon="word"] {
+  filter: brightness(1.75);
+}
+
+.dark [data-file-icon="eslint"] {
+  filter: brightness(1.5);
+}

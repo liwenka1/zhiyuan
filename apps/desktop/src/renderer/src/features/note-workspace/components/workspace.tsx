@@ -534,7 +534,7 @@ export function NoteWorkspace({
             <ListRow
               selected
               layoutId={undefined}
-              leading={<WorkspaceFileIcon id={draggingNote.id} className="h-3.5 w-3.5 shrink-0" />}
+              leading={<WorkspaceFileIcon id={draggingNote.id} />}
               label={
                 draggingNoteIds.length > 1 ? (
                   <span className="block w-full truncate">

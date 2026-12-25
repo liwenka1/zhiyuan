@@ -24,6 +24,7 @@ const mediaTypes = new Map([
   [".webm", "video/webm"]
 ]);
 
+const markdown = new Set(["md", "markdown"]);
 const documents = new Set(["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub"]);
 const sourceTypes = new Set([
   "txt",
@@ -84,6 +85,14 @@ const sourceTypes = new Set([
 ]);
 const archives = new Set(["zip", "7z", "rar", "tar", "gz", "bz2", "xz"]);
 
+export const workspaceFileExtensions = [
+  ...markdown,
+  ...sourceTypes,
+  ...documents,
+  ...archives,
+  ...Array.from(mediaTypes.keys(), (extension) => extension.slice(1))
+];
+
 export type WorkspaceFileKind = "markdown" | "text" | "image" | "audio" | "video" | "document" | "archive";
 
 export function extension(file: string) {
@@ -97,7 +106,7 @@ export function getLocalMediaType(file: string): string | undefined {
 /** The same allowlist drives discovery, drops, previews and file operations. */
 export function workspaceFileKind(file: string): WorkspaceFileKind | undefined {
   const ext = extension(file);
-  if (ext === "md" || ext === "markdown") return "markdown";
+  if (markdown.has(ext)) return "markdown";
   if (sourceTypes.has(ext)) return "text";
   if (documents.has(ext)) return "document";
   if (archives.has(ext)) return "archive";
