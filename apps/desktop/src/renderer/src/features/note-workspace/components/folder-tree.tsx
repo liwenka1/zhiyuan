@@ -147,7 +147,7 @@ function DroppableFolderRow({
       <ListRow
         ref={setDragRef}
         {...listeners}
-        style={{ paddingLeft: folderId ? indent + 22 : 10 }}
+        style={{ paddingLeft: indent + 22 }}
         onKeyDown={handleKeyDown}
         aria-expanded={onToggleFolder ? expanded : undefined}
         aria-current={isSelected || undefined}
@@ -161,7 +161,7 @@ function DroppableFolderRow({
         muted={!isSelected}
         className={cn(
           "focus-visible:ring-ring data-file-drop-hover:outline-primary focus-visible:ring-1 focus-visible:ring-inset data-file-drop-hover:outline-2 data-file-drop-hover:-outline-offset-2 data-file-drop-hover:outline-solid",
-          "h-9 gap-1.5 pr-2",
+          "h-9 gap-1.5 pr-2 @max-[160px]/folders:gap-1 @max-[160px]/folders:pr-1",
           isDragging && "opacity-45",
           (isOver || isFileDropHover) && "bg-accent ring-ring ring-1 ring-inset"
         )}

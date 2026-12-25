@@ -93,6 +93,13 @@ async function exercise(win) {
     await delay(450);
     const arrow = (name) => row(name) + '.parentElement.querySelector("button[aria-label]")';
     const folderRows = 'Array.from(document.querySelectorAll("button[data-folder-id]"))';
+    const columns = (name) =>
+      evaluate(`(button => {
+        const rect = selector => button.querySelector(selector).getBoundingClientRect();
+        return [rect("svg").left, rect(".truncate").left, rect(".tabular-nums").right];
+      })(${row(name)})`);
+    assert.deepEqual(await columns(""), await columns("旅行"), "Align the pinned workspace row with top-level folders");
+    assert.equal(await evaluate("!!" + arrow("")), false);
 
     // The arrow preserves the filter. Clicking the row both selects and toggles the folder.
     await click(arrow("旅行"));
