@@ -30,9 +30,10 @@ function ScrollArea({
           viewportClassName
         )}
       >
-        {children}
+        <ScrollAreaPrimitive.Content data-slot="scroll-area-content">{children}</ScrollAreaPrimitive.Content>
       </ScrollAreaPrimitive.Viewport>
       <ScrollBar />
+      <ScrollBar orientation="horizontal" />
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>
   );
@@ -45,12 +46,17 @@ function ScrollBar({ className, orientation = "vertical", ...props }: ScrollArea
       data-orientation={orientation}
       orientation={orientation}
       className={cn(
-        "pointer-events-none hidden touch-none p-px opacity-0 transition-[opacity,color] duration-150 select-none group-hover/scroll-area:pointer-events-auto group-hover/scroll-area:opacity-100 data-has-overflow-x:flex data-has-overflow-y:flex data-[orientation=horizontal]:h-2.5 data-[orientation=horizontal]:flex-col data-[orientation=horizontal]:border-t data-[orientation=horizontal]:border-t-transparent data-[orientation=vertical]:h-full data-[orientation=vertical]:w-2.5 data-[orientation=vertical]:border-l data-[orientation=vertical]:border-l-transparent",
+        "pointer-events-none flex touch-none opacity-0 transition-opacity duration-150 select-none motion-reduce:transition-none",
+        "group-focus-within/scroll-area:opacity-100 data-hovering:pointer-events-auto data-hovering:opacity-100 data-scrolling:opacity-100",
+        "data-[orientation=horizontal]:h-(--scrollbar-size) data-[orientation=horizontal]:flex-col data-[orientation=vertical]:w-(--scrollbar-size)",
         className
       )}
       {...props}
     >
-      <ScrollAreaPrimitive.Thumb data-slot="scroll-area-thumb" className="bg-border relative flex-1 rounded-full" />
+      <ScrollAreaPrimitive.Thumb
+        data-slot="scroll-area-thumb"
+        className="relative flex-1 rounded-full border-(length:--scrollbar-inset) border-transparent bg-(--scrollbar-thumb) bg-clip-padding forced-color-adjust-none hover:bg-(--scrollbar-thumb-hover) active:bg-(--scrollbar-thumb-active)"
+      />
     </ScrollAreaPrimitive.Scrollbar>
   );
 }

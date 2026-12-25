@@ -22,12 +22,12 @@ for (const key of ["appData", "userData", "sessionData", "logs"]) {
 const file = (name) => path.join(workspace, name);
 const write = (name, content) => writeFileSync(file(name), content);
 const start = file("start.markdown");
-write("start.markdown", "# Start here");
+write("start.markdown", "# Start here" + "\n\nMarkdown paragraph".repeat(80));
 write("memo.txt", "\uFEFFhello\r\nsearchneedle\r\n");
 write("data.json", '{"key":123}');
 write("bad.txt", Buffer.from([255, 0, 1]));
 write("source.ts", "const secret = 1");
-const script = 'const articles = [\n  "Item 1",\n  "Item 2"\n];';
+const script = 'const articles = [\n  "Item 1",\n  "Item 2"\n];\n//' + " wide".repeat(100) + "\n// line".repeat(90);
 write("articles.js", script);
 write("grid.csv", 'name,score\r\n"Hello, world",001\r\n');
 write("tabs.tsv", "a\tb\tc\n1\t2\t3");
@@ -148,6 +148,23 @@ async function exercise(win) {
     await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
     await wait(`${query(".cm-content")}?.textContent.includes("Start here")`);
     win.hide();
+    // The Markdown viewport uses a single overlay scrollbar. CodeMirror owns both native axes.
+    const area = '[data-slot="scroll-area"]:has(.cm-content)';
+    const track = query(area + ' > [data-orientation="vertical"]');
+    const viewport = query(area + ' > [data-slot="scroll-area-viewport"]');
+    await wait(track);
+    const trackSize = await evaluate(`${track}.offsetWidth`);
+    assert.ok(trackSize > 0);
+    assert.equal(await evaluate(`${viewport}.offsetWidth - ${viewport}.clientWidth`), 0);
+    // Simulate content widening after render, without resizing the window or scrolling first.
+    const content = query(area + ' [data-slot="scroll-area-content"]');
+    const horizontal = query(area + ' > [data-orientation="horizontal"]');
+    await evaluate(`${content}.style.width = "200%"`);
+    await wait(horizontal);
+    assert.equal(await evaluate(`${horizontal}.offsetHeight`), trackSize);
+    await evaluate(`${content}.style.removeProperty("width")`);
+    await wait(`!${horizontal}`);
+
     await open("memo.txt", "searchneedle");
     await wait(`${cm}?.textContent.includes("searchneedle") && getSelection()?.toString()==="searchneedle"`);
     await checkDirectEditor();
@@ -182,6 +199,14 @@ async function exercise(win) {
       return accent;
     };
     const dark = await verifyTheme("dark");
+    if (!(await evaluate('matchMedia("(forced-colors: active)").matches'))) {
+      const scroller = query("[data-source-file] .cm-scroller");
+      await wait(
+        `${scroller}.scrollHeight > ${scroller}.clientHeight && ${scroller}.scrollWidth > ${scroller}.clientWidth`
+      );
+      assert.equal(await evaluate(`${scroller}.offsetWidth - ${scroller}.clientWidth`), trackSize);
+      assert.equal(await evaluate(`${scroller}.offsetHeight - ${scroller}.clientHeight`), trackSize);
+    }
     await click(".cm-foldOpen");
     await wait(query(".cm-foldPlaceholder"));
     assert.equal(await evaluate(`!!${query(".cm-foldPlaceholder[title], .cm-foldGutter [title]")}`), false);
@@ -231,6 +256,7 @@ async function exercise(win) {
     await click('[data-source-mode="preview"]');
     await wait(`${query("[data-static-html]")}?.srcdoc.includes("Static example")`);
     assert.equal(await evaluate(query("[data-static-html]") + ".srcdoc.includes('invalid.test')"), false);
+    assert.equal(await evaluate(query("[data-static-html]") + ".srcdoc.includes('::-webkit-scrollbar-thumb')"), true);
     await renderedFrame("Static example");
     await open("example.HTM");
     await wait(cm + '?.textContent.includes("Example page")');

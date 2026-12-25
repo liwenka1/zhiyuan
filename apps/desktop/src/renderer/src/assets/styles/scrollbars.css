@@ -1,0 +1,65 @@
+/* 轨道保留 10px 可拖动区域，透明边框让滑块只占 6px。沙箱文档使用系统前景色。 */
+:root {
+  --scrollbar-size: 10px;
+  --scrollbar-inset: 2px;
+  --scrollbar-thumb: color-mix(in srgb, var(--foreground, CanvasText) 25%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground, CanvasText) 42%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--foreground, CanvasText) 58%, transparent);
+}
+
+/* 保留原生滚动容器，避免改变 CodeMirror 的可视区域和表格的固定表头。 */
+@media (forced-colors: none) {
+  ::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    min-width: 24px;
+    min-height: 24px;
+    border: var(--scrollbar-inset) solid transparent;
+    border-radius: 9999px;
+    background: var(--scrollbar-fill, var(--scrollbar-thumb)) padding-box;
+  }
+
+  @media (hover: hover) {
+    /* 在滚动容器上更新变量，让 Chromium 在移入、移出时重绘原生滑块。 */
+    :where(
+      :root,
+      .cm-scroller,
+      .cm-tooltip-autocomplete ul,
+      .overflow-auto,
+      .overflow-x-auto,
+      .overflow-y-auto,
+      pre,
+      .mermaid
+    ):not(:hover, :focus-within) {
+      --scrollbar-fill: transparent;
+    }
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--scrollbar-thumb-active);
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --scrollbar-thumb: ButtonText;
+    --scrollbar-thumb-hover: Highlight;
+    --scrollbar-thumb-active: Highlight;
+  }
+}

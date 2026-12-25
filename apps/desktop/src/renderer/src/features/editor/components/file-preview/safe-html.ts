@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import scrollbars from "@/assets/styles/scrollbars.css?raw";
 
 // Parse inertly before the sandboxed frame exists. Do not pass through navigation,
 // active controls, CSS imports, embedded documents or remote media.
@@ -84,6 +85,7 @@ export function staticDocument(source: string) {
   container.append(body);
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <style>
+    ${scrollbars}
     :root{color-scheme:light dark}body{margin:0 auto;padding:1rem clamp(1rem,5vw,4rem) 4rem;max-width:54rem;font:16px/1.75 system-ui;overflow-wrap:anywhere}
     img,table{max-width:100%}img{height:auto}table{border-collapse:collapse}
     td,th{padding:.3em .7em;border:1px solid #9998}pre{white-space:pre-wrap}
