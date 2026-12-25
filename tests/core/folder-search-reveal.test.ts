@@ -112,7 +112,7 @@ it("expands ancestors to reveal a nested RSS folder and offers actions on its ow
   }
 });
 
-it("keeps the current filter when using the arrow and only recurses on Alt-click", async () => {
+it("toggles on every click, preserves the filter on arrow clicks and recurses only with Alt", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -143,9 +143,9 @@ it("keeps the current filter when using the arrow and only recurses on Alt-click
     expect(row("other/f")).toBeNull();
     expect(row("a/b/c")?.hasAttribute("aria-expanded")).toBe(false);
 
-    await click(arrow);
+    await click(arrow, { detail: 2 });
     expect(row("a/b")).toBeNull();
-    await click(arrow);
+    await click(arrow, { detail: 3 });
     expect(row("a/b/c")).toBeTruthy();
     await click(arrow, { altKey: true });
     expect(row("a/b")).toBeNull();
@@ -153,10 +153,14 @@ it("keeps the current filter when using the arrow and only recurses on Alt-click
     expect(onSelectFolder).not.toHaveBeenCalled();
 
     await click(parent);
-    await click(parent, { detail: 2 });
     expect(row("a/b")?.getAttribute("aria-expanded")).toBe("false");
     expect(row("a/d/e")).toBeNull();
     expect(onSelectFolder).toHaveBeenCalledExactlyOnceWith("a");
+    await click(parent, { detail: 2 });
+    expect(row("a/b")).toBeNull();
+    await click(parent, { detail: 3 });
+    expect(row("a/b")).toBeTruthy();
+
     await click(row("a/b")!, { altKey: true });
     expect(row("a/b/c")).toBeTruthy();
     expect(onSelectFolder).toHaveBeenLastCalledWith("a/b");

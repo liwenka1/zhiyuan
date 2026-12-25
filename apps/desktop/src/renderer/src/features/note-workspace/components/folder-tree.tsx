@@ -120,8 +120,6 @@ function DroppableFolderRow({
   );
 
   function handleClick(event: React.MouseEvent<HTMLButtonElement>, target: "arrow" | "row") {
-    // 双击时第二次点击不再反向切换。箭头只控制展开状态，保留当前目录筛选。
-    if (event.detail > 1) return;
     if (folderId) onToggleFolder?.(folderId, event.altKey);
     if (target === "row") onSelectFolder();
   }
