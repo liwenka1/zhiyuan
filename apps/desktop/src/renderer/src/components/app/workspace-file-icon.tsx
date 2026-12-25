@@ -1,7 +1,5 @@
-import { useState } from "react";
 import icons from "virtual:workspace-file-icons";
-import { extension, workspaceFileKind } from "@shared/workspace-files";
-import { workspaceMediaUrl } from "@/lib/local-resource";
+import { extension } from "@shared/workspace-files";
 import type { FileType } from "@/lib/file-filter";
 import { cn } from "@/lib/utils";
 import { getWorkspaceEntryName } from "@/lib/workspace-paths";
@@ -29,34 +27,6 @@ export function FileTypeIcon({ type }: { type: FileType }) {
   return <Icon name={name} />;
 }
 
-export function WorkspaceFileIcon({
-  id,
-  path,
-  updatedAt,
-  className
-}: {
-  id: string;
-  path?: string;
-  updatedAt?: string;
-  className?: string;
-}) {
-  const [failed, setFailed] = useState<string>();
-  const kind = workspaceFileKind(id);
-  if (path && (kind === "image" || kind === "video")) {
-    const src = workspaceMediaUrl(path, updatedAt);
-    if (src !== failed) {
-      const props = {
-        src,
-        className: "pointer-events-none size-8 shrink-0 rounded object-cover",
-        draggable: false,
-        onError: () => setFailed(src)
-      };
-      return kind === "image" ? (
-        <img {...props} alt="" loading="lazy" decoding="async" />
-      ) : (
-        <video {...props} aria-hidden muted preload="metadata" />
-      );
-    }
-  }
+export function WorkspaceFileIcon({ id, className }: { id: string; className?: string }) {
   return <Icon name={fileIcon(id)} className={className} />;
 }

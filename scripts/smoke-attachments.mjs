@@ -130,6 +130,13 @@ async function exercise(window) {
   };
   const row = (name) =>
     `Array.from(document.querySelectorAll('${list}')).find(el => el.textContent.includes('${name}'))`;
+  const checkFileIcon = async (container, name) => {
+    const icon = `${container}?.querySelector('[data-file-icon="${name}"]')`;
+    await wait(
+      `local ${name} icon`,
+      `${icon}?.clientWidth === 16 && ${icon}.clientHeight === 16 && getComputedStyle(${icon}).backgroundImage.includes("data:image/svg+xml")`
+    );
+  };
   const preview = `document.querySelector('img[alt="Pending"]')`;
   const body = `document.querySelector(".cm-content")?.textContent`;
   await wait("startup editor", `${body}?.includes("# Start") && document.querySelector('${list}')`);
@@ -141,14 +148,9 @@ async function exercise(window) {
     // macOS can forward physical pointer movements through a click-through window.
     window.hide();
     await checkToolbar("Markdown");
-    const icon = '[data-file-icon="markdown"]';
-    for (const region of ["[data-file-breadcrumbs]", "[data-note-item]"]) {
-      const element = `document.querySelector(${JSON.stringify(region + " " + icon)})`;
-      await wait(
-        "local Markdown icon",
-        `${element}?.clientWidth === 16 && getComputedStyle(${element}).backgroundImage.includes("data:image/svg+xml")`
-      );
-    }
+    const breadcrumbs = 'document.querySelector("[data-file-breadcrumbs]")';
+    await checkFileIcon(breadcrumbs, "markdown");
+    await checkFileIcon(row("start"), "markdown");
     await drop(list, [article]);
     await wait("imported article row", `!!${row("article")}`);
     assert.equal(await evaluate(`${body}.includes("# Start")`), true);
@@ -166,6 +168,8 @@ async function exercise(window) {
     assert.equal(await evaluate(`!!${row("late.png")}`), false);
     await chooseType("all");
     await wait("visible attachment", `!!${row("late.png")}`);
+    await checkFileIcon(row("late.png"), "image");
+    assert.equal(await evaluate('!!document.querySelector("[data-note-item] :is(img, video)")'), false);
     const preference = JSON.stringify("file-filter:" + workspace.replaceAll("\\", "/"));
     assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem(${preference})).types`), []);
     await chooseType("markdown");
@@ -174,10 +178,12 @@ async function exercise(window) {
     await web.insertText("late.png");
     const result = `document.querySelector('[role="option"][data-result-id="late.png"]')`;
     await wait("hidden file search", result);
+    await checkFileIcon(result, "image");
     await evaluate(`${result}.click()`);
     const picture = `document.querySelector('[data-active-note] img[alt="late.png"]')`;
     const pictureWidth = `${picture}.getBoundingClientRect().width`;
     await wait("attachment preview", `${picture}?.naturalWidth > 0 && ${pictureWidth} > 0`);
+    await checkFileIcon(breadcrumbs, "image");
     await checkToolbar("image");
     const point = await center(picture);
     const initialWidth = await evaluate(pictureWidth);

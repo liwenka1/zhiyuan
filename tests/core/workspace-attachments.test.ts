@@ -5,7 +5,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import i18n from "@/lib/i18n";
 import { useViewStore, useNoteStore, useWorkspaceStore, useFolderStore } from "@/stores";
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
-import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
@@ -197,7 +196,7 @@ it("combines list filters, updates counts and clears empty results without openi
   await click("[data-file-type=all]");
   expect(counts()).toBe("3/4");
   const rows = host.querySelectorAll("[data-note-item]");
-  expect(rows[0].querySelector("img")?.src).toContain("__window=window-token");
+  expect(rows[0].querySelector('[data-file-icon="image"]')).not.toBeNull();
   expect(rows[1].textContent).toContain("guide.pdf");
   expect(rows[2].textContent).toContain("test");
   await click("[data-file-type=document]");
@@ -363,7 +362,7 @@ it("validates saved sorting and tracks only the active workspace's preference fr
   expect(data.fileSort).toEqual({ field: "updatedAt", direction: "desc" });
 });
 
-it("changes both sort options from the list, preserves selections and keeps media URLs tied to edits", async () => {
+it("changes both sort options from the list and keeps selections and icons with their files", async () => {
   const onSelectionChange = vi.fn();
   const onSelectNote = vi.fn();
   const selection = [picture.id, draft.id];
@@ -396,7 +395,6 @@ it("changes both sort options from the list, preserves selections and keeps medi
   expect(trigger.ariaLabel).toBe(i18n.t("note:sort.label"));
   expect(trigger.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:filter.label"));
   expect(titles()).toEqual([picture.title, pdf.title, draft.title]);
-  const imageUrl = host.querySelector("img")!.src;
   const click = async (target: HTMLElement) => {
     await act(() => {
       target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
@@ -416,7 +414,7 @@ it("changes both sort options from the list, preserves selections and keeps medi
   await click(options()[1]);
   expect(titles()).toEqual([draft.title, picture.title, pdf.title]);
   expect(rows().map((row) => row.querySelector("time")!.dateTime)).toEqual(["2025-01-03", "2025-01-02", "2025-01-01"]);
-  expect(host.querySelector("img")!.src).toBe(imageUrl);
+  expect(rows()[1].querySelector('[data-file-icon="image"]')).not.toBeNull();
   await click(options()[3]);
   expect(titles()).toEqual([pdf.title, picture.title, draft.title]);
   expect(checked()).toEqual([i18n.t("note:sort.createdAt"), i18n.t("note:sort.asc")]);
@@ -621,21 +619,21 @@ it("retries the original spelling for case and Unicode aliases while preferring 
   expect(fileIpc.write).not.toHaveBeenCalled();
 });
 
-it.each([
-  ["img", "cover.png", "image"],
-  ["video", "clip.mp4", "video"]
-])("keeps the %s thumbnail until loading fails, then retries on file change", async (tag, id, icon) => {
-  const show = (updatedAt: string) =>
-    act(() => root.render(createElement(WorkspaceFileIcon, { id, path: `/workspace/${id}`, updatedAt })));
-  await show("a");
-  const media = host.querySelector(tag)!;
-  expect(media.getAttribute("src")).toContain("local-media:");
-  await act(() => {
-    media.dispatchEvent(new Event("error"));
-  });
-  expect(host.querySelector("[data-file-icon]")?.getAttribute("data-file-icon")).toBe(icon);
-  await show("b");
-  expect(host.querySelector(tag)?.getAttribute("src")).toContain("v=b");
+it("uses file icons for mixed media rows without loading thumbnails", async () => {
+  const notes = [picture, file("map.svg"), file("clip.mp4"), file("song.ogg"), pdf];
+  const onSelectNote = vi.fn();
+  await act(() => root.render(createElement(NoteList, { notes, onSelectNote })));
+  const rows = Array.from(host.querySelectorAll("[data-note-item]"));
+  expect(rows.map((row) => row.querySelector<HTMLElement>("[data-file-icon]")?.dataset.fileIcon)).toEqual([
+    "image",
+    "svg",
+    "video",
+    "audio",
+    "pdf"
+  ]);
+  expect(host.querySelector("img, video, audio")).toBeNull();
+  await act(() => rows[0].querySelector("button")!.click());
+  expect(onSelectNote).toHaveBeenCalledExactlyOnceWith(picture.id);
 });
 
 it.each(["Macintosh", "Windows"])("keeps Markdown shortcuts out of attachment previews on %s", async (platform) => {

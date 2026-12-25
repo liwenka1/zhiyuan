@@ -499,12 +499,7 @@ export function NoteList({
                             playingNoteIds.includes(note.id) ? (
                               <Volume2 className="text-primary mt-0.5 h-3.5 w-3.5 shrink-0" />
                             ) : (
-                              <WorkspaceFileIcon
-                                id={note.id}
-                                path={note.filePath}
-                                updatedAt={note.updatedAt}
-                                className="mt-px"
-                              />
+                              <WorkspaceFileIcon id={note.id} className="mt-px" />
                             )
                           }
                           label={note.title}
