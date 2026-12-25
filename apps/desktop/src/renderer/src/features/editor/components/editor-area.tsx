@@ -213,7 +213,8 @@ export function EditorArea({
           作为编辑区根节点的子元素，自动跟随面板位置和尺寸。 */}
       <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
-      <div className="flex min-w-0 shrink-0 items-center justify-end">
+      {/* 路径空间不足时移到工具栏下方，工具按钮保持在右上角。 */}
+      <div className="flex min-w-0 shrink-0 flex-wrap-reverse items-center justify-end">
         {activeFile && <FileBreadcrumbs id={activeFile.id} symbolRef={setSymbolSlot} />}
         {attachment ? (
           <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>

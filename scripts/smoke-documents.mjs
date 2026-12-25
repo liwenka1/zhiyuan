@@ -38,7 +38,10 @@ write("backup.zip", "unsupported");
 write("broken.pdf", "invalid");
 const pdf = await PDFDocument.create();
 for (const label of ["First page", "Second page"]) pdf.addPage([360, 400]).drawText(label, { x: 40, y: 300, size: 16 });
-write("book.pdf", await pdf.save());
+const pdfPath =
+  "归档/项目/文档/设计/评审/记录/附件/修订稿/这是一份用于检查狭窄窗口下文件名和翻页按钮布局的长文档-book.pdf";
+mkdirSync(path.dirname(file(pdfPath)), { recursive: true });
+write(pdfPath, await pdf.save());
 
 const documents = ["docx", "pptx", "odt", "odp", "epub"];
 const { parseOffice } = await import(require.resolve("officeparser/slim"));
@@ -272,11 +275,21 @@ async function exercise(win) {
     await wait(cm + '?.textContent.includes("Widget")');
     await click('[data-source-mode="preview"]');
     await wait(`${query("[data-static-mdx] h1")}?.textContent==="Post title"`);
-    await open("book.pdf");
+    await open(pdfPath, "book.pdf");
     await wait(query('canvas[data-pdf-page="1"]'));
     await wait(`${query(".pdf-text")}?.textContent.includes("First page")`);
+    // With both sidebars at their widest, the editor has about 449px at the minimum window size.
+    const nav = query("[data-file-breadcrumbs]");
+    const toolbar = query("main [data-workspace-toolbar]");
+    await evaluate(nav + '.parentElement.style.width = "449px"');
+    await wait(`${nav}.getBoundingClientRect().top >= ${toolbar}.getBoundingClientRect().bottom`);
+    await wait(
+      `${query("[data-file-stem]")}.clientWidth > 0 && ${query("[data-file-name]")}.getBoundingClientRect().right <= ${nav}.getBoundingClientRect().right`
+    );
     await click('button[aria-label="下一页"]');
     await wait(`${query(".pdf-text")}?.textContent.includes("Second page")`);
+    await evaluate(nav + '.parentElement.style.removeProperty("width")');
+    await wait(`${nav}.getBoundingClientRect().right <= ${toolbar}.getBoundingClientRect().left`);
     const width = await evaluate(query("[data-pdf-page]") + ".width");
     await click('button[aria-label="放大"]');
     await wait(query("[data-pdf-page]") + "?.width>" + width);

@@ -87,7 +87,7 @@ export const FileBreadcrumbs = memo(function FileBreadcrumbs({
     <nav
       data-file-breadcrumbs
       aria-label={t("filePath")}
-      className="text-muted-foreground @container min-w-0 flex-1 pl-3 text-sm select-none"
+      className="text-muted-foreground @container min-w-0 flex-[1_1_12rem] px-3 py-1 text-sm select-none"
     >
       <div ref={row} className="relative flex items-center overflow-hidden whitespace-nowrap">
         {folders.length > 0 && (
