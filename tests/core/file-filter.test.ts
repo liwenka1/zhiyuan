@@ -76,17 +76,16 @@ it("assigns each workspace extension to exactly one matching filter and count", 
   expect(workspaceFileMode("data.xlsx")).toBe("preview");
 });
 
-it("expands older workspace filters while preserving independent conditions and exact extensions", () => {
+it("restores current categories, exact extensions and independent conditions", () => {
   const parse = (types: string[]) =>
     parseFileFilter(JSON.stringify({ types, modified: "month", pinnedOnly: true }), notesOnly);
-  expect(parse(["text", "image"])).toEqual({
-    types: ["plainText", "code", "data", "image"],
+  expect(parse(["code", "image", "code"])).toEqual({
+    types: ["code", "image"],
     modified: "month",
     pinnedOnly: true
   });
-  expect(parse(["document", "pdf"]).types).toEqual(["wordProcessing", "spreadsheet", "presentation", "pdf", "ebook"]);
   expect(parse([".csv", ".tsv"]).types).toEqual([".csv", ".tsv"]);
-  expect(parse(["markdown", "text", "document", "image", "audio", "video", "archive"]).types).toEqual([]);
+  expect(parse([...fileKinds]).types).toEqual([]);
 });
 
 it("intersects pin status and local calendar days including the whole first and last days", () => {
@@ -108,7 +107,9 @@ it("intersects pin status and local calendar days including the whole first and 
 
 it("ignores malformed or mixed preferences and deduplicates valid saved choices", () => {
   for (const invalid of [
-    { types: ["text", ".ts"] },
+    { types: ["code", ".ts"] },
+    { types: ["text"] },
+    { types: ["document"] },
     { types: [".unknown"] },
     { types: "markdown" },
     { modified: "yesterday" },

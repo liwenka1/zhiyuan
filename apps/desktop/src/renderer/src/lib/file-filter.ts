@@ -76,14 +76,8 @@ export function parseFileFilter(raw: string | null, fallback: FileFilter): FileF
       typeof saved.pinnedOnly !== "boolean"
     )
       return fallback;
-    // 旧工作区保存的两个大类沿用新的用途划分，精确后缀保持不变。
-    const expanded = saved.types.flatMap((type: unknown) => {
-      if (type === "text") return ["plainText", "code", "data"];
-      if (type === "document") return ["wordProcessing", "spreadsheet", "presentation", "pdf", "ebook"];
-      return [type];
-    });
-    if (!expanded.every(isFileType)) return fallback;
-    const types = [...new Set<FileType>(expanded)];
+    if (!saved.types.every(isFileType)) return fallback;
+    const types = [...new Set<FileType>(saved.types)];
     if (types.some((type) => type.startsWith(".") !== types[0].startsWith("."))) return fallback;
     const allCategories = types.length === fileKinds.length && !types[0].startsWith(".");
     return { types: allCategories ? [] : types, modified: saved.modified, pinnedOnly: saved.pinnedOnly };
