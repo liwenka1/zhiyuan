@@ -60,6 +60,7 @@ describe("accent validation and appearance", () => {
       expect(contrast(p["--primary"], p["--selection"])).toBeGreaterThanOrEqual(4.5);
       expect(contrast(p["--foreground"], p["--selection"])).toBeGreaterThanOrEqual(4.5);
       expect(contrast(p["--primary"], p["--primary-foreground"])).toBeGreaterThanOrEqual(4.5);
+      expect(p["--primary-hover"]).not.toBe(p["--primary"]);
       expect(contrast(p["--primary-hover"], p["--primary-foreground"])).toBeGreaterThanOrEqual(4.5);
     }
   });

@@ -89,6 +89,7 @@
     --search-match: hsl(40 55% 24%);
     --search-match-foreground: hsl(49 100% 84%);
     --content-heading: hsl(206 100% 42%);
+    --preview-code-bg: hsl(0 0% 19%);
 
     --destructive: hsl(3 93% 63%);
     --destructive-foreground: hsl(0 0% 100%);

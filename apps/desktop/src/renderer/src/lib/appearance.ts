@@ -35,16 +35,12 @@ function luminance(color: RGB) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function accentColor(theme: Theme, accent: AccentPreference): string {
-  return accent.preset === "custom" ? accent.custom : accentPresets[accent.preset][theme];
-}
-
 // 只调整显示色。按实际选中底色校验对比度，同时覆盖普通背景和主按钮上的文字。
 export function createPalette(theme: Theme, accent: AccentPreference) {
   const dark = theme === "dark";
   const surface = themeSurfaces[theme];
   const background = rgb(surface.background);
-  const source = rgb(accentColor(theme, accent));
+  const source = rgb(accent.preset === "custom" ? accent.custom : accentPresets[accent.preset][theme]);
   const target: RGB = dark ? [255, 255, 255] : [0, 0, 0];
   let primary = source;
   let selection = background;
@@ -54,12 +50,14 @@ export function createPalette(theme: Theme, accent: AccentPreference) {
     const ratio = (luminance(primary) + 0.05) / (luminance(selection) + 0.05);
     if ((dark ? ratio : 1 / ratio) >= 4.5) break;
   }
+  // 接近纯黑或纯白时，继续向同一端加深或提亮会丢失悬停反馈。
+  const hoverTarget = primary.every((channel, i) => Math.abs(target[i] - channel) < 80) ? background : target;
   return {
     "--background": surface.background,
     "--foreground": surface.foreground,
     "--primary": hex(primary),
     "--primary-foreground": surface.background,
-    "--primary-hover": hex(mix(primary, target, 0.12)),
+    "--primary-hover": hex(mix(primary, hoverTarget, 0.12)),
     "--selection": hex(selection)
   };
 }
