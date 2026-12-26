@@ -1,6 +1,7 @@
 import icons from "virtual:workspace-file-icons";
+import { CodeXml } from "lucide-react";
 import { extension } from "@shared/workspace-files";
-import type { FileType } from "@/lib/file-filter";
+import type { FileCategory, FileType } from "@/lib/file-filter";
 import { cn } from "@/lib/utils";
 import { getWorkspaceEntryName } from "@/lib/workspace-paths";
 
@@ -22,8 +23,24 @@ function Icon({ name, className }: { name: string; className?: string }) {
   );
 }
 
+const categoryIcons: Record<Exclude<FileCategory, "code">, string> = {
+  markdown: icons.kinds.markdown,
+  plainText: icons.extensions.txt,
+  wordProcessing: icons.extensions.docx,
+  spreadsheet: icons.extensions.xlsx,
+  presentation: icons.extensions.pptx,
+  pdf: icons.extensions.pdf,
+  ebook: icons.extensions.epub,
+  data: icons.extensions.json,
+  image: icons.kinds.image,
+  archive: icons.kinds.archive,
+  audio: icons.kinds.audio,
+  video: icons.kinds.video
+};
+
 export function FileTypeIcon({ type }: { type: FileType }) {
-  const name = type.startsWith(".") ? fileIcon(type) : icons.kinds[type as keyof typeof icons.kinds];
+  if (type === "code") return <CodeXml aria-hidden data-file-icon="code" className="size-4" />;
+  const name = type.startsWith(".") ? fileIcon(type) : categoryIcons[type as keyof typeof categoryIcons];
   return <Icon name={name} />;
 }
 

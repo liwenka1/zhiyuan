@@ -3,8 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { workspaceFileExtensions } from "@shared/workspace-files";
 import { FileTypeIcon, WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
+import { fileKinds } from "@/lib/file-filter";
 
 const file = (id: string) => renderToStaticMarkup(createElement(WorkspaceFileIcon, { id }));
+
+it("gives each filter category its own icon without a generic placeholder", () => {
+  const icons = fileKinds.map((type) => renderToStaticMarkup(createElement(FileTypeIcon, { type })));
+  for (const icon of icons) expect(icon).toMatch(/data-file-icon="(?!file")[\w-]+"/);
+  expect(new Set(icons).size).toBe(fileKinds.length);
+});
 
 it("covers every workspace extension and shows the same icon in the filter", () => {
   for (const ext of workspaceFileExtensions) {

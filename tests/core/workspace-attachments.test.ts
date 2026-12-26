@@ -9,7 +9,7 @@ import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
 import { getFileFilter, setFileFilter } from "@/stores/use-file-filter";
-import { allFiles, notesOnly } from "@/lib/file-filter";
+import { allFiles, fileKinds, notesOnly } from "@/lib/file-filter";
 import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
 import { markdownToHTML } from "@/lib/markdown-processor";
@@ -191,6 +191,13 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(summary()).toBe(i18n.t("note:filter.markdown"));
   expect(host.textContent).not.toContain("guide.pdf");
   await click("[data-file-filter-trigger]");
+  const typeCells = [...document.querySelectorAll<HTMLElement>("[data-file-types] [data-file-type]")];
+  expect(typeCells.map((cell) => cell.dataset.fileType)).toEqual(["all", ...fileKinds]);
+  expect(typeCells[0].textContent).toBe(i18n.t("note:filter.allTypes") + "3");
+  expect(document.querySelector("[data-file-type=pdf]")?.textContent).toBe("PDF1");
+  expect(document.querySelector("[data-file-type=wordProcessing]")?.textContent).toBe(
+    i18n.t("note:filter.wordProcessing") + "0"
+  );
   expect(document.querySelector("[data-file-type=markdown]")?.ariaChecked).toBe("true");
   expect(document.querySelector('[data-file-type=markdown] [data-file-icon="markdown"]')).not.toBeNull();
   expect(onSelectionChange).not.toHaveBeenCalled();
@@ -201,13 +208,13 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(rows[0].querySelector('[data-file-icon="image"]')).not.toBeNull();
   expect(rows[1].textContent).toContain("guide.pdf");
   expect(rows[2].textContent).toContain("test");
-  await click("[data-file-type=document]");
+  await click("[data-file-type=pdf]");
   expect(counts()).toBe("1/1");
   await click("[data-file-type=image]");
   expect(counts()).toBe("2/2");
-  expect(getFileFilter("/workspace").types).toEqual(["document", "image"]);
+  expect(getFileFilter("/workspace").types).toEqual(["pdf", "image"]);
   await click("[data-file-pinned]");
-  expect(summary()).toBe(["document", "image", "pinnedOnly"].map((name) => i18n.t("note:filter." + name)).join(" · "));
+  expect(summary()).toBe(["pdf", "image", "pinnedOnly"].map((name) => i18n.t("note:filter." + name)).join(" · "));
   expect(counts()).toBe("0/0");
   expect(host.textContent).toContain(i18n.t("note:filter.noMatches"));
   await act(() => {
@@ -236,6 +243,39 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(useNoteStore.getState().notes).toHaveLength(4);
 });
 
+it("navigates the two-column type menu by row and column and then reaches the remaining filters", async () => {
+  function TestList() {
+    const data = useNoteData();
+    return createElement(NoteList, { notes: data.formattedNotes, filter: filterProps(data) });
+  }
+  await act(() => root.render(createElement(TestList)));
+  const trigger = host.querySelector<HTMLButtonElement>("[data-file-filter-trigger]")!;
+  const cell = (name: string) => document.querySelector<HTMLElement>(`[data-file-type="${name}"]`)!;
+  const press = (key: string) =>
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+  await act(() => trigger.click());
+  await act(() => cell("all").focus());
+  await press("ArrowRight");
+  expect(document.activeElement).toBe(cell("markdown"));
+  await press("ArrowDown");
+  expect(document.activeElement).toBe(cell("wordProcessing"));
+  await press("ArrowLeft");
+  expect(document.activeElement).toBe(cell("plainText"));
+  await press("ArrowUp");
+  expect(document.activeElement).toBe(cell("all"));
+  await act(() => cell("audio").focus());
+  await press("ArrowDown");
+  expect(document.activeElement).toBe(document.querySelector("[data-file-extensions]"));
+  await act(() => cell("markdown").focus());
+  await press("ArrowUp");
+  expect(document.activeElement).toBe(document.querySelector("[data-file-filter-clear]"));
+  await press("Escape");
+  expect(trigger.ariaExpanded).toBe("false");
+  expect(getFileFilter("/workspace")).toEqual(notesOnly);
+});
+
 it("keeps types, exact extensions, sorting and subfolder scope independent across workspaces", async () => {
   let data!: ReturnType<typeof useNoteData>;
   function Harness() {
@@ -257,7 +297,8 @@ it("keeps types, exact extensions, sorting and subfolder scope independent acros
   await act(() => data.setFileFilter({ ...allFiles, types: [".ts", ".js"] }));
   expect(ids()).toEqual(["docs/utils.js", child.id]);
   expect(data.getTypeCounts().get(".ts")).toBe(1);
-  expect(data.getTypeCounts().get("text")).toBe(2);
+  expect(data.getTypeCounts().get("code")).toBe(2);
+  expect(data.getTypeCounts().has("plainText")).toBe(false);
   expect(data.foldersWithCount.map((f) => f.noteCount)).toEqual([2, 1]);
   await act(() => useFolderStore.getState().toggleChildren());
   expect(ids()).toEqual(["docs/utils.js"]);

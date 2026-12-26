@@ -345,6 +345,24 @@ async function exercise(window) {
       await wait(selector, element);
       await evaluate(`${element}.click()`);
     };
+    const typeGrid = `Array.from(document.querySelectorAll("[data-file-types] [data-file-type]"), el => {
+      const label = el.querySelector(".truncate");
+      return [el.dataset.fileType, el.offsetLeft, el.offsetTop, label.scrollWidth <= label.clientWidth];
+    })`;
+    await wait("two-column type menu", `${typeGrid}.length === 14`);
+    const positions = await evaluate(typeGrid);
+    assert.equal(new Set(positions.map((item) => item[1])).size, 2);
+    assert.equal(new Set(positions.map((item) => item[2])).size, 7);
+    assert.ok(
+      positions.every((item) => item[3]),
+      "file type labels should fit without truncation"
+    );
+    await choose("[data-file-type=plainText]");
+    await wait("plain text category", `${titles}[0] === "part-1.txt"`);
+    await choose("[data-file-type=image]");
+    await wait("combined categories", `${titles}[0] === "gallery.png" && ${titles}[3] === "part-1.txt"`);
+    assert.deepEqual(await evaluate(typeGrid), positions, "multi-select should keep all menu items in place");
+    assert.equal(await evaluate(listTop), initialTop, "selecting categories should not change the list layout");
     await choose("[data-file-extensions]");
     await wait("text filter icon", `document.querySelector('[data-file-type=".txt"] [data-file-icon="document"]')`);
     await choose('[data-file-type=".txt"]');
