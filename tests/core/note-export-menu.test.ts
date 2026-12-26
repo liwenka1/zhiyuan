@@ -179,29 +179,67 @@ it.each(entries)("keeps editor shortcuts out of keyboard navigation in the %s", 
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("preserves Markdown actions, their order and the terminal toggle in the shared toolbar", async () => {
+const viewItems = () => [...document.querySelectorAll<HTMLElement>('[data-file-more-menu] [role="menuitemcheckbox"]')];
+
+it("keeps frequent Markdown actions in the toolbar and toggles the other views from More", async () => {
   const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-workspace-toolbar] button")];
   const labels = zhEditor.toolbar;
   expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
     labels.preview,
     labels.split,
-    labels.exportPreview,
-    labels.presentation,
     labels.format,
     labels.toc,
-    labels.terminal,
     labels.more
   ]);
   await act(() => buttons[1].click());
   expect(useViewStore.getState().editorMode).toBe("split");
-  await act(() => buttons[6].click());
+  await openMenu("editor toolbar");
+  expect(viewItems().map((item) => item.textContent)).toEqual([
+    labels.exportPreview,
+    labels.presentation,
+    labels.terminal
+  ]);
+  const toggle = async (label: string) => {
+    const item = viewItems().find((el) => el.textContent === label)!;
+    await act(() => item.click());
+    expect(buttons[4].ariaExpanded).toBe("false");
+  };
+  await toggle(labels.exportPreview);
+  expect(useViewStore.getState().previewConfig.exportPreview).toBe(true);
+  expect(buttons[0].ariaPressed).toBe("false");
+  expect(buttons[3].disabled).toBe(true);
+  await openMenu("editor toolbar");
+  expect(viewItems()[0].ariaChecked).toBe("true");
+  await toggle(labels.exportPreview);
+  expect(useViewStore.getState().editorMode).toBe("edit");
+  await openMenu("editor toolbar");
+  await toggle(labels.terminal);
   expect(useViewStore.getState().isTerminalOpen).toBe(true);
-  expect(buttons[6].getAttribute("aria-pressed")).toBe("true");
+  await openMenu("editor toolbar");
+  expect(viewItems()[2].ariaChecked).toBe("true");
+  await toggle(labels.presentation);
+  expect(useViewStore.getState().isPresentationMode).toBe(true);
+  expect(useViewStore.getState().isTerminalOpen).toBe(false);
+  await openMenu("editor toolbar");
+  expect(viewItems()[1].ariaChecked).toBe("true");
+  expect(viewItems()[2].hasAttribute("data-disabled")).toBe(true);
+  await toggle(labels.presentation);
+  expect(useViewStore.getState().isPresentationMode).toBe(false);
+  expect(useNoteStore.getState().editorContent).toBe(draft);
+});
+
+it("keeps the terminal available without offering file actions when there is no active note", async () => {
+  await act(() => useNoteStore.setState({ selectedNoteId: null }));
+  await openMenu("editor toolbar");
+  expect(viewItems().map((item) => item.textContent)).toEqual([zhEditor.toolbar.terminal]);
+  expect(document.querySelector('[data-file-more-menu] [role="menuitem"]')).toBeNull();
+  await act(() => viewItems()[0].click());
+  expect(useViewStore.getState().isTerminalOpen).toBe(true);
 });
 
 it("keeps a pinned outline open for Escape and editor clicks and allows explicit dismissal", async () => {
   const buttons = container.querySelectorAll<HTMLButtonElement>("[data-workspace-toolbar] button");
-  const [split, toc] = [buttons[1], buttons[5]];
+  const [split, toc] = [buttons[1], buttons[3]];
   await act(() => split.click());
   await act(() => toc.click());
   const popup = () => document.querySelector<HTMLElement>('[data-slot="popover-content"]');

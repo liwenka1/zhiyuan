@@ -17,7 +17,7 @@ import {
   Github
 } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
-import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
+import { ContextMenuCheckboxItem, ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { Toggle } from "@/components/ui/toggle";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { TableOfContents } from "./table-of-contents";
@@ -142,7 +142,25 @@ export function EditorToolbar({
     setExclusiveMode(pressed ? "presentation" : "edit");
   };
 
-  const menu = (
+  const viewActions = hasNote && (
+    <>
+      <ContextMenuCheckboxItem
+        checked={exportPreview && !isPresentationMode}
+        onCheckedChange={handleToggleExportPreview}
+        disabled={isPresentationMode}
+        closeOnClick
+      >
+        <FileOutput />
+        {t("toolbar.exportPreview")}
+      </ContextMenuCheckboxItem>
+      <ContextMenuCheckboxItem checked={isPresentationMode} onCheckedChange={handleTogglePresentationMode} closeOnClick>
+        <Presentation />
+        {t("toolbar.presentation")}
+      </ContextMenuCheckboxItem>
+    </>
+  );
+
+  const menu = hasNote && (
     <>
       <ContextMenuItem onClick={handleShowInExplorer}>
         <FolderOpen />
@@ -179,7 +197,7 @@ export function EditorToolbar({
   );
 
   return (
-    <FileToolbar disabled={!hasNote} menu={menu}>
+    <FileToolbar viewActions={viewActions} menu={menu}>
       {/* 预览按钮 */}
       <Toggle
         aria-label={t("toolbar.preview")}
@@ -200,27 +218,6 @@ export function EditorToolbar({
         disabled={!hasNote || isPresentationMode}
       >
         <Columns2 className="size-4" />
-      </Toggle>
-
-      <Toggle
-        aria-label={t("toolbar.exportPreview")}
-        size="icon-sm"
-        pressed={exportPreview && !isPresentationMode}
-        onPressedChange={handleToggleExportPreview}
-        disabled={!hasNote || isPresentationMode}
-      >
-        <FileOutput className="size-4" />
-      </Toggle>
-
-      {/* 演示按钮 */}
-      <Toggle
-        aria-label={t("toolbar.presentation")}
-        size="icon-sm"
-        pressed={isPresentationMode}
-        onPressedChange={handleTogglePresentationMode}
-        disabled={!hasNote}
-      >
-        <Presentation className="size-4" />
       </Toggle>
 
       {/* 格式化按钮 */}

@@ -802,10 +802,12 @@ it("provides exactly the attachment commands for the active file and keeps the c
   const toolbar = host.querySelector("[data-workspace-toolbar]")!;
   expect(toolbar.textContent).not.toContain(video.title);
   const buttons = Array.from(toolbar.querySelectorAll("button"));
-  expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
-    i18n.t("editor:toolbar.terminal"),
-    i18n.t("editor:toolbar.more")
-  ]);
+  expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([i18n.t("editor:toolbar.more")]);
+  await act(() => buttons[0].click());
+  const toggles = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]'));
+  expect(toggles.map((item) => item.textContent)).toEqual([i18n.t("editor:toolbar.terminal")]);
+  await act(() => toggles[0].click());
+  expect(useViewStore.getState().isTerminalOpen).toBe(true);
   const items = [
     ["openInDefaultApp", shellIpc.openPath, video.filePath],
     ["fileView.choose", shellIpc.openWith, video.filePath],
@@ -817,7 +819,7 @@ it("provides exactly the attachment commands for the active file and keeps the c
     ["contextMenu.deleteFile", actions.onDeleteNote, video]
   ] as const;
   for (const [index, [, handler, target]] of items.entries()) {
-    await act(() => buttons[1].click());
+    await act(() => buttons[0].click());
     const commands = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
     expect(commands.map((c) => c.textContent)).toEqual(items.map(([label]) => i18n.t("note:" + label)));
     await act(() => commands[index].click());
@@ -865,7 +867,7 @@ async function showImage(item = picture, width = 1600, height = 1200) {
 it("fits a picture to the available panel, keeps manual zoom on resize and resets for the next file", async () => {
   const { img, resize, buttons, minus, percent, plus, fit } = await showImage();
   expect(buttons.map((b) => b.ariaLabel)).toEqual(
-    ["image.zoomOut", "image.actualSize", "image.zoomIn", "image.fit", "toolbar.terminal", "toolbar.more"].map((key) =>
+    ["image.zoomOut", "image.actualSize", "image.zoomIn", "image.fit", "toolbar.more"].map((key) =>
       i18n.t("editor:" + key)
     )
   );
@@ -889,7 +891,7 @@ it("fits a picture to the available panel, keeps manual zoom on resize and reset
     next.img.dispatchEvent(new Event("error"));
   });
   expect(host.querySelector('[role="status"]')?.textContent).toBe(i18n.t("note:previewFailed"));
-  expect(host.querySelectorAll("[data-workspace-toolbar] button")).toHaveLength(2);
+  expect(host.querySelectorAll("[data-workspace-toolbar] button")).toHaveLength(1);
 });
 
 it("keeps zoom through a watcher refresh of the imported image, but fits a replacement and retries failed loads", async () => {

@@ -105,7 +105,10 @@ async function exercise(window) {
       'Array.from(document.querySelectorAll("button[title], button [title], [role=button][title]"), element => element.getAttribute("title"))'
     );
     assert.deepEqual(nativeHints, [], page + " button titles");
-    // Exercise both the portaled image controls and the shared terminal button past the former hover delay.
+    if (page === "Markdown" || page === "image") {
+      assert.equal(await evaluate(`${toolbar}.querySelectorAll("button").length`), 5, page + " compact toolbar");
+    }
+    // Exercise both the portaled image controls and the shared More button past the former hover delay.
     for (const index of page === "image" ? [3, 4] : [0]) {
       const button = `${toolbar}.querySelectorAll("button")[${index}]`;
       const { x, y } = await center(button);
@@ -149,6 +152,24 @@ async function exercise(window) {
     window.hide();
     await checkToolbar("Markdown");
     const breadcrumbs = 'document.querySelector("[data-file-breadcrumbs]")';
+    const more = 'document.querySelector("[data-file-more-trigger]")';
+    const views = `document.querySelectorAll('[data-file-more-menu] [role="menuitemcheckbox"]')`;
+    const toggleExportPreview = async (checked) => {
+      await evaluate(`${more}.click()`);
+      await wait("Markdown view actions", `${views}.length === 3`);
+      assert.equal(await evaluate(`${views}[0].ariaChecked`), String(checked));
+      await evaluate(`${views}[0].click()`);
+      await wait("More menu dismissed", '!document.querySelector("[data-file-more-menu]")');
+    };
+    await toggleExportPreview(false);
+    const frame = `document.querySelector('iframe[title="export-preview"]')`;
+    await wait("export preview from More", `${frame}?.contentDocument?.body?.textContent.includes("Start")`);
+    await toggleExportPreview(true);
+    // The last export is cached in a hidden frame. Assert the visible panes instead of unmounting.
+    await wait(
+      "return to original editor",
+      `document.querySelector(".cm-content")?.clientWidth > 0 && !document.querySelector("[data-note-preview]")?.clientWidth && ${body}?.includes("# Start")`
+    );
     await checkFileIcon(breadcrumbs, "markdown");
     await checkFileIcon(row("start"), "markdown");
     await drop(list, [article]);
