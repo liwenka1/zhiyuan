@@ -27,6 +27,7 @@ import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-de
 import { SettingsPage, TitleBar } from "@/components/app";
 import { parentFolderId } from "@/lib/workspace-paths";
 import { requestWorkspaceMatch } from "@/features/editor/hooks/use-workspace-match";
+import { CollaborationDialog } from "@/features/collaboration/dialog";
 import { WorkspaceSearch } from "@/components/app/workspace-search";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
 import type { ShortcutId } from "@shared";
@@ -51,6 +52,7 @@ function App(): React.JSX.Element | null {
   const isPresentationMode = useViewStore((state) => state.isPresentationMode);
   const revealFolder = useFolderStore((state) => state.revealFolder);
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
+  const revision = useWorkspaceStore((state) => state.revision);
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading);
   const isOperationPending = useOperationStore((state) => state.fileOperationCount > 0 || state.closeRequestCount > 0);
   const setWorkspacePath = useWorkspaceStore((state) => state.setWorkspacePath);
@@ -334,6 +336,9 @@ function App(): React.JSX.Element | null {
   return (
     <>
       <SaveConflictDialog />
+      {workspacePath && !isWorkspaceLoading && (
+        <CollaborationDialog key={revision} root={workspacePath} revision={revision} />
+      )}
       <MarkdownImportDetailsDialog />
       {/* 工作区：进入演示模式时淡出，退出时淡入 */}
       <motion.div

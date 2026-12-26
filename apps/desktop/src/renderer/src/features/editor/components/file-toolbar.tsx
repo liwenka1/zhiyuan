@@ -1,20 +1,28 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { EllipsisVertical, Terminal } from "lucide-react";
+import { BookOpenCheck, EllipsisVertical, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceToolbar } from "@/components/app/workspace-toolbar";
 import { IconButton } from "@/components/ui/button";
-import { ContextMenuCheckboxItem, ContextMenuContent, ContextMenuSeparator } from "@/components/ui/context-menu";
+import {
+  ContextMenuCheckboxItem,
+  ContextMenuItem,
+  ContextMenuContent,
+  ContextMenuSeparator
+} from "@/components/ui/context-menu";
+import { openReview, useReviewIndicator } from "@/features/collaboration/entry";
 import { useViewStore } from "@/stores";
 
 interface FileToolbarProps {
   children?: ReactNode;
   viewActions?: ReactNode;
   menu: ReactNode;
+  shareNote?: boolean;
 }
 
-export function FileToolbar({ children, viewActions, menu }: FileToolbarProps) {
+export function FileToolbar({ children, viewActions, menu, shareNote = false }: FileToolbarProps) {
   const { t } = useTranslation("editor");
+  const { active, pending } = useReviewIndicator();
   const terminal = useViewStore((state) => state.isTerminalOpen);
   const setTerminal = useViewStore((state) => state.setTerminalOpen);
   const presenting = useViewStore((state) => state.isPresentationMode);
@@ -46,6 +54,13 @@ export function FileToolbar({ children, viewActions, menu }: FileToolbarProps) {
             <Terminal />
             {t("toolbar.terminal")}
           </ContextMenuCheckboxItem>
+          {(shareNote || active) && (
+            <ContextMenuItem data-note-collaboration disabled={presenting} onClick={() => openReview()}>
+              <BookOpenCheck className={active ? "text-primary" : undefined} />
+              {t(active ? "collaboration.review" : "collaboration.title")}
+              {pending > 0 && <span className="text-primary ml-auto text-xs tabular-nums">{pending}</span>}
+            </ContextMenuItem>
+          )}
           {menu && <ContextMenuSeparator />}
           {menu}
         </ContextMenuContent>

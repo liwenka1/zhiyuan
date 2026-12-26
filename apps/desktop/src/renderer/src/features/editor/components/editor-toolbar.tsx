@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { workspaceFileKind } from "@shared/workspace-files";
 import { FileToolbar } from "./file-toolbar";
 import {
   Eye,
@@ -197,7 +198,11 @@ export function EditorToolbar({
   );
 
   return (
-    <FileToolbar viewActions={viewActions} menu={menu}>
+    <FileToolbar
+      viewActions={viewActions}
+      menu={menu}
+      shareNote={!!selectedNote?.filePath && workspaceFileKind(selectedNote.id) === "markdown"}
+    >
       {/* 预览按钮 */}
       <Toggle
         aria-label={t("toolbar.preview")}

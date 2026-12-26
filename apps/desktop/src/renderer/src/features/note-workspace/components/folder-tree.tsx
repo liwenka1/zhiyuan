@@ -1,4 +1,5 @@
 import {
+  BookOpenCheck,
   ChevronRight,
   Folder,
   FolderInput,
@@ -14,6 +15,7 @@ import {
   ListTree
 } from "lucide-react";
 
+import { openReview } from "@/features/collaboration/entry";
 import { MAX_WORKSPACE_DEPTH } from "@shared/workspace-policy";
 import { useFolderTree } from "../hooks/use-folder-tree";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
@@ -376,6 +378,10 @@ export function FolderTree({
                       >
                         <FolderPlus className="size-4" />
                         <span>{t("contextMenu.newChild")}</span>
+                      </ContextMenuItem>
+                      <ContextMenuItem data-collaborate-folder onClick={() => openReview(folder.id)}>
+                        <BookOpenCheck className="size-4" />
+                        <span>{t("editor:collaboration.title")}</span>
                       </ContextMenuItem>
                       <ContextMenuItem onClick={() => onShowFolderInExplorer?.(folder)}>
                         <FolderOpen className="h-4 w-4" />
