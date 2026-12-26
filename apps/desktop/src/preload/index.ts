@@ -1,3 +1,4 @@
+import { collaborationApi } from "./apis/collaboration";
 import { contextBridge } from "electron";
 import { observeNativeFileDrops } from "./apis/workspace";
 import { observeNativeClipboardCopies } from "./apis/export";
@@ -21,6 +22,7 @@ import {
 
 // 聚合所有 API 模块
 const api = {
+  collaboration: collaborationApi,
   theme: themeApi,
   workspace: workspaceApi,
   file: fileApi,

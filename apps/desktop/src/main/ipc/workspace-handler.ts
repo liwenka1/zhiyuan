@@ -35,6 +35,7 @@ import {
 } from "@shared";
 import { isIgnoredWorkspaceDirectory, MAX_WORKSPACE_DEPTH } from "../workspace/policy";
 import { hasExactEntryPath } from "../workspace/exact-entry-path";
+import { registerCollaborationHandlers } from "../collaboration/handlers";
 import { registerWatcherHandlers } from "./watcher-handler";
 import { publicationLeases } from "../github/publication-leases";
 import { findOpenTargetWindow, focusAndSendExternalOpen } from "../external-open";
@@ -307,6 +308,7 @@ export function registerWorkspaceHandlers(): void {
   );
 
   registerWatcherHandlers();
+  registerCollaborationHandlers(getWorkspaceEntryPath);
 
   // 打开文件
   handleAppIpc(
