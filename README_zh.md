@@ -78,6 +78,10 @@
 2. **Write & run**：在同一个界面里继续写作、预览、演示和打开终端
 3. **Ship**：导出为 PDF、HTML、长图，或发布到 GitHub
 
+## Markdown 协作
+
+从文件夹右键菜单或笔记的「更多」中选择「Markdown 协作」，将授权范围内的材料交给 Codex 整理、写稿和校对。在纸鸢逐条查看出处、采纳、拒绝或撤销。参见[安装和使用指南](docs/markdown-collaboration.md)。
+
 ## 界面预览
 
 ### 深色主题

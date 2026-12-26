@@ -78,6 +78,10 @@ Zhiyuan is designed around a simple content loop:
 2. **Write & run**: edit, preview, present and use a terminal in the same workspace
 3. **Ship**: export to PDF, HTML or long image, or publish to GitHub
 
+## Markdown collaboration
+
+Run `pnpm notes:setup` from a trusted checkout with the Codex CLI installed. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Drafts and edits require approval in Zhiyuan. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
+
 ## Screenshots
 
 ### Dark Theme

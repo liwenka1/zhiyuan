@@ -1,0 +1,381 @@
+// Run only against generated notes and an isolated Electron profile. Live model use is opt-in.
+import { app, clipboard, shell } from "electron";
+import {
+  mkdtempSync,
+  mkdirSync,
+  realpathSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  existsSync,
+  renameSync
+} from "node:fs";
+import { once } from "node:events";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+const run = promisify(execFile);
+const root = realpathSync(mkdtempSync(path.join(tmpdir(), "zhiyuan-collab-")));
+const live = process.env.ZHIYUAN_CODEX_LIVE === "1";
+const liveSelection = process.env.ZHIYUAN_CODEX_LIVE === "selection";
+const adapter = fileURLToPath(new URL("../skills/zhiyuan-notes/scripts/zhiyuan.mjs", import.meta.url));
+const workspace = path.join(root, "workspace");
+const folder = path.join(workspace, "调研");
+const start = path.join(workspace, "随记.md");
+const note = path.join(folder, "主张.md");
+const draft = path.join(folder, "提纲.md");
+for (const key of ["appData", "userData", "sessionData", "logs"]) {
+  mkdirSync(path.join(root, key));
+  app.setPath(key, path.join(root, key));
+}
+mkdirSync(folder, { recursive: true });
+mkdirSync(path.join(folder, "访谈"));
+mkdirSync(path.join(root, "client"));
+writeFileSync(start, "# 随记\n\n暂缓开发。其他私密记录只属于本人。");
+const original = "# 方向\n\n先观察两天。\n\n保留原始资料。\n\n[访谈](访谈/一.markdown)\n";
+writeFileSync(note, original);
+writeFileSync(path.join(folder, "个人.md"), "# 私密资料");
+writeFileSync(
+  path.join(folder, "访谈", "一.markdown"),
+  "<!-- web-title: 访谈 -->\n<!-- web-url: https://example.org/test -->\n# 用户访谈\n\n受访者更需要整理本地笔记。"
+);
+writeFileSync(path.join(folder, "其他.txt"), "非笔记不能出现");
+let handoff = "";
+clipboard.writeText = (value) => {
+  handoff = value;
+};
+shell.trashItem = async (file) => {
+  assert.equal(file, draft);
+  renameSync(file, path.join(root, "trashed.md"));
+};
+delete process.env.ELECTRON_RENDERER_URL;
+delete process.env.ZHIYUAN_SMOKE_TEST;
+process.argv = [process.execPath, fileURLToPath(import.meta.url), start];
+app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+async function wait(test, label) {
+  for (let n = 0; n < 160; n++) {
+    if (await test()) return;
+    await delay(50);
+  }
+  throw new Error("Timed out waiting for " + label);
+}
+async function client(task, method, args = {}) {
+  const { stdout } = await run(process.execPath, [adapter, method, task, JSON.stringify(args)], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }
+  });
+  return JSON.parse(stdout).result;
+}
+async function protocol(task) {
+  const proc = spawn(process.execPath, [adapter, "mcp"], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+  let replies = "";
+  proc.stdout.on("data", (chunk) => (replies += chunk));
+  const done = new Promise((resolve) => proc.once("close", resolve));
+  const send = (id, method, params) => proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+  send(1, "initialize", { protocolVersion: "2025-06-18" });
+  send(undefined, "notifications/initialized", {});
+  send(2, "tools/list", {});
+  send(3, "tools/call", { name: "zhiyuan_catalog", arguments: { task } });
+  send(4, "tools/call", { name: "zhiyuan_accept", arguments: { task, id: 1 } });
+  proc.stdin.end();
+  assert.equal(await done, 0);
+  const results = replies
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line).result);
+  assert.equal(results[0].protocolVersion, "2025-06-18");
+  assert.equal(results[1].tools.length, 7);
+  assert.equal(JSON.parse(results[2].content[0].text).count, 2);
+  assert.equal(results[3].isError, true);
+}
+async function liveClient(prompt) {
+  // Only dummy notes. Do not log task keys or model payloads.
+  const proc = spawn("codex", ["exec", "--skip-git-repo-check", "--ephemeral", "--json", "-s", "read-only", "-"], {
+    cwd: path.join(root, "client"),
+    timeout: 175000
+  });
+  let log = "";
+  proc.stdout.on("data", (chunk) => (log += chunk));
+  proc.stderr.resume();
+  proc.stdin.end(prompt);
+  const [code] = await new Promise((resolve, reject) => {
+    proc.once("error", reject);
+    proc.once("close", (...args) => resolve(args));
+  });
+  const events = log
+    .trim()
+    .split("\n")
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        return [];
+      }
+    });
+  const calls = events
+    .filter((e) => e.type === "item.completed" && e.item?.type === "mcp_tool_call")
+    .map((e) => e.item.tool);
+  console.log("Codex process", code, "tools", calls.join(", "));
+  if (!calls.length) console.log("Client summary", events.map((e) => e.item?.type ?? e.type).slice(-12));
+  assert.equal(code, 0);
+  assert.ok(calls.some((t) => t.endsWith("zhiyuan_read")));
+  assert.ok(calls.some((t) => t.endsWith(liveSelection ? "zhiyuan_edit" : "zhiyuan_draft")));
+}
+async function exercise(win) {
+  const web = win.webContents;
+  web.setBackgroundThrottling(false);
+  const js = (expression) => web.executeJavaScript(expression);
+  const find = (selector) => "document.querySelector(" + JSON.stringify(selector) + ")";
+  const has = (selector) => wait(() => js("!!" + find(selector)), selector);
+  const click = async (selector) => {
+    await has(selector);
+    await js(find(selector) + ".click()");
+  };
+  const shot = async (name) => {
+    if (!process.env.ZHIYUAN_SHOTS) return;
+    await delay(350);
+    const image = await web.capturePage();
+    writeFileSync(path.join(process.env.ZHIYUAN_SHOTS, name + ".png"), image.toPNG());
+  };
+  const create = async () => {
+    handoff = "";
+    await click("[data-start-task]");
+    await wait(() => handoff.includes("zhiyuan-notes"), "copied task");
+    await has("[data-copy-task]");
+    return handoff.match(/[0-9a-f]{48}/)[0];
+  };
+  const stop = async () => {
+    await click("[data-stop-task]");
+    await click("[data-confirm-stop]");
+    await wait(() => js("!" + find("[data-collaboration-panel]")), "panel dismissal");
+  };
+  const decide = async (id, decision, state) => {
+    const prefix = "[data-proposal='" + id + "']";
+    await click(prefix + " [data-decision=" + decision + "]");
+    await has(prefix + "[data-state=" + state + "]");
+  };
+  await has(".cm-content");
+  await delay(260);
+  await has('[data-folder-id="调研"]');
+  await js(
+    find('[data-folder-id="调研"]') +
+      '.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,clientX:80,clientY:120,button:2}))'
+  );
+  await click("[data-collaborate-folder]");
+  await has("[data-scope=folder]:checked");
+  await click("[data-check-scope]");
+  await click('[data-shared-note="调研/个人.md"]');
+  await shot("notes");
+  await click("[data-check-scope]");
+  if (live) {
+    const goal =
+      "这是隔离笔记的集成测试。请使用已安装的纸鸢 MCP 工具查目录、搜索笔记、读取两份材料、核对链接；据此提交一篇名为调研结论.md 的短文草稿，引用两份原文（正文要有两条相对链接，提交的 sources 也要包含这两份资料的真实行引用），并提议把主张笔记中的先观察两天。改为先试用两天。最后核对审阅状态。不要执行终端命令或其他工具。";
+    await js(
+      "(el=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el," +
+        JSON.stringify(goal) +
+        ");el.dispatchEvent(new Event('input',{bubbles:true}))})(" +
+        find("[data-note-goal]") +
+        ")"
+    );
+  }
+  await shot("scope");
+  const task = await create();
+  const call = (method, args) => client(task, method, args);
+  const catalog = await call("catalog");
+  assert.equal(catalog.count, 2);
+  const main = catalog.items.find((row) => row.file === "调研/主张.md");
+  const interview = catalog.items.find((row) => row.source.kind === "web");
+  assert.ok(main && interview);
+  assert.equal((await call("search", { query: "私密" })).items.length, 0);
+  assert.equal((await call("inspect", { ref: main.ref })).links[0].target, interview.ref);
+  assert.equal((await call("read", { ref: interview.ref, line: 5 })).text, "受访者更需要整理本地笔记。");
+  await protocol(task);
+  console.log("Passed scoped folder, clipboard, nested Markdown, sources, CLI and MCP handshake.");
+  if (live) {
+    await liveClient(handoff);
+    const result = await call("status");
+    assert.ok(result.proposals.every((p) => p.state === "pending"));
+    const article = result.proposals.find((p) => p.file === "调研/调研结论.md");
+    const edit = result.proposals.find((p) => p.file === "调研/主张.md");
+    assert.ok(article && edit);
+    await has("[data-proposal='" + article.id + "'] summary");
+    const receipt = await js(
+      "window.api.collaboration.get().then(({value})=>value.proposals.map(s=>({id:s.id, sources:s.citations.map(c=>c.file)})))"
+    );
+    assert.equal(new Set(receipt.find((p) => p.id === article.id).sources).size, 2);
+    await shot("live");
+    assert.equal(readFileSync(note, "utf8"), original);
+    assert.ok(!existsSync(path.join(folder, "调研结论.md")));
+    await decide(article.id, "accept", "accepted");
+    await decide(edit.id, "accept", "accepted");
+    assert.ok(readFileSync(note, "utf8").includes("先试用两天。"));
+    const row = (await call("catalog")).items.find((r) => r.file === article.file);
+    const links = (await call("inspect", { ref: row.ref })).links;
+    assert.equal(new Set(links.map((l) => l.target)).size, 2);
+    assert.ok(links.every((l) => l.target));
+    assert.equal((await call("search", { query: "先试用" })).items.length >= 1, true);
+    await decide(edit.id, "undo", "undone");
+    assert.equal(readFileSync(note, "utf8"), original);
+    await stop();
+    console.log("Live Codex draft, edit, citations, approval, reread, verified links and undo passed.");
+    return;
+  }
+  const sources = [{ ref: interview.ref, version: 1, line: 5 }];
+  const edit = (original, text) =>
+    call("edit", { ref: main.ref, version: 1, original, text, reason: "明确试用方式", sources });
+  await call("draft", {
+    name: "提纲.md",
+    text: "# 资料目录\n\n- [方向](主张.md)\n- [用户访谈](访谈/一.markdown)",
+    reason: "按主题归集材料，保留原始出处。",
+    sources
+  });
+  await edit("先观察两天。", "先试用两天。");
+  await edit("保留原始资料。", "保留笔记原文。");
+  await edit("方向", "备选方向");
+  assert.ok(!existsSync(draft));
+  assert.equal(readFileSync(note, "utf8"), original);
+  await has("[data-proposal='4']");
+  const newWindow = once(app, "browser-window-created");
+  assert.equal((await js("window.api.window.newWindow()")).ok, true);
+  const [, other] = await newWindow;
+  other.setFocusable(false);
+  other.setIgnoreMouseEvents(true);
+  other.setOpacity(0);
+  other.webContents.setBackgroundThrottling(false);
+  if (other.webContents.isLoading()) await once(other.webContents, "did-finish-load");
+  const foreign = (code) => other.webContents.executeJavaScript(code);
+  await wait(() => foreign("!!window.api?.collaboration"), "second window");
+  assert.equal(await foreign("window.api.collaboration.get().then(r=>r.value)"), null);
+  const unauthorized = await foreign(
+    "window.api.collaboration.decide(" + JSON.stringify({ task, id: 1, decision: "accept" }) + ")"
+  );
+  assert.equal(unauthorized.ok, false);
+  assert.ok(!existsSync(draft));
+  other.destroy();
+  console.log("Second window cannot inspect or accept another window's proposals.");
+  await click("article summary");
+  await shot("review");
+  await decide(1, "accept", "accepted");
+  assert.ok(existsSync(draft));
+  await decide(4, "reject", "rejected");
+  await decide(2, "accept", "accepted");
+  await decide(3, "accept", "accepted");
+  assert.equal((await call("search", { query: "试用" })).items.length, 1);
+  const result = await call("catalog");
+  const created = result.items.find((r) => r.file === "调研/提纲.md");
+  assert.equal((await call("inspect", { ref: created.ref })).links.length, 2);
+  await decide(3, "undo", "undone");
+  await decide(2, "undo", "undone");
+  await decide(1, "undo", "undone");
+  assert.equal(readFileSync(note, "utf8"), original);
+  assert.ok(!existsSync(draft));
+  const current = (await call("catalog")).items.find((r) => r.ref === main.ref);
+  await call("edit", {
+    ref: main.ref,
+    version: current.version,
+    original: "方向",
+    text: "待定",
+    reason: "验证版本",
+    sources
+  });
+  writeFileSync(note, "用户的新修改");
+  await click("[data-proposal='5'] [data-decision=accept]");
+  await has("[data-collaboration-panel] [role=alert]");
+  assert.equal(readFileSync(note, "utf8"), "用户的新修改");
+  await stop();
+  await assert.rejects(() => call("status"));
+  await click("[data-file-more-trigger]");
+  await click("[data-note-collaboration]");
+  await has("[data-scope=note]:checked");
+  const next = await create();
+  assert.equal((await client(next, "catalog")).count, 1);
+  assert.equal((await js("window.api.workspace.beginSwitch(null)")).ok, true);
+  await assert.rejects(() => client(next, "status"));
+  await wait(() => js("!" + find("[data-collaboration-panel]")), "workspace switch revocation");
+  console.log("Workspace change immediately revoked the previous task.");
+  const editor = 'document.querySelector("[data-active-note] .cm-content").cmTile.root.view';
+  await js("(" + editor + ").dispatch({selection:{anchor:6,head:10}})");
+  await click("[data-file-more-trigger]");
+  await click("[data-note-collaboration]");
+  await has("[data-scope=selection]:checked");
+  await click("[data-check-scope]");
+  await click('[data-shared-note="调研/访谈/一.markdown"]');
+  await shot("selection");
+  const excerpt = await create();
+  const selectedCatalog = await client(excerpt, "catalog");
+  assert.equal(selectedCatalog.count, 2);
+  assert.equal(selectedCatalog.targetFile, "随记.md");
+  const evidence = selectedCatalog.items.find((item) => item.readOnly);
+  assert.equal(evidence.file, "调研/访谈/一.markdown");
+  assert.equal((await client(excerpt, "read", { ref: evidence.ref, line: 5 })).text, "受访者更需要整理本地笔记。");
+  await assert.rejects(() =>
+    client(excerpt, "edit", {
+      ref: evidence.ref,
+      version: 1,
+      original: "用户访谈",
+      text: "越权改写",
+      reason: "验证只读权限",
+      sources: []
+    })
+  );
+  const selected = (await client(excerpt, "read", { ref: "n1" })).text;
+  assert.equal(selected, readFileSync(start, "utf8").slice(6, 10));
+  assert.equal((await client(excerpt, "search", { query: "私密" })).items.length, 0);
+  if (liveSelection) {
+    await liveClient(
+      handoff.split("\n")[0] +
+        "\n这是一次隔离笔记的选区协作验收。请用纸鸢 MCP 工具核对当前选区和只读参考资料，用一条修改建议将选区原文替换为“先做访谈”这四个字，不加标点。引用参考笔记里的受访者需求作为出处。不要创建新稿或使用其他工具。"
+    );
+    const result = await js("window.api.collaboration.get().then(r=>r.value.proposals)");
+    assert.equal(result.length, 1);
+    assert.equal(result[0].file, selectedCatalog.targetFile);
+    assert.ok(result[0].citations.some((c) => c.file === evidence.file && c.line === 5));
+    await click("article summary");
+    await shot("edit");
+  } else
+    await client(excerpt, "edit", {
+      ref: "n1",
+      version: 1,
+      original: selected,
+      text: "先做访谈",
+      reason: "选区测试",
+      sources: [{ ref: evidence.ref, version: evidence.version, line: 5 }]
+    });
+  await decide(1, "accept", "accepted");
+  assert.equal(readFileSync(start, "utf8"), "# 随记\n\n先做访谈。其他私密记录只属于本人。");
+  await wait(() => js(editor + '.state.doc.toString().includes("先做访谈")'), "editor refresh");
+  await decide(1, "undo", "undone");
+  await wait(() => js(editor + '.state.doc.toString().includes("暂缓开发")'), "editor undo");
+  web.reload();
+  await wait(async () => {
+    try {
+      await client(excerpt, "status");
+      return false;
+    } catch {
+      return true;
+    }
+  }, "reload revocation");
+  console.log(
+    "Passed review, individual acceptance, rejection, multiple edits, index refresh, undo, disk conflict, revocation and editor menu."
+  );
+}
+function fail(error) {
+  console.error(
+    String(error.stack ?? error)
+      .replace(/[0-9a-f]{48}/g, "<key>")
+      .slice(0, 1100)
+  );
+  app.exit(1);
+}
+setTimeout(() => fail(new Error("Timed out")), live || liveSelection ? 210000 : 45000).unref();
+app.once("browser-window-created", (_event, win) => {
+  win.setIgnoreMouseEvents(true);
+  win.setFocusable(false);
+  win.setOpacity(0);
+  win.setSize(1000, 620);
+  win.webContents.once("did-finish-load", () => exercise(win).then(() => app.quit(), fail));
+});
+await import("../apps/desktop/out/main/index.js");

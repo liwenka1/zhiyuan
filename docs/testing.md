@@ -20,6 +20,8 @@ CI 在构建前执行类型检查、Lint、格式检查、核心安全测试、�
 
 当前仍需要后续补充跨平台完整流程 E2E；CI 图形冒烟在 Linux `xvfb` 下覆盖临时笔记打开和编辑保存，不能代替三平台真机交互验收。
 
+构建后运行 `pnpm smoke:collaboration`，验证隔离工作区中的 Markdown 授权、检索、提交建议、逐项审阅、撤销、冲突保护和撤销授权。真实模型验收需单独启用，详见[笔记协作](markdown-collaboration.md)。
+
 ## 桌面端发版
 
 在 GitHub Actions 的 **Release Desktop App** 中选择 `main`，点击 **Run workflow**。版本号可以留空。
