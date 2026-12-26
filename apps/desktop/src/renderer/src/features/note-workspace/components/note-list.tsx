@@ -32,8 +32,8 @@ import { toast } from "sonner";
 import { useFileListLayout } from "../hooks/use-file-list-preferences";
 import { defaultFileSort, type FileSort } from "../lib/file-sort";
 import { FileSortMenu } from "./file-sort-menu";
-import { FileFilterMenu, type FileFilterMenuProps } from "./file-filter-menu";
-import { allFiles, onlyMarkdown } from "@/lib/file-filter";
+import { FileFilterMenu, FileFilterSummary, type FileFilterMenuProps } from "./file-filter-menu";
+import { onlyMarkdown } from "@/lib/file-filter";
 
 interface Note {
   id: string;
@@ -175,6 +175,7 @@ export function NoteList({
     (state) => !!folderId && state.folders.some((item) => item.id.startsWith(`${folderId}/`))
   );
   const rootRef = useRef<HTMLDivElement>(null);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const dragOutSessionRef = useRef<{
@@ -292,7 +293,11 @@ export function NoteList({
       const isContextMenuInteraction = !!targetElement?.closest('[data-slot^="context-menu"]');
       if (isContextMenuInteraction) return;
       if (target && root.contains(target)) {
-        if (targetElement?.closest('[data-note-item="true"], [data-file-sort-trigger], [data-file-filter-trigger]'))
+        if (
+          targetElement?.closest(
+            '[data-note-item="true"], [data-file-sort-trigger], [data-file-filter-trigger], [data-file-filter-summary]'
+          )
+        )
           return;
       }
       onSelectionChange?.({ noteIds: [], anchorId: null });
@@ -426,7 +431,7 @@ export function NoteList({
         {onFileSortChange && (
           <FileSortMenu sort={fileSort} onChange={onFileSortChange} layout={layout} onLayoutChange={setLayout} />
         )}
-        {filter && <FileFilterMenu {...filter} />}
+        {filter && <FileFilterMenu ref={filterTriggerRef} {...filter} />}
         <Button
           variant="ghost"
           size="sm"
@@ -447,6 +452,16 @@ export function NoteList({
         </Button>
       </div>
 
+      {filter && (
+        <FileFilterSummary
+          value={filter.value}
+          onChange={(value) => {
+            filterTriggerRef.current?.focus({ preventScroll: true });
+            filter.onChange(value);
+          }}
+        />
+      )}
+
       {/* 笔记列表 */}
       <div className="relative flex-1 overflow-hidden">
         <ScrollArea className="h-full overflow-hidden" viewportRef={parentRef}>
@@ -459,12 +474,7 @@ export function NoteList({
             >
               <Inbox className="mb-3 h-10 w-10 opacity-20" />
               {filter?.hasHiddenFiles ? (
-                <>
-                  <p className="text-sm font-medium">{t("filter.noMatches")}</p>
-                  <Button variant="link" size="sm" onClick={() => filter.onChange(allFiles)}>
-                    {t("filter.clear")}
-                  </Button>
-                </>
+                <p className="text-sm font-medium">{t("filter.noMatches")}</p>
               ) : (
                 <>
                   <p className="text-sm font-medium">{t(notesOnly ? "emptyState.noNotes" : "emptyState.noFiles")}</p>

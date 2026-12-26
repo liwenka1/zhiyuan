@@ -8,7 +8,7 @@ import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
-import { getFileFilter } from "@/stores/use-file-filter";
+import { getFileFilter, setFileFilter } from "@/stores/use-file-filter";
 import { allFiles, notesOnly } from "@/lib/file-filter";
 import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
@@ -178,6 +178,7 @@ it("combines list filters, updates counts and clears empty results without openi
   await act(() => root.render(createElement(TestList)));
   const trigger = host.querySelector<HTMLButtonElement>("[data-file-filter-trigger]")!;
   const counts = () => host.querySelector("section")!.dataset.counts;
+  const summary = () => host.querySelector("[data-file-filter-summary] [role=status]")?.textContent;
   const click = async (selector: string) =>
     act(() => {
       const button = document.querySelector<HTMLElement>(selector)!;
@@ -187,12 +188,14 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(trigger.ariaLabel).toBe(i18n.t("note:filter.label"));
   expect(trigger.nextElementSibling?.getAttribute("aria-label")).toBe(i18n.t("note:createFromUrl"));
   expect(counts()).toBe("1/1");
+  expect(summary()).toBe(i18n.t("note:filter.markdown"));
   expect(host.textContent).not.toContain("guide.pdf");
   await click("[data-file-filter-trigger]");
   expect(document.querySelector("[data-file-type=markdown]")?.ariaChecked).toBe("true");
   expect(document.querySelector('[data-file-type=markdown] [data-file-icon="markdown"]')).not.toBeNull();
   expect(onSelectionChange).not.toHaveBeenCalled();
   await click("[data-file-type=all]");
+  expect(summary()).toBeUndefined();
   expect(counts()).toBe("3/4");
   const rows = host.querySelectorAll("[data-note-item]");
   expect(rows[0].querySelector('[data-file-icon="image"]')).not.toBeNull();
@@ -204,6 +207,7 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(counts()).toBe("2/2");
   expect(getFileFilter("/workspace").types).toEqual(["document", "image"]);
   await click("[data-file-pinned]");
+  expect(summary()).toBe(["document", "image", "pinnedOnly"].map((name) => i18n.t("note:filter." + name)).join(" · "));
   expect(counts()).toBe("0/0");
   expect(host.textContent).toContain(i18n.t("note:filter.noMatches"));
   await act(() => {
@@ -213,11 +217,18 @@ it("combines list filters, updates counts and clears empty results without openi
   });
   expect(trigger.ariaExpanded).toBe("false");
   expect(onSelectionChange).not.toHaveBeenCalled();
-  await act(() =>
-    Array.from(host.querySelectorAll("button"))
-      .find((el) => el.textContent === i18n.t("note:filter.clear"))!
-      .click()
+  await act(() => setFileFilter("/workspace", { types: [".pdf", ".txt", ".md"], modified: "week", pinnedOnly: true }));
+  expect(summary()).toBe(
+    [".pdf", ".txt", ".md", i18n.t("note:filter.week"), i18n.t("note:filter.pinnedOnly")].join(" · ")
   );
+  const visible = host.querySelector("[data-file-filter-summary] [aria-hidden]")!;
+  expect(visible.textContent).toContain("+2");
+  expect(visible.textContent).toContain(i18n.t("note:filter.week"));
+  expect(host.querySelector("[data-file-filter-reset]")?.ariaLabel).toBe(i18n.t("note:filter.clear"));
+  await click("[data-file-filter-reset]");
+  expect(document.activeElement).toBe(trigger);
+  expect(onSelectionChange).not.toHaveBeenCalled();
+  expect(summary()).toBeUndefined();
   expect(counts()).toBe("3/4");
   expect(getFileFilter("/workspace")).toEqual(allFiles);
   expect(trigger.hasAttribute("data-filtered")).toBe(false);

@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
-import { Funnel } from "lucide-react";
-import { useMemo } from "react";
+import { Funnel, Pin, X } from "lucide-react";
+import { useMemo, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "@/components/app/workspace-file-icon";
 import { IconButton } from "@/components/ui/button";
@@ -31,6 +31,51 @@ export interface FileFilterMenuProps {
   value: FileFilter;
   onChange: (value: FileFilter) => void;
   getTypeCounts: () => Map<FileType, number>;
+}
+
+export function FileFilterSummary({ value, onChange }: Pick<FileFilterMenuProps, "value" | "onChange">) {
+  const { t } = useTranslation("note");
+  if (!hasFileFilter(value)) return null;
+  const types = value.types.map((type) => (type.startsWith(".") ? type : t(`filter.${type}`)));
+  const range = value.modified !== "any" ? t(`filter.${value.modified}`) : null;
+  const visibleTypes = types.slice(0, range || value.pinnedOnly ? 1 : 2);
+  const remaining = types.length - visibleTypes.length;
+
+  return (
+    <div
+      data-file-filter-summary
+      className="bg-selection text-primary mx-2 mb-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md pr-0.5 pl-2.5 text-xs"
+    >
+      <span role="status" className="sr-only">
+        {[...types, range, value.pinnedOnly && t("filter.pinnedOnly")].filter(Boolean).join(" · ")}
+      </span>
+      <div aria-hidden className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap">
+        {visibleTypes.length > 0 && <span className="truncate">{visibleTypes.join(" / ")}</span>}
+        {remaining > 0 && <span>+{remaining}</span>}
+        {visibleTypes.length > 0 && range && <span>·</span>}
+        {range && <span>{range}</span>}
+        {value.pinnedOnly &&
+          (visibleTypes.length || range ? (
+            <>
+              <span>·</span>
+              <Pin className="size-3 shrink-0" />
+              <span className="@max-[280px]/notes:hidden">{t("filter.pinnedOnly")}</span>
+            </>
+          ) : (
+            <span>{t("filter.pinnedOnly")}</span>
+          ))}
+      </div>
+      <button
+        type="button"
+        data-file-filter-reset
+        aria-label={t("filter.clear")}
+        className="hover:bg-primary/10 focus-visible:ring-ring flex size-6 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-1"
+        onClick={() => onChange(allFiles)}
+      >
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
 }
 
 function TypeOptions({ value, onChange, getTypeCounts }: FileFilterMenuProps) {
@@ -80,13 +125,14 @@ function TypeOptions({ value, onChange, getTypeCounts }: FileFilterMenuProps) {
   );
 }
 
-export function FileFilterMenu(props: FileFilterMenuProps) {
+export function FileFilterMenu({ ref, ...props }: FileFilterMenuProps & { ref?: Ref<HTMLButtonElement> }) {
   const { value, onChange } = props;
   const { t } = useTranslation("note");
   const active = hasFileFilter(value);
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger
+        ref={ref}
         data-file-filter-trigger
         data-filtered={active || undefined}
         aria-label={t("filter.label")}

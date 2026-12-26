@@ -328,6 +328,11 @@ async function exercise(window) {
     await wait("first sorted text file", `${viewport}.scrollTop === 0 && ${titles}[0] === "part-1.txt"`);
     await choose('[data-file-type=".png"]');
     await wait("extension union", `${titles}[0] === "gallery.png" && ${titles}[3] === "part-1.txt"`);
+    const summary = 'document.querySelector("[data-file-filter-summary]")';
+    await wait(
+      "visible extension summary",
+      `${summary}?.innerText.includes(".txt") && ${summary}.innerText.includes(".png")`
+    );
     await web.debugger.sendCommand("Input.dispatchKeyEvent", {
       type: "keyDown",
       key: "Escape",
@@ -338,6 +343,19 @@ async function exercise(window) {
     await wait("no matching pinned items", `!document.querySelector("[data-note-item]")`);
     await choose("[data-file-filter-clear]");
     await wait("clear preserves sort", `${titles}[0] === "article" && ${titles}[4] === "part-1.txt"`);
+    await wait("hidden summary", `!${summary}`);
+    await evaluate(`${filter}.click()`);
+    await choose("[data-file-type=image]");
+    await evaluate(`${filter}.click()`);
+    await wait(
+      "closed menu with active filter",
+      `!${titles}.includes("article") && ${summary} && !document.querySelector("[data-file-filter-menu]")`
+    );
+    await choose("[data-file-filter-reset]");
+    await wait(
+      "quick reset preserves sort",
+      `!${summary} && ${titles}[0] === "article" && ${titles}[4] === "part-1.txt"`
+    );
     assert.ok(await evaluate(`${body}.includes("# Article")`), "filtering must preserve the open draft");
   } finally {
     web.debugger.detach();
