@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { allFiles, notesOnly, parseFileFilter, type FileFilter } from "@/lib/file-filter";
 import { normalizeWorkspacePath } from "@/lib/workspace-paths";
 import { useViewStore } from "./use-view-store";
@@ -66,30 +66,4 @@ export function useFileFilter(path: string | null) {
   const raw = useSyncExternalStore(source.subscribe, source.getSnapshot);
   const legacy = useViewStore((state) => state.showOtherFiles);
   return useMemo(() => parseFileFilter(raw, legacy ? allFiles : notesOnly), [raw, legacy]);
-}
-
-function localDay() {
-  return new Date().setHours(0, 0, 0, 0);
-}
-
-// 保持长时间打开的列表跨日更新，唤醒应用时也校准一次。
-export function useLocalDay(active: boolean) {
-  const [day, setDay] = useState(localDay);
-  useEffect(() => {
-    if (!active) return;
-    let timer: number;
-    const refresh = () => {
-      window.clearTimeout(timer);
-      setDay(localDay());
-      const midnight = new Date().setHours(24, 0, 0, 0);
-      timer = window.setTimeout(refresh, midnight - Date.now());
-    };
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      window.clearTimeout(timer);
-    };
-  }, [active]);
-  return day;
 }

@@ -464,6 +464,42 @@ it("groups sort and layout choices and keeps selections, icons and sorting when 
   });
 });
 
+it("updates local file dates at midnight, on wake and when switching languages", async () => {
+  const language = i18n.language;
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    vi.setSystemTime(new Date(2025, 11, 31, 23, 59, 59));
+    await i18n.changeLanguage("zh");
+    const notes = [
+      { ...draft, updatedAt: new Date(2025, 11, 31, 9, 5).toISOString() },
+      { ...pdf, updatedAt: new Date(2025, 11, 30, 0, 2).toISOString() },
+      { ...picture, updatedAt: new Date(2025, 7, 12, 17, 30).toISOString() },
+      { ...file("broken.txt"), updatedAt: "invalid" },
+      { ...file("empty.md"), updatedAt: undefined }
+    ];
+    const labels = () => [...host.querySelectorAll("time")].map((element) => element.textContent);
+    await act(() => root.render(createElement(NoteList, { notes })));
+    expect(labels()).toEqual(["09:05", "昨天 00:02", "8月12日"]);
+    expect(host.querySelector("time")?.dateTime).toBe(notes[0].updatedAt);
+    expect(host.querySelector("time")?.hasAttribute("title")).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(labels()).toEqual(["昨天 09:05", "2025年12月30日", "2025年8月12日"]);
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+    expect(labels()).toEqual(["Yesterday 09:05", "Dec 30, 2025", "Aug 12, 2025"]);
+    vi.setSystemTime(new Date(2026, 0, 3, 10));
+    await act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(labels()[0]).toBe("Dec 31, 2025");
+  } finally {
+    await act(() => root.render(null));
+    vi.useRealTimers();
+    await i18n.changeLanguage(language);
+  }
+});
+
 it("remembers list layout per workspace and syncs only its own key without changing sort", async () => {
   const onFileSortChange = vi.fn();
   const notes = [{ ...draft, isPinned: true }, pdf];

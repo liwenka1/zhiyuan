@@ -1,6 +1,7 @@
 {
   "directOnly": "仅当前层",
   "includeChildren": "含子目录",
+  "yesterday": "昨天",
   "sort": {
     "label": "排序与显示",
     "field": "排序依据",

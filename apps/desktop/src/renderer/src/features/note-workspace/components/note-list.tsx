@@ -16,7 +16,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger
 } from "@/components/ui/context-menu";
-import { cn, formatDateTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
 import { useFolderStore, useNoteStore, useWorkspaceStore } from "@/stores";
@@ -30,6 +30,8 @@ import {
 import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 import { useFileListLayout } from "../hooks/use-file-list-preferences";
+import { useLocalDay } from "../hooks/use-local-day";
+import { createFileDateFormatter } from "../lib/file-date";
 import { defaultFileSort, type FileSort } from "../lib/file-sort";
 import { FileSortMenu } from "./file-sort-menu";
 import { FileFilterMenu, FileFilterSummary, type FileFilterMenuProps } from "./file-filter-menu";
@@ -162,10 +164,15 @@ export function NoteList({
   onSelectionChange,
   ...fileActions
 }: NoteListProps) {
-  const { t } = useTranslation("note");
+  const { t, i18n } = useTranslation("note");
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const { layout, setLayout } = useFileListLayout(workspacePath);
   const compact = layout === "compact";
+  const today = useLocalDay(!compact);
+  const formatDate = useMemo(
+    () => (compact ? null : createFileDateFormatter(today, i18n.language, t("yesterday"))),
+    [compact, today, i18n.language, t]
+  );
   const rowHeight = compact ? 36 : 55;
   const notesOnly = !filter || onlyMarkdown(filter.value);
   const folderId = useFolderStore((state) => state.selectedFolderId);
@@ -500,8 +507,8 @@ export function NoteList({
                 const pin = note.isPinned && (
                   <Pin className={cn("size-3", isSelected ? "text-highlight" : "text-highlight/70")} />
                 );
-                const time = compact ? undefined : note[timeField];
-                const displayTime = time && Number.isFinite(Date.parse(time)) ? time : undefined;
+                const time = note[timeField];
+                const displayTime = time && formatDate?.(time);
                 const hasAttachments = contextSelectedIds.some(isAttachment);
                 const contextHasUnpinned =
                   !hasAttachments && contextSelectedIds.some((id) => !notesById.get(id)?.isPinned);
@@ -547,8 +554,8 @@ export function NoteList({
                           )}
                           description={
                             displayTime && (
-                              <time dateTime={displayTime} aria-description={t(`sort.${timeField}`)}>
-                                {formatDateTime(displayTime)}
+                              <time dateTime={time} aria-description={t(`sort.${timeField}`)}>
+                                {displayTime}
                               </time>
                             )
                           }

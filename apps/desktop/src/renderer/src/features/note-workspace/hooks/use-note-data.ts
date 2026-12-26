@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { countFileTypes, filterFileMetadata, fileTypeMatcher, type FileFilter } from "@/lib/file-filter";
-import { setFileFilter, useFileFilter, useLocalDay } from "@/stores/use-file-filter";
+import { setFileFilter, useFileFilter } from "@/stores/use-file-filter";
+import { useLocalDay } from "./use-local-day";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { inFolder, parentFolderId } from "@/lib/workspace-paths";
 import { useFileSort } from "./use-file-list-preferences";

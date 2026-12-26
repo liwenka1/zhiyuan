@@ -1,6 +1,7 @@
 {
   "directOnly": "This folder",
   "includeChildren": "Subfolders",
+  "yesterday": "Yesterday",
   "sort": {
     "label": "Sort and display",
     "field": "Sort by",
