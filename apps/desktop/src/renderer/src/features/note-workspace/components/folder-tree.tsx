@@ -56,6 +56,7 @@ function DroppableFolderRow({
   expanded,
   onToggleFolder,
   isSelected,
+  hiddenSelection,
   onSelectFolder,
   onRevealFolder,
   onOpenImportedNote,
@@ -72,6 +73,7 @@ function DroppableFolderRow({
   expanded?: boolean;
   onToggleFolder?: (id: string, recursive?: boolean) => void;
   isSelected: boolean;
+  hiddenSelection?: string;
   onSelectFolder: () => void;
   onRevealFolder?: FolderTreeProps["onRevealFolder"];
   onOpenImportedNote?: FolderTreeProps["onOpenImportedNote"];
@@ -148,9 +150,16 @@ function DroppableFolderRow({
         aria-current={isSelected || undefined}
         data-folder-id={folderId ?? ""}
         data-selected-folder={isSelected || undefined}
+        data-contains-selection={hiddenSelection ? true : undefined}
         data-file-drop-hover={isFileDropHover || undefined}
         aria-label={destinationHint}
-        aria-description={folderId?.includes("/") ? folderId : undefined}
+        aria-description={
+          hiddenSelection
+            ? t("containsSelection", { name: hiddenSelection })
+            : folderId?.includes("/")
+              ? folderId
+              : undefined
+        }
         selected={isSelected}
         muted={!isSelected}
         className={cn(
@@ -158,6 +167,10 @@ function DroppableFolderRow({
           "h-9 gap-1.5 pr-2 @max-[160px]/folders:gap-1 @max-[160px]/folders:pr-1",
           isDragging && "opacity-45",
           (isOver || isFileDropHover) && "bg-selection ring-ring ring-1 ring-inset"
+        )}
+        leadingClassName={cn(
+          !destinationHint && (isSelected || hiddenSelection) && "text-primary",
+          !destinationHint && hiddenSelection && !folder?.isRss && "[&>svg]:fill-primary/15"
         )}
         leading={destinationHint ? <FolderInput aria-hidden className="h-4 w-4 shrink-0" /> : leading}
         label={destinationHint ? destinationName : label}
@@ -303,6 +316,9 @@ export function FolderTree({
               const folder = rows[index];
               const isSelected = selectedFolderId === folder.id;
               const isOpen = byParent.has(folder.id) && expanded.has(folder.id);
+              // 只标记可见的折叠祖先，选中项和文件列表仍然属于原目录。
+              const hiddenSelection =
+                !isOpen && selectedFolderId?.startsWith(folder.id + "/") ? selectedFolderId : undefined;
               return (
                 <div
                   key={folder.id}
@@ -331,6 +347,7 @@ export function FolderTree({
                         expanded={isOpen}
                         onToggleFolder={byParent.has(folder.id) ? toggle : undefined}
                         isSelected={isSelected}
+                        hiddenSelection={hiddenSelection}
                         onSelectFolder={() => onSelectFolder?.(folder.id)}
                         onRevealFolder={onRevealFolder}
                         onOpenImportedNote={onOpenImportedNote}

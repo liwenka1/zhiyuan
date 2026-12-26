@@ -181,3 +181,45 @@ it("selects with the row, toggles only with the arrow and recurses with Alt+arro
     vi.unstubAllGlobals();
   }
 });
+
+it("marks only the visible collapsed ancestor and never changes the selected folder", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const onSelectFolder = vi.fn();
+  const row = (id: string) => container.querySelector<HTMLButtonElement>(`[data-folder-id="${id}"]`)!;
+  const toggle = (id: string) =>
+    act(() => row(id).parentElement!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+  const marked = () =>
+    Array.from(container.querySelectorAll<HTMLElement>("[data-contains-selection]"), (item) => item.dataset.folderId);
+  const folders = ["a", "a/b", "a/b/c", "a/bb", "a/bb/c", "other"].map((id) => ({ id, name: id.split("/").at(-1)! }));
+  const render = (selectedFolderId: string | null) =>
+    act(() =>
+      root.render(createElement(FolderTree, { settingsButton: null, folders, selectedFolderId, onSelectFolder }))
+    );
+  try {
+    await render("a/bb/c");
+    expect(marked()).toEqual([]);
+    expect(row("a/bb/c").getAttribute("aria-current")).toBe("true");
+    await toggle("a/bb");
+    expect(marked()).toEqual(["a/bb"]);
+    expect(row("a/bb").getAttribute("aria-description")).toContain("a/bb/c");
+    expect(container.querySelector("[aria-current=true]")).toBeNull();
+    await toggle("a");
+    expect(marked()).toEqual(["a"]);
+    await toggle("a");
+    expect(marked()).toEqual(["a/bb"]);
+    await toggle("a/bb");
+    expect(marked()).toEqual([]);
+    expect(row("a/bb/c").getAttribute("aria-current")).toBe("true");
+    await toggle("a");
+    await render(null);
+    expect(marked()).toEqual([]);
+    expect(row("").getAttribute("aria-current")).toBe("true");
+    expect(onSelectFolder).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});

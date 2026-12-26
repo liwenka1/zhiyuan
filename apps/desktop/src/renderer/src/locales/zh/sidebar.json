@@ -2,6 +2,7 @@
   "depthLimit": "目录最多支持 {{count}} 层",
   "expand": "展开 {{name}}",
   "collapse": "收起 {{name}}",
+  "containsSelection": "当前选中的文件夹在此目录下，路径为 {{name}}",
   "allFiles": "全部文件",
   "allNotes": "全部笔记",
   "workspaceRoot": "工作区根目录",

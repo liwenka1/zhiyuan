@@ -2,6 +2,7 @@
   "depthLimit": "Folders support up to {{count}} levels",
   "expand": "Expand {{name}}",
   "collapse": "Collapse {{name}}",
+  "containsSelection": "Contains the selected folder {{name}}",
   "allFiles": "All files",
   "allNotes": "All Notes",
   "workspaceRoot": "the workspace root",
