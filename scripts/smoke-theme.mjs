@@ -50,6 +50,28 @@ async function exercise(win) {
       el.dispatchEvent(new Event("input",{bubbles:true}));
     })(${element("[data-color-hex=" + kind + "]")})`);
   };
+  // Inspect the closing state, while the popup can still be visible. Hidden windows may suspend animation frames.
+  const closePicker = async (kind, action) => {
+    const input = element("[data-color-hex=" + kind + "]");
+    const read = () =>
+      evaluate(`(input => {
+      if (!input) return null;
+      const hint = document.getElementById(input.getAttribute("aria-describedby"));
+      return {
+        closed: input.closest("[data-slot=popover-content]").hasAttribute("data-closed"),
+        fields: [input.value, input.getAttribute("aria-invalid"), hint.textContent]
+      };
+    })(${input})`);
+    await wait(async () => (await read())?.closed === false, kind + " picker open");
+    const before = await read();
+    await click("[data-color-" + action + "=" + kind + "]");
+    await wait(async () => {
+      const current = await read();
+      if (!current) return true;
+      assert.deepEqual(current.fields, before.fields, kind + " picker changed during " + action);
+      return current.closed;
+    }, kind + " picker closing");
+  };
   const styles = "getComputedStyle(document.documentElement)";
   const token = (name) => styles + ".getPropertyValue(" + JSON.stringify("--" + name) + ").trim()";
   const primary = token("primary");
@@ -134,17 +156,23 @@ async function exercise(win) {
   await wait(() => evaluate("!!" + element("[data-color-hex=accent]")), "color input");
   await enter("12345");
   assert(await evaluate(element("[data-color-apply=accent]") + ".disabled"));
+  assert.equal(await evaluate(element("[data-color-hex=accent]") + ".getAttribute('aria-invalid')"), "true");
   await enter("#FFF");
   await wait(async () => (await evaluate(primary)) !== teal, "local preview");
   assert.notEqual(await evaluate(primary), "#FFFFFF");
   assert.equal(await remote(), teal);
   assert.equal((await saved()).accent.preset, "teal");
-  await click("[data-color-custom=accent]");
+  await closePicker("accent", "custom");
   await wait(async () => (await evaluate(primary)) === teal, "cancel preview");
   await click("[data-color-custom=accent]");
   await wait(() => evaluate("!!" + element("[data-color-hex=accent]")), "reopen picker");
+  assert.equal(await evaluate(element("[data-color-hex=accent]") + ".value"), (await saved()).accent.custom);
+  await enter("#abc");
+  await closePicker("accent", "cancel");
+  await click("[data-color-custom=accent]");
+  await wait(() => evaluate("!!" + element("[data-color-hex=accent]")), "reopen after cancel");
   await enter("#a13569");
-  await click("[data-color-apply=accent]");
+  await closePicker("accent", "apply");
   await wait(async () => (await saved()).accent.custom === "#A13569", "save custom");
   await wait(async () => (await remote()) === (await evaluate(primary)), "other window accent update");
   const openSurface = async () => {
@@ -164,11 +192,14 @@ async function exercise(win) {
   assert.deepEqual(await panelColors(), preview);
   assert.equal((await saved()).surface.preset, "neutral");
   assert.equal(await other.webContents.executeJavaScript(background), "#FFFFFF");
-  await click("[data-color-cancel=surface]");
+  await closePicker("surface", "cancel");
   await wait(async () => (await evaluate(background)) === "#FFFFFF", "surface cancel");
   await openSurface();
+  await enter("#aaa", "surface");
+  await closePicker("surface", "cancel");
+  await openSurface();
   await enter("e7f2ef", "surface");
-  await click("[data-color-apply=surface]");
+  await closePicker("surface", "apply");
   const customSurface = { preset: "custom", custom: "#E7F2EF" };
   await wait(async () => (await saved()).surface.custom === customSurface.custom, "surface applied");
   const lightPanels = await panelColors();
@@ -217,11 +248,11 @@ async function exercise(win) {
   assert.deepEqual(await panelColors(), lightPanels);
   await click("[data-settings-toggle]");
   await click("[data-color-custom=accent]");
-  await click("[data-color-reset=accent]");
+  await closePicker("accent", "reset");
   await wait(async () => (await saved()).accent.preset === "blue", "default blue");
   assert.deepEqual((await saved()).surface, customSurface);
   await openSurface();
-  await click("[data-color-reset=surface]");
+  await closePicker("surface", "reset");
   await wait(
     async () => (await saved()).surface.preset === "neutral" && (await evaluate(primary)) === original,
     "reset surface"

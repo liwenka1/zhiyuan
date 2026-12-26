@@ -32,25 +32,27 @@ export function CustomColorPicker({ kind }: { kind: "surface" | "accent" }) {
   const { t } = useTranslation("common");
   const preference = useThemeStore((state) => state[kind]);
   const preview = useThemeStore((state) => (kind === "accent" ? state.previewAccent : state.previewSurface));
-  const [draft, setDraft] = useState<{ value: string; sample: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [{ value, sample }, setDraft] = useState({ value: preference.custom, sample: preference.custom });
   const inputId = useId();
-  const color = draft === null ? null : normalizeHex(draft.value);
-  const sample = draft?.sample ?? preference.custom;
+  const color = normalizeHex(value);
   const customActive = preference.preset === "custom";
 
   // 关闭弹层、切换设置页或离开设置都撤销本窗口的预览。
   useLayoutEffect(() => () => preview(null), [preview]);
 
-  function updateDraft(value: string | null) {
-    if (value === null) {
-      setDraft(null);
-      preview(null);
-      return;
-    }
+  function updateDraft(value: string) {
     // 输入途中保留上一次有效预览，避免色阶和操作按钮跳动。
     const normalized = normalizeHex(value);
-    setDraft((current) => ({ value, sample: normalized ?? current?.sample ?? preference.custom }));
+    setDraft((current) => ({ value, sample: normalized ?? current.sample }));
     if (normalized) preview(normalized);
+  }
+
+  function changeOpen(next: boolean) {
+    // 退出动画期间仍会渲染表单，保留输入和校验状态，下次打开再读取已保存的颜色。
+    setOpen(next);
+    if (next) updateDraft(preference.custom);
+    else preview(null);
   }
 
   async function save(custom: string | null) {
@@ -59,18 +61,13 @@ export function CustomColorPicker({ kind }: { kind: "surface" | "accent" }) {
     try {
       if (kind === "accent") await setAccent(next ?? defaultAccent);
       else await setSurface(next ?? defaultSurface);
-      updateDraft(null);
+      changeOpen(false);
     } catch {
       toast.error(t("settings.themeSaveFailed"));
     }
   }
   return (
-    <Popover
-      open={draft !== null}
-      onOpenChange={(open) => {
-        updateDraft(open ? preference.custom : null);
-      }}
-    >
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <Button
           data-color-custom={kind}
@@ -113,7 +110,7 @@ export function CustomColorPicker({ kind }: { kind: "surface" | "accent" }) {
               className="font-mono"
               autoComplete="off"
               spellCheck={false}
-              value={draft?.value ?? preference.custom}
+              value={value}
               onChange={(event) => updateDraft(event.currentTarget.value)}
             />
           </div>
@@ -132,7 +129,7 @@ export function CustomColorPicker({ kind }: { kind: "surface" | "accent" }) {
             >
               {t("color.reset")}
             </Button>
-            <Button variant="ghost" size="sm" type="button" data-color-cancel={kind} onClick={() => updateDraft(null)}>
+            <Button variant="ghost" size="sm" type="button" data-color-cancel={kind} onClick={() => changeOpen(false)}>
               {t("color.cancel")}
             </Button>
             <Button type="submit" size="sm" data-color-apply={kind} disabled={!color}>
