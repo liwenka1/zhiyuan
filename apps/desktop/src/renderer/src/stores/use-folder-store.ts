@@ -1,6 +1,7 @@
 import { isReadOnlyFile, isAttachment } from "@shared/workspace-files";
 import { beginFileOperation, isEditingBlocked, isPublishingPath } from "./note-store/operation-guard";
-import { create } from "zustand";
+import { create, type StateCreator } from "zustand";
+import { keepOnHotReload } from "./hot-state";
 import { produce } from "immer";
 import { MAX_WORKSPACE_DEPTH } from "@shared/workspace-policy";
 import { getWorkspaceEntryName, inFolder, joinWorkspacePath, parentFolderId } from "@/lib/workspace-paths";
@@ -36,7 +37,7 @@ interface FolderStore {
   handleFolderDeleted: (folderPath: string) => void;
 }
 
-export const useFolderStore = create<FolderStore>((set, get) => ({
+const initializeFolders: StateCreator<FolderStore> = (set, get) => ({
   // 初始状态
   folders: [],
   selectedFolderId: null,
@@ -341,7 +342,9 @@ export const useFolderStore = create<FolderStore>((set, get) => ({
 
   // 处理外部删除的文件夹
   handleFolderDeleted: (folderPath) => get().deleteFolder(folderPath)
-}));
+});
+
+export const useFolderStore = keepOnHotReload(import.meta.hot?.data, "folders", () => create(initializeFolders));
 
 function isCurrentWorkspaceReady(workspacePath: string): boolean {
   const current = useWorkspaceStore.getState();

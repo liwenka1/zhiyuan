@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { keepOnHotReload } from "../hot-state";
 
 export interface SaveConflict {
   noteId: string;
@@ -7,7 +8,9 @@ export interface SaveConflict {
   diskContent: string | null | undefined;
 }
 
-export const useSaveConflictStore = create(() => ({ conflicts: {} as Record<string, SaveConflict> }));
+export const useSaveConflictStore = keepOnHotReload(import.meta.hot?.data, "conflicts", () =>
+  create(() => ({ conflicts: {} as Record<string, SaveConflict> }))
+);
 
 export function setSaveConflict(conflict: SaveConflict): void {
   useSaveConflictStore.setState((state) => ({ conflicts: { ...state.conflicts, [conflict.filePath]: conflict } }));

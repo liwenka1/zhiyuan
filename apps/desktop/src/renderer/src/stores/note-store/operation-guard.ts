@@ -1,10 +1,15 @@
 import { create } from "zustand";
+import { keepOnHotReload } from "../hot-state";
 
-export const useOperationStore = create(() => ({ fileOperationCount: 0, closeRequestCount: 0 }));
+export const useOperationStore = keepOnHotReload(import.meta.hot?.data, "operationStore", () =>
+  create(() => ({ fileOperationCount: 0, closeRequestCount: 0 }))
+);
 
-const fileOperations = new Set<Promise<void>>();
-const backgroundSaves = new Set<Promise<void>>();
-const publications = new Map<string, Set<string>>();
+const { fileOperations, backgroundSaves, publications } = keepOnHotReload(import.meta.hot?.data, "operations", () => ({
+  fileOperations: new Set<Promise<void>>(),
+  backgroundSaves: new Set<Promise<void>>(),
+  publications: new Map<string, Set<string>>()
+}));
 
 function normalizeOperationPath(value: string): string {
   const normalized = value.replaceAll("\\", "/").replace(/\/+$/, "");

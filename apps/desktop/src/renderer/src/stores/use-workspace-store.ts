@@ -1,4 +1,5 @@
-import { create } from "zustand";
+import { create, type StateCreator } from "zustand";
+import { keepOnHotReload } from "./hot-state";
 import { normalizeWorkspacePath } from "@/lib/workspace-paths";
 import { hasBackgroundSaves, waitForBackgroundSaves } from "./note-store/operation-guard";
 
@@ -17,7 +18,7 @@ interface WorkspaceStore {
 
 let workspaceRequest: Pick<WorkspaceStore, "workspacePath" | "pendingFilePaths"> | undefined;
 
-export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
+const initializeWorkspace: StateCreator<WorkspaceStore> = (set, get) => ({
   // 初始状态
   workspacePath: null,
   pendingFilePaths: [],
@@ -61,4 +62,6 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   },
   setPendingFilePaths: (paths) => set({ pendingFilePaths: paths }),
   setLoading: (loading) => set({ isLoading: loading })
-}));
+});
+
+export const useWorkspaceStore = keepOnHotReload(import.meta.hot?.data, "workspace", () => create(initializeWorkspace));

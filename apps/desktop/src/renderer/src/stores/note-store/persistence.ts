@@ -4,13 +4,13 @@ import i18n from "@/lib/i18n";
 import { toast } from "sonner";
 import { fileIpc } from "@/ipc";
 import { parseGitHubMetadata, stripGitHubMetadata } from "@/lib/github-metadata";
+import { keepOnHotReload } from "../hot-state";
 import { useWorkspaceStore } from "../use-workspace-store";
 import { beginFileOperation, isEditingBlocked, useOperationStore } from "./operation-guard";
 import { assertNoSaveConflict, clearSaveConflict, setSaveConflict, useSaveConflictStore } from "./save-conflicts";
 
 export { assertNoSaveConflict } from "./save-conflicts";
 
-const debouncedSaves = new Map<string, ReturnType<typeof setTimeout>>();
 interface PendingSave {
   noteId: string;
   filePath: string;
@@ -18,10 +18,18 @@ interface PendingSave {
   expectedContent: string;
 }
 
-const pendingContents = new Map<string, PendingSave>();
-const saveQueues = new Map<string, Promise<void>>();
-const lastSavedContents = new Map<string, string>();
-const activeWrites = new Map<string, string>();
+// Timers owned by the editor and flushes requested by collaboration must see the same drafts.
+const { debouncedSaves, pendingContents, saveQueues, lastSavedContents, activeWrites } = keepOnHotReload(
+  import.meta.hot?.data,
+  "saves",
+  () => ({
+    debouncedSaves: new Map<string, ReturnType<typeof setTimeout>>(),
+    pendingContents: new Map<string, PendingSave>(),
+    saveQueues: new Map<string, Promise<void>>(),
+    lastSavedContents: new Map<string, string>(),
+    activeWrites: new Map<string, string>()
+  })
+);
 
 export function isOwnSaveContent(filePath: string, content: string): boolean {
   return activeWrites.get(filePath) === content;
