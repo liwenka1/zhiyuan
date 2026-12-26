@@ -8,6 +8,7 @@ import { useThemeStore, useLanguageStore } from "@/stores";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { ThemeMode } from "@shared";
+import { SurfacePicker } from "./surface-picker";
 import { AccentPicker } from "./accent-picker";
 import { SettingRow } from "../shared/setting-row";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -96,6 +97,9 @@ export function GeneralTab() {
     <div className="space-y-2">
       <SettingRow label={t("settings.theme")} actionsClassName="@lg:w-auto">
         <ThemeSegmentedControl />
+      </SettingRow>
+      <SettingRow label={t("surface.label")} actionsClassName="@lg:w-auto">
+        <SurfacePicker />
       </SettingRow>
       <SettingRow label={t("accent.label")} actionsClassName="@lg:w-auto">
         <AccentPicker />

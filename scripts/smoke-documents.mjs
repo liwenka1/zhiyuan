@@ -206,6 +206,20 @@ async function exercise(win) {
       assert.equal(await evaluate(`getComputedStyle(${cm}).color`), foreground);
       const accent = await evaluate(`getComputedStyle(${keyword}).color`);
       assert.notEqual(accent, foreground);
+      // Recolor the workspace without changing source code text or syntax highlighting.
+      const inks = () =>
+        evaluate(`Array.from(${cm}.querySelectorAll(".cm-line span"), node=>getComputedStyle(node).color)`);
+      const before = await inks();
+      await evaluate('window.api.theme.setSurface({preset:"mist", custom:"#ABCDEF"})');
+      await wait(`getComputedStyle(${editor}).backgroundColor!==${JSON.stringify(surface)}`);
+      assert.equal(
+        await evaluate(`getComputedStyle(${editor}).backgroundColor===getComputedStyle(${gutter}).backgroundColor`),
+        true
+      );
+      assert.equal(await evaluate(`getComputedStyle(${cm}).color`), foreground);
+      assert.deepEqual(await inks(), before);
+      await evaluate('window.api.theme.setSurface({preset:"neutral", custom:"#ABCDEF"})');
+      await wait(`getComputedStyle(${editor}).backgroundColor===${JSON.stringify(surface)}`);
       return accent;
     };
     const dark = await verifyTheme("dark");

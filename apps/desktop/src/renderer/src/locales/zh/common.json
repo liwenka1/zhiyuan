@@ -4,19 +4,32 @@
     "dark": "深色",
     "system": "跟随系统"
   },
+  "surface": {
+    "label": "界面底色",
+    "neutral": "原色",
+    "warm": "暖灰",
+    "mist": "雾蓝",
+    "customTitle": "自定义界面底色",
+    "adaptive": "底色会随明暗模式调整亮度和饱和度。",
+    "sidebar": "文件夹",
+    "background": "文件列表",
+    "canvas": "编辑区"
+  },
   "accent": {
-    "label": "主题色",
+    "label": "强调色",
     "blue": "蓝色（默认）",
     "teal": "青色",
     "green": "绿色",
     "purple": "紫色",
     "pink": "粉色",
     "orange": "橙色",
+    "customTitle": "自定义强调色",
+    "adaptive": "显示亮度会随外观模式自动调整。"
+  },
+  "color": {
     "custom": "自定义…",
-    "customTitle": "自定义主题色",
     "choose": "选取颜色",
     "hex": "十六进制色值",
-    "adaptive": "显示亮度会随外观模式自动调整。",
     "invalid": "请输入 3 位或 6 位十六进制色值。",
     "reset": "恢复默认",
     "cancel": "取消",

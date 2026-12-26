@@ -45,16 +45,19 @@ export function createPalette(theme: Theme, accent: AccentPreference, surface: S
     return (dark ? fg / bg : bg / fg) >= 4.5;
   }
 
+  const selectionFor = (ink: RGB) => mix(dark ? background : sidebar, ink, dark ? 0.18 : 0.11);
   let primary = source;
   let selection = background;
   for (let step = 0; step <= 100; step++) {
     primary = mix(source, target, step / 100);
-    selection = mix(dark ? background : sidebar, primary, dark ? 0.18 : 0.11);
+    selection = selectionFor(primary);
     if (readable(primary, selection)) break;
   }
+  // 用最深或最亮的选中底色校验，切换强调色时次要文字不跟着改变。
+  const strongestSelection = selectionFor(target);
   const mutedInk = rgb(colors.mutedForeground);
   let mutedForeground = mutedInk;
-  for (let step = 1; step <= 100 && !readable(mutedForeground, selection); step++) {
+  for (let step = 1; step <= 100 && !readable(mutedForeground, strongestSelection); step++) {
     mutedForeground = mix(mutedInk, target, step / 100);
   }
   // 极端明暗色的悬停反馈改向底色过渡。

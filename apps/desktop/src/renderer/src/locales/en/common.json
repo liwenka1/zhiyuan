@@ -4,6 +4,17 @@
     "dark": "Dark",
     "system": "System"
   },
+  "surface": {
+    "label": "Interface color",
+    "neutral": "Neutral",
+    "warm": "Warm",
+    "mist": "Mist",
+    "customTitle": "Custom interface color",
+    "adaptive": "Tint adapts to light and dark modes.",
+    "sidebar": "Folders",
+    "background": "File list",
+    "canvas": "Editor"
+  },
   "accent": {
     "label": "Accent color",
     "blue": "Blue (default)",
@@ -12,11 +23,13 @@
     "purple": "Purple",
     "pink": "Pink",
     "orange": "Orange",
-    "custom": "Custom…",
     "customTitle": "Custom accent color",
+    "adaptive": "Brightness adapts to your mode."
+  },
+  "color": {
+    "custom": "Custom…",
     "choose": "Choose a color",
     "hex": "Hex color",
-    "adaptive": "Brightness adapts to light and dark modes.",
     "invalid": "Enter a 3- or 6-digit hex color.",
     "reset": "Reset",
     "cancel": "Cancel",

@@ -69,7 +69,14 @@ describe("accent validation and appearance", () => {
       const base = createPalette(theme, defaultAccent, surface);
       for (const choice of preferences) {
         const p = createPalette(theme, choice, surface);
-        for (const token of ["--background", "--sidebar", "--canvas", "--border", "--foreground"] as const) {
+        for (const token of [
+          "--background",
+          "--sidebar",
+          "--canvas",
+          "--border",
+          "--foreground",
+          "--muted-foreground"
+        ] as const) {
           expect(p[token]).toBe(base[token]);
         }
         expect(p["--content-foreground"]).toBe(original["--content-foreground"]);
