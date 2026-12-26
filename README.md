@@ -80,7 +80,7 @@ Zhiyuan is designed around a simple content loop:
 
 ## Markdown collaboration
 
-Run `pnpm notes:setup` from a trusted checkout with the Codex CLI installed. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Drafts and edits require approval in Zhiyuan. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
+Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Zhiyuan installs its bundled skill and registers the local MCP server. You’ll choose what to share separately for each task. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Drafts and edits require approval in Zhiyuan. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
 
 ## Screenshots
 

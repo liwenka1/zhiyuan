@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { Tabs } from "@base-ui/react/tabs";
-import { Github, Info, Keyboard, Share2, SlidersHorizontal, X } from "lucide-react";
+import { Plug, Github, Info, Keyboard, Share2, SlidersHorizontal, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceToolbar } from "@/components/app/workspace-toolbar";
 import { IconButton } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { toggleVariants } from "@/components/ui/toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AboutTab } from "./tabs/about-tab";
 import { ExportTab } from "./tabs/export/export-tab";
+import { CodexConnectionPanel } from "@/features/collaboration/codex-connection";
 import { GeneralTab } from "./tabs/general-tab";
 import { GitHubTab } from "./tabs/github-tab";
 import { ShortcutsTab } from "./tabs/shortcuts";
@@ -17,6 +18,7 @@ const tabs = [
   { id: "export", icon: Share2, Content: ExportTab },
   { id: "shortcuts", icon: Keyboard, Content: ShortcutsTab },
   { id: "github", icon: Github, Content: GitHubTab },
+  { id: "collaboration", icon: Plug, Content: CodexConnectionPanel },
   { id: "about", icon: Info, Content: AboutTab }
 ] as const;
 
@@ -67,11 +69,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                 className={toggleVariants({
                   size: "icon-sm",
                   className:
-                    "text-muted-foreground data-active:bg-selection data-active:text-primary @min-[25rem]:w-auto @min-[25rem]:px-1.5"
+                    "text-muted-foreground data-active:bg-selection data-active:text-primary @min-[30rem]:w-auto @min-[30rem]:px-1.5"
                 })}
               >
-                <Icon aria-hidden="true" className="size-4 @min-[25rem]:hidden @lg:block" />
-                <span className="hidden @min-[25rem]:inline">{t(`settings.${id}`)}</span>
+                <Icon aria-hidden="true" className="size-4 @min-[30rem]:hidden @min-[38rem]:block" />
+                <span className="hidden @min-[30rem]:inline">{t(`settings.${id}`)}</span>
               </Tabs.Tab>
             ))}
           </Tabs.List>

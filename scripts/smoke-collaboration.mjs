@@ -14,12 +14,18 @@ import { once } from "node:events";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
+import { createInterface } from "node:readline";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 const run = promisify(execFile);
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "zhiyuan-collab-")));
+const clientEnvironment = { ...process.env };
+process.env.HOME = root;
+process.env.USERPROFILE = root;
+process.env.CODEX_HOME = path.join(root, ".codex");
+assert.equal(homedir(), root);
 const live = process.env.ZHIYUAN_CODEX_LIVE === "1";
 const liveSelection = process.env.ZHIYUAN_CODEX_LIVE === "selection";
 const adapter = fileURLToPath(new URL("../skills/zhiyuan-notes/scripts/zhiyuan.mjs", import.meta.url));
@@ -69,6 +75,76 @@ async function client(task, method, args = {}) {
   });
   return JSON.parse(stdout).result;
 }
+// Exercise the actual Codex client without logging in or starting a model turn.
+// It must discover the installed skill and use the MCP config written by the UI.
+async function checkCodex(task) {
+  const cwd = path.join(root, "client");
+  const proc = spawn("codex", ["app-server", "--listen", "stdio://"], {
+    cwd,
+    env: { ...process.env, HOME: root, USERPROFILE: root, CODEX_HOME: path.join(root, ".codex") },
+    stdio: ["pipe", "pipe", "ignore"]
+  });
+  await once(proc, "spawn");
+  const lines = createInterface({ input: proc.stdout })[Symbol.asyncIterator]();
+  const timeout = setTimeout(() => proc.kill(), 20000);
+  let sequence = 0;
+  const send = (msg) => proc.stdin.write(JSON.stringify(msg) + "\n");
+  async function request(method, params) {
+    const id = ++sequence;
+    send({ method, params, id });
+    while (true) {
+      const line = await lines.next();
+      if (line.done) throw new Error("Codex closed during " + method);
+      const response = JSON.parse(line.value);
+      if (response.id !== id) continue;
+      if (response.error) throw new Error("Codex failed " + method + " (" + response.error.code + ")");
+      return response.result;
+    }
+  }
+  try {
+    await request("initialize", {
+      clientInfo: { name: "zhiyuan-smoke", version: "1.0.0" },
+      capabilities: { experimentalApi: true }
+    });
+    send({ method: "initialized", params: {} });
+    const skills = await request("skills/list", { cwds: [cwd], forceReload: true });
+    const matches = skills.data
+      .flatMap((item) => item.skills)
+      .filter((s) => s.name === "zhiyuan-notes" && s.enabled !== false);
+    assert.equal(matches.length, 1);
+    assert.equal(realpathSync(matches[0].path), path.join(root, ".agents", "skills", "zhiyuan-notes", "SKILL.md"));
+    const { thread } = await request("thread/start", {
+      ephemeral: true,
+      cwd,
+      sandbox: "read-only",
+      approvalPolicy: "never"
+    });
+    const server = "zhiyuan_notes";
+    const servers = await request("mcpServerStatus/list", { threadId: thread.id, serverName: server });
+    const tools = servers.data.find((s) => s.name === server).tools;
+    assert.equal(Object.keys(tools).length, 7);
+    const call = (key) =>
+      request("mcpServer/tool/call", {
+        threadId: thread.id,
+        server,
+        tool: "zhiyuan_catalog",
+        arguments: { task: key }
+      });
+    const result = await call(task);
+    assert.ok(!result.isError);
+    const catalog = JSON.parse(result.content[0].text);
+    assert.equal(catalog.count, 2);
+    assert.ok(!catalog.items.some((item) => item.file.endsWith("个人.md")));
+    assert.equal((await call("0".repeat(48))).isError, true);
+    console.log(
+      "Codex discovered the installed skill and seven tools. Checked scoped access and invalid key rejection."
+    );
+  } finally {
+    clearTimeout(timeout);
+    proc.stdin.end();
+    proc.kill();
+  }
+}
 async function protocol(task) {
   const proc = spawn(process.execPath, [adapter, "mcp"], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
   let replies = "";
@@ -95,6 +171,7 @@ async function liveClient(prompt) {
   // Only dummy notes. Do not log task keys or model payloads.
   const proc = spawn("codex", ["exec", "--skip-git-repo-check", "--ephemeral", "--json", "-s", "read-only", "-"], {
     cwd: path.join(root, "client"),
+    env: clientEnvironment,
     timeout: 175000
   });
   let log = "";
@@ -159,12 +236,49 @@ async function exercise(win) {
   };
   await has(".cm-content");
   await delay(260);
+  await click("[data-settings-toggle]");
+  const connectionTab = "[data-settings-page] [role=tab]:nth-child(5)";
+  await click(connectionTab);
+  await has("[data-connection=missing]");
+  await shot("connection-new");
+  await click("[data-connect]");
+  await has("[data-connection=connected]");
+  await shot("connection");
+  await click("[data-test-connection]");
+  await wait(
+    () =>
+      js(
+        '!!document.querySelector("[data-connection-message=verified]")&&!document.querySelector("[data-test-connection]").disabled'
+      ),
+    "adapter self-check"
+  );
+  const installed = path.join(root, ".agents", "skills", "zhiyuan-notes", "SKILL.md");
+  const config = path.join(root, ".codex", "config.toml");
+  assert.ok(readFileSync(config, "utf8").includes("ELECTRON_RUN_AS_NODE"));
+  assert.ok(existsSync(installed));
+  rmSync(installed);
+  await click("[data-test-connection]");
+  await has("[data-connection=repair]");
+  await click("[data-repair]");
+  await has("[data-connection=connected]");
+  assert.ok(existsSync(installed));
+  await click("[data-disconnect]");
+  await click("[data-confirm-disconnect]");
+  await has("[data-connection=available]");
+  assert.ok(!existsSync(installed));
+  assert.equal(readFileSync(config, "utf8"), "");
+  await click("[data-settings-page] [data-workspace-toolbar] button:last-child:not([role=tab])");
+  await wait(() => js("!" + find("[data-settings-page]")), "settings closed");
   await has('[data-folder-id="调研"]');
   await js(
     find('[data-folder-id="调研"]') +
       '.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,clientX:80,clientY:120,button:2}))'
   );
   await click("[data-collaborate-folder]");
+  await has("[data-connection=available]");
+  await shot("connection-inline");
+  await click("[data-connect]");
+  console.log("Checked local tool startup, repair, disconnect and first-use connection.");
   await has("[data-scope=folder]:checked");
   await click("[data-check-scope]");
   await click('[data-shared-note="调研/个人.md"]');
@@ -193,6 +307,7 @@ async function exercise(win) {
   assert.equal((await call("inspect", { ref: main.ref })).links[0].target, interview.ref);
   assert.equal((await call("read", { ref: interview.ref, line: 5 })).text, "受访者更需要整理本地笔记。");
   await protocol(task);
+  if (process.env.ZHIYUAN_CODEX_CHECK === "1") await checkCodex(task);
   console.log("Passed scoped folder, clipboard, nested Markdown, sources, CLI and MCP handshake.");
   if (live) {
     await liveClient(handoff);
@@ -254,7 +369,6 @@ async function exercise(win) {
   );
   assert.equal(unauthorized.ok, false);
   assert.ok(!existsSync(draft));
-  other.destroy();
   console.log("Second window cannot inspect or accept another window's proposals.");
   await click("article summary");
   await shot("review");
@@ -290,6 +404,19 @@ async function exercise(win) {
   await click("[data-file-more-trigger]");
   await click("[data-note-collaboration]");
   await has("[data-scope=note]:checked");
+  const revoked = await create();
+  assert.equal((await client(revoked, "catalog")).count, 1);
+  assert.equal(await foreign('window.api.collaboration.connection("disconnect").then(r=>r.value.state)'), "available");
+  await assert.rejects(() => client(revoked, "status"));
+  await wait(() => js("!" + find("[data-collaboration-panel]")), "cross-window disconnection");
+  assert.equal(readFileSync(note, "utf8"), "用户的新修改");
+  other.destroy();
+  await click("[data-file-more-trigger]");
+  await click("[data-note-collaboration]");
+  await has("[data-connection=available]");
+  await click("[data-connect]");
+  await has("[data-scope=note]:checked");
+  console.log("Disconnecting in another window revoked the live task, preserved saved files and allowed reconnection.");
   const next = await create();
   assert.equal((await client(next, "catalog")).count, 1);
   assert.equal((await js("window.api.workspace.beginSwitch(null)")).ok, true);

@@ -224,7 +224,7 @@ async function exercise(window) {
     await evaluate(`document.querySelector("[data-settings-toggle]").click()`);
     await wait(
       "settings tabs",
-      `document.querySelectorAll('[data-settings-page]:focus-within [role="tab"]').length === 5`
+      `document.querySelectorAll('[data-settings-page]:focus-within [role="tab"]').length === 6`
     );
     await checkToolbar("settings");
     web.sendInputEvent({ type: "keyDown", keyCode: "Escape" });

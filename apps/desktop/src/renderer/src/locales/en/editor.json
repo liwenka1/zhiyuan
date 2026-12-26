@@ -15,6 +15,7 @@
     "large": "Over 2,000 notes. Choose a smaller folder.",
     "empty": "There are no Markdown notes in this scope.",
     "review": "Review suggestions",
+    "connectIntro": "Connect Codex first. You’ll choose which notes to share in the next step.",
     "intro": "Choose the notes Codex may read. Drafts and changes require your approval before saving.",
     "selection": "Selected text only",
     "note": "Current note",

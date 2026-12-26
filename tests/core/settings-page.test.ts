@@ -13,6 +13,7 @@ vi.mock("@/components/app/settings/tabs/general-tab", () => ({
 vi.mock("@/components/app/settings/tabs/export/export-tab", () => ({ ExportTab: () => "export" }));
 vi.mock("@/components/app/settings/tabs/shortcuts", () => ({ ShortcutsTab: () => "shortcuts" }));
 vi.mock("@/components/app/settings/tabs/github-tab", () => ({ GitHubTab: () => "github" }));
+vi.mock("@/features/collaboration/codex-connection", () => ({ CodexConnectionPanel: () => "collaboration" }));
 vi.mock("@/components/app/settings/tabs/about-tab", () => ({ AboutTab: () => "about" }));
 
 let host: HTMLDivElement;
@@ -41,7 +42,7 @@ it.each(["zh", "en"])("keeps settings navigation and close in a single labeled t
   const toolbar = host.querySelector("[data-workspace-toolbar]")!;
   expect(toolbar.querySelector('[role="tablist"]')?.getAttribute("aria-labelledby")).toBe(heading.id);
   const tabs = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-  const sections = ["general", "export", "shortcuts", "github", "about"];
+  const sections = ["general", "export", "shortcuts", "github", "collaboration", "about"];
   expect(tabs.map((tab) => tab.ariaLabel)).toEqual(sections.map((key) => i18n.t("settings." + key)));
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   for (const [index, tab] of tabs.entries()) {

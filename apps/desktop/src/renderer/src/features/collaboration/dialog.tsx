@@ -12,6 +12,7 @@ import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
 import { joinWorkspacePath, parentFolderId } from "@/lib/workspace-paths";
 import { exportIpc } from "@/ipc";
+import { CodexConnectionPanel } from "./codex-connection";
 import { ScopeList } from "./scope-list";
 import { useReviewIndicator } from "./entry";
 
@@ -153,6 +154,7 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState<ShareNotes[]>([]);
   const [scope, setScope] = useState<NoteScope>("note");
+  const [ready, setReady] = useState(false);
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -186,6 +188,7 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
       setExcluded(new Set());
       setReferences(new Set());
       setScope(options[0].scope);
+      setReady(false);
       setOpen(true);
       setStopping(false);
       setError("");
@@ -258,7 +261,7 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
     }
   }
   function start() {
-    if (!chosen) return;
+    if (!chosen || !ready) return;
     void run(async () => {
       const result = unwrapIpcResult(await window.api.collaboration.start(chosen));
       if (!valid()) return;
@@ -346,55 +349,58 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
                     .join(" · "),
                   time: new Date(session.expires).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                 })
-              : t("intro")}
+              : t(ready ? "intro" : "connectIntro")}
           </DialogDescription>
         </DialogHeader>
+        {open && !session && <CodexConnectionPanel onReady={setReady} />}
         {!session ? (
-          <div className="min-h-0 space-y-4 overflow-y-auto">
-            <fieldset className="border-border divide-border divide-y rounded-lg border">
-              {choices.map((c) => (
-                <label key={c.scope} className="hover:bg-muted/50 flex cursor-pointer items-center gap-3 px-3 py-2.5">
-                  <input
-                    type="radio"
-                    name="scope"
-                    data-scope={c.scope}
-                    className="accent-primary"
-                    checked={scope === c.scope}
-                    onChange={() => setScope(c.scope)}
-                  />
-                  <span className="shrink-0">{t(c.scope)}</span>
-                  <span className="text-muted-foreground flex-1 truncate text-right text-xs" dir="auto">
-                    {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
-                  </span>
-                  <span className="text-muted-foreground text-xs">{t("count", { count: c.ids.length })}</span>
-                </label>
-              ))}
-            </fieldset>
-            {bulk && source && source.ids.length > 0 && (
-              <ScopeList key={scope} ids={source.ids} changes={excluded} onChange={setExcluded} />
-            )}
+          ready && (
+            <div className="min-h-0 space-y-4 overflow-y-auto">
+              <fieldset className="border-border divide-border divide-y rounded-lg border">
+                {choices.map((c) => (
+                  <label key={c.scope} className="hover:bg-muted/50 flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                    <input
+                      type="radio"
+                      name="scope"
+                      data-scope={c.scope}
+                      className="accent-primary"
+                      checked={scope === c.scope}
+                      onChange={() => setScope(c.scope)}
+                    />
+                    <span className="shrink-0">{t(c.scope)}</span>
+                    <span className="text-muted-foreground flex-1 truncate text-right text-xs" dir="auto">
+                      {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
+                    </span>
+                    <span className="text-muted-foreground text-xs">{t("count", { count: c.ids.length })}</span>
+                  </label>
+                ))}
+              </fieldset>
+              {bulk && source && source.ids.length > 0 && (
+                <ScopeList key={scope} ids={source.ids} changes={excluded} onChange={setExcluded} />
+              )}
 
-            {!bulk && candidates.length > 0 && (
-              <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
-            )}
-            <label className="block space-y-2">
-              <span className="font-medium">{t("goal")}</span>
-              <textarea
-                data-note-goal
-                className="border-border focus-visible:border-ring bg-background block w-full resize-none rounded-md border p-3 outline-none"
-                rows={3}
-                value={goal}
-                maxLength={3000}
-                placeholder={t("defaultGoal")}
-                onChange={(e) => setGoal(e.target.value)}
-              />
-            </label>
-            {chosen && (!total || total > 2000) && (
-              <p role="alert" className="text-destructive text-xs">
-                {t(chosen.ids.length ? "large" : source?.ids.length ? "selectOne" : "empty")}
-              </p>
-            )}
-          </div>
+              {!bulk && candidates.length > 0 && (
+                <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
+              )}
+              <label className="block space-y-2">
+                <span className="font-medium">{t("goal")}</span>
+                <textarea
+                  data-note-goal
+                  className="border-border focus-visible:border-ring bg-background block w-full resize-none rounded-md border p-3 outline-none"
+                  rows={3}
+                  value={goal}
+                  maxLength={3000}
+                  placeholder={t("defaultGoal")}
+                  onChange={(e) => setGoal(e.target.value)}
+                />
+              </label>
+              {chosen && (!total || total > 2000) && (
+                <p role="alert" className="text-destructive text-xs">
+                  {t(chosen.ids.length ? "large" : source?.ids.length ? "selectOne" : "empty")}
+                </p>
+              )}
+            </div>
+          )
         ) : (
           <>
             {!reviewing && (
@@ -412,7 +418,7 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
             </div>
           </>
         )}
-        {!session && <p className="text-muted-foreground text-xs leading-relaxed">{t("privacy")}</p>}
+        {!session && ready && <p className="text-muted-foreground text-xs leading-relaxed">{t("privacy")}</p>}
         {error && (
           <p role="alert" className="text-destructive text-xs">
             {error}
@@ -445,7 +451,7 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
           >
             {t(session && !stopping ? "hide" : "cancel")}
           </Button>
-          {!session && (
+          {!session && ready && (
             <Button data-start-task size="sm" disabled={busy || !total || total > 2000} onClick={start}>
               {t("start")}
             </Button>
