@@ -20,6 +20,8 @@
     "label": "Filter files",
     "types": "File types (multi-select)",
     "allTypes": "All types",
+    "moreTypes": "More types",
+    "selectedCount": "{{count}} selected",
     "markdown": "Markdown notes",
     "plainText": "Plain text",
     "wordProcessing": "Documents",

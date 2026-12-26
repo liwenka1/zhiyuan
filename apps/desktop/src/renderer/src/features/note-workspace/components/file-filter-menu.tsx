@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Files, Funnel } from "lucide-react";
-import { useMemo, type KeyboardEvent } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "@/components/app/workspace-file-icon";
 import { IconButton } from "@/components/ui/button";
@@ -19,9 +19,11 @@ import {
 } from "@/components/ui/context-menu";
 import {
   allFiles,
+  commonFileKinds,
   fileKinds,
   hasFileFilter,
   modifiedRanges,
+  moreFileKinds,
   toggleFileType,
   type FileFilter,
   type FileType
@@ -33,36 +35,15 @@ export interface FileFilterMenuProps {
   getTypeCounts: () => Map<FileType, number>;
 }
 
-// 只有类型区域是双列，子菜单和其余菜单项仍使用原生的纵向导航。
-function navigateTypes(event: KeyboardEvent<HTMLDivElement>) {
-  if (!event.key.startsWith("Arrow") || event.altKey || event.metaKey || event.ctrlKey) return;
-  const cells = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-file-type]"));
-  const index = cells.indexOf(event.target as HTMLElement);
-  if (index < 0) return;
-  const column = index % 2;
-  let next: HTMLElement | undefined;
-  if (event.key === "ArrowLeft") next = cells[index - column];
-  if (event.key === "ArrowRight") next = cells[index + 1 - column];
-  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-    const down = event.key === "ArrowDown";
-    next = cells[index + (down ? 2 : -2)];
-    if (!next) {
-      const menu = event.currentTarget.closest("[data-file-filter-menu]");
-      const rest = menu?.querySelectorAll<HTMLElement>(
-        '[role^="menuitem"]:not([data-file-type], [aria-disabled="true"])'
-      );
-      if (rest?.length) next = rest[down ? 0 : rest.length - 1];
-    }
-  }
-  if (!next) return;
-  event.preventDefault();
-  event.stopPropagation();
-  next.focus();
-}
+const menuRow = "h-7 py-0 text-[13px]";
+const submenuRow = `${menuRow} aria-expanded:bg-accent aria-expanded:text-accent-foreground [&>svg]:ml-0`;
+// 避开主菜单的 4px 内边距，让子菜单首项与入口对齐。
+const submenuPosition = { sideOffset: 6, alignOffset: -4 };
 
 function TypeOptions({ value, onChange, getTypeCounts }: FileFilterMenuProps) {
   const { t } = useTranslation("note");
   const counts = useMemo(() => getTypeCounts(), [getTypeCounts]);
+  const moreCount = moreFileKinds.filter((kind) => value.types.includes(kind)).length;
   const selected = value.types.filter((type) => type.startsWith("."));
   const extensions = [...new Set([...counts.keys(), ...selected])].filter((key) => key.startsWith(".")).sort();
   const total = fileKinds.reduce((sum, kind) => sum + (counts.get(kind) ?? 0), 0);
@@ -72,7 +53,7 @@ function TypeOptions({ value, onChange, getTypeCounts }: FileFilterMenuProps) {
       data-file-type={type}
       checked={type === "all" ? !value.types.length : value.types.includes(type)}
       closeOnClick={false}
-      className="focus:bg-row-hover focus:text-foreground focus-visible:ring-ring aria-checked:bg-selection aria-checked:text-primary aria-checked:focus:bg-selection aria-checked:focus:text-primary min-w-0 gap-1.5 pr-7 text-[13px] tracking-normal focus-visible:ring-1 focus-visible:ring-inset"
+      className="focus:bg-row-hover focus:text-foreground focus-visible:ring-ring aria-checked:text-primary aria-checked:focus:text-primary h-[26px] min-w-0 py-0 pr-7 text-[13px] tracking-normal focus-visible:ring-inset focus-visible:not-hover:ring-1"
       onCheckedChange={() => onChange({ ...value, types: type === "all" ? [] : toggleFileType(value.types, type) })}
     >
       {type === "all" ? <Files aria-hidden /> : <FileTypeIcon type={type} />}
@@ -85,21 +66,41 @@ function TypeOptions({ value, onChange, getTypeCounts }: FileFilterMenuProps) {
 
   return (
     <ContextMenuGroup>
-      <ContextMenuLabel>{t("filter.types")}</ContextMenuLabel>
-      <div data-file-types className="grid grid-cols-2 gap-x-1 gap-y-0.5" onKeyDown={navigateTypes}>
+      <ContextMenuLabel className="py-1">{t("filter.types")}</ContextMenuLabel>
+      <div data-file-types>
         {item("all", t("filter.allTypes"))}
-        {fileKinds.map((kind) => item(kind, t(`filter.${kind}`)))}
+        {commonFileKinds.map((kind) => item(kind, t(`filter.${kind}`)))}
       </div>
+      <ContextMenuSub>
+        <ContextMenuSubTrigger data-file-more-types className={submenuRow}>
+          {t("filter.moreTypes")}
+          <span className="text-primary ml-auto text-xs tabular-nums">
+            {moreCount > 0 && t("filter.selectedCount", { count: moreCount })}
+          </span>
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent
+          {...submenuPosition}
+          data-file-filter-menu
+          data-file-more-types-menu
+          className="w-52 max-w-(--available-width)"
+        >
+          {moreFileKinds.map((kind) => item(kind, t(`filter.${kind}`)))}
+        </ContextMenuSubContent>
+      </ContextMenuSub>
       <ContextMenuSeparator />
       <ContextMenuSub>
-        <ContextMenuSubTrigger data-file-extensions disabled={!extensions.length} className="[&>svg]:ml-0">
+        <ContextMenuSubTrigger data-file-extensions disabled={!extensions.length} className={submenuRow}>
           {t("filter.extension")}
           <span className="text-muted-foreground ml-auto truncate text-xs">
             {selected[0]}
             {selected.length > 1 && ` +${selected.length - 1}`}
           </span>
         </ContextMenuSubTrigger>
-        <ContextMenuSubContent data-file-filter-menu className="max-h-[min(20rem,var(--available-height))] w-44">
+        <ContextMenuSubContent
+          {...submenuPosition}
+          data-file-filter-menu
+          className="max-h-[min(20rem,var(--available-height))] w-44"
+        >
           {extensions.map((ext) => item(ext, ext))}
         </ContextMenuSubContent>
       </ContextMenuSub>
@@ -134,15 +135,15 @@ export function FileFilterMenu(props: FileFilterMenuProps) {
         side="bottom"
         align="start"
         sideOffset={4}
-        className="w-[26rem] max-w-(--available-width)"
+        className="w-58 max-w-(--available-width)"
       >
         <TypeOptions {...props} />
         <ContextMenuSub>
-          <ContextMenuSubTrigger data-file-modified className="[&>svg]:ml-0">
+          <ContextMenuSubTrigger data-file-modified className={submenuRow}>
             {t("filter.modified")}
             <span className="text-muted-foreground ml-auto text-xs">{t(`filter.${value.modified}`)}</span>
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent data-file-filter-menu>
+          <ContextMenuSubContent {...submenuPosition} data-file-filter-menu>
             <ContextMenuRadioGroup
               aria-label={t("filter.modified")}
               value={value.modified}
@@ -158,6 +159,7 @@ export function FileFilterMenu(props: FileFilterMenuProps) {
         </ContextMenuSub>
         <ContextMenuCheckboxItem
           data-file-pinned
+          className={menuRow}
           checked={value.pinnedOnly}
           closeOnClick={false}
           onCheckedChange={(pinnedOnly) => onChange({ ...value, pinnedOnly })}
@@ -165,7 +167,12 @@ export function FileFilterMenu(props: FileFilterMenuProps) {
           {t("filter.pinnedOnly")}
         </ContextMenuCheckboxItem>
         <ContextMenuSeparator />
-        <ContextMenuItem data-file-filter-clear disabled={!active} onClick={() => onChange(allFiles)}>
+        <ContextMenuItem
+          data-file-filter-clear
+          className={menuRow}
+          disabled={!active}
+          onClick={() => onChange(allFiles)}
+        >
           {t("filter.clear")}
         </ContextMenuItem>
       </ContextMenuContent>

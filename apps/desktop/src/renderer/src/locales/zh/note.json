@@ -20,6 +20,8 @@
     "label": "文件筛选",
     "types": "文件类型（可多选）",
     "allTypes": "全部类型",
+    "moreTypes": "更多类型",
+    "selectedCount": "已选 {{count}} 项",
     "markdown": "Markdown 笔记",
     "plainText": "纯文本",
     "wordProcessing": "文字文档",

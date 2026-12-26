@@ -345,28 +345,71 @@ async function exercise(window) {
       await wait(selector, element);
       await evaluate(`${element}.click()`);
     };
-    const typeGrid = `Array.from(document.querySelectorAll("[data-file-types] [data-file-type]"), el => {
+    const typeRows = (container) => `Array.from(document.querySelectorAll("${container} [data-file-type]"), el => {
       const label = el.querySelector(".truncate");
       return [el.dataset.fileType, el.offsetLeft, el.offsetTop, label.scrollWidth <= label.clientWidth];
     })`;
-    await wait("two-column type menu", `${typeGrid}.length === 14`);
-    const positions = await evaluate(typeGrid);
-    assert.equal(new Set(positions.map((item) => item[1])).size, 2);
-    assert.equal(new Set(positions.map((item) => item[2])).size, 7);
-    assert.ok(
-      positions.every((item) => item[3]),
-      "file type labels should fit without truncation"
-    );
+    const checkColumn = async (container, count) => {
+      const rows = typeRows(container);
+      await wait(container, `${rows}.length === ${count}`);
+      const positions = await evaluate(rows);
+      assert.equal(new Set(positions.map((item) => item[1])).size, 1);
+      assert.equal(new Set(positions.map((item) => item[2])).size, count);
+      assert.ok(
+        positions.every((item) => item[3]),
+        "file type labels should fit without truncation"
+      );
+      return positions;
+    };
+    const positions = await checkColumn("[data-file-types]", 8);
     await choose("[data-file-type=plainText]");
     await wait("plain text category", `${titles}[0] === "part-1.txt"`);
     await choose("[data-file-type=image]");
     await wait("combined categories", `${titles}[0] === "gallery.png" && ${titles}[3] === "part-1.txt"`);
-    assert.deepEqual(await evaluate(typeGrid), positions, "multi-select should keep all menu items in place");
+    assert.deepEqual(
+      await evaluate(typeRows("[data-file-types]")),
+      positions,
+      "multi-select should keep all menu items in place"
+    );
     assert.equal(await evaluate(listTop), initialTop, "selecting categories should not change the list layout");
+    // Move diagonally across the lower filters to the last submenu row, then select two types.
+    const moreTypes = 'document.querySelector("[data-file-more-types]")';
+    const modified = 'document.querySelector("[data-file-modified]")';
+    const move = (x, y) => web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    const start = await center(moreTypes);
+    const modifiedTop = await evaluate(`${modified}.getBoundingClientRect().top`);
+    await move(start.x - 5, start.y);
+    await move(start.x, start.y);
+    const extras = await checkColumn("[data-file-more-types-menu]", 6);
+    const last = await center('document.querySelector("[data-file-type=archive]")');
+    for (let step = 1; step <= 12; step++) {
+      await move(start.x + ((last.x - start.x) * step) / 12, start.y + ((last.y - start.y) * step) / 12);
+      await delay(16);
+    }
+    await wait("last row still accessible", 'document.querySelector("[data-file-type=archive]:hover")');
+    await choose("[data-file-type=archive]");
+    await choose("[data-file-type=audio]");
+    await wait(
+      "two more types selected",
+      `${moreTypes}.textContent.includes("2") && ${moreTypes}.ariaExpanded === "true"`
+    );
+    assert.deepEqual(await evaluate(typeRows("[data-file-more-types-menu]")), extras);
+    assert.equal(await evaluate(`${modified}.getBoundingClientRect().top`), modifiedTop);
+    assert.equal(await evaluate(listTop), initialTop);
+    await web.debugger.sendCommand("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      windowsVirtualKeyCode: 27
+    });
+    await wait(
+      "more types closed",
+      `!document.querySelector("[data-file-more-types-menu]") && ${moreTypes}.textContent.includes("2")`
+    );
     await choose("[data-file-extensions]");
     await wait("text filter icon", `document.querySelector('[data-file-type=".txt"] [data-file-icon="document"]')`);
     await choose('[data-file-type=".txt"]');
     await wait("first sorted text file", `${viewport}.scrollTop === 0 && ${titles}[0] === "part-1.txt"`);
+    assert.equal(await evaluate(`${moreTypes}.textContent.includes("2")`), false, "extensions replace type selections");
     await choose('[data-file-type=".png"]');
     await wait("extension union", `${titles}[0] === "gallery.png" && ${titles}[3] === "part-1.txt"`);
     assert.equal(await evaluate(listTop), initialTop, "extension filters must not push the list down");

@@ -43,7 +43,8 @@ it("supports multi-select categories or exact extensions and keeps unsaved draft
   expect(toggleFileType([".png"], "wordProcessing")).toEqual(["wordProcessing"]);
   expect(toggleFileType([".js", ".ts"], ".js")).toEqual([".ts"]);
   expect(toggleFileType([".ts"], ".ts")).toEqual([]);
-  expect(toggleFileType(fileKinds.slice(0, -1), "video")).toEqual([]);
+  const withoutVideo = fileKinds.filter((kind) => kind !== "video");
+  expect(toggleFileType(withoutVideo, "video")).toEqual([]);
 });
 
 it("assigns each workspace extension to exactly one matching filter and count", () => {

@@ -1,22 +1,18 @@
 import { extension, workspaceFileExtensions, workspaceFileKind } from "@shared/workspace-files";
 import type { Note } from "@/types";
 
-// 按筛选菜单的行顺序排列。筛选按用途分组，文件的编辑、预览能力仍由工作区决定。
-export const fileKinds = [
+// 两组共用同一个类型筛选条件，菜单顺序不随文件数量或勾选状态变化。
+export const commonFileKinds = [
   "markdown",
   "plainText",
   "wordProcessing",
   "spreadsheet",
-  "presentation",
   "pdf",
-  "ebook",
-  "code",
-  "data",
   "image",
-  "archive",
-  "audio",
-  "video"
+  "code"
 ] as const;
+export const moreFileKinds = ["presentation", "ebook", "data", "audio", "video", "archive"] as const;
+export const fileKinds = [...commonFileKinds, ...moreFileKinds] as const;
 export const modifiedRanges = ["any", "today", "week", "month"] as const;
 export type FileMetadata = Pick<Note, "updatedAt" | "isPinned">;
 export type FileCategory = (typeof fileKinds)[number];

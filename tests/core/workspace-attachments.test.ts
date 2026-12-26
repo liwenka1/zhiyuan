@@ -9,7 +9,7 @@ import { NoteList } from "@/features/note-workspace/components/note-list";
 import { useNoteHandlers } from "@/features/note-workspace/hooks/use-note-handlers";
 import { useNoteData } from "@/features/note-workspace/hooks/use-note-data";
 import { getFileFilter, setFileFilter } from "@/stores/use-file-filter";
-import { allFiles, fileKinds, notesOnly } from "@/lib/file-filter";
+import { allFiles, notesOnly } from "@/lib/file-filter";
 import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
 import { markdownToHTML } from "@/lib/markdown-processor";
@@ -192,7 +192,17 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(host.textContent).not.toContain("guide.pdf");
   await click("[data-file-filter-trigger]");
   const typeCells = [...document.querySelectorAll<HTMLElement>("[data-file-types] [data-file-type]")];
-  expect(typeCells.map((cell) => cell.dataset.fileType)).toEqual(["all", ...fileKinds]);
+  expect(typeCells.map((cell) => cell.dataset.fileType)).toEqual([
+    "all",
+    "markdown",
+    "plainText",
+    "wordProcessing",
+    "spreadsheet",
+    "pdf",
+    "image",
+    "code"
+  ]);
+  expect(document.querySelector("[data-file-more-types-menu]")).toBeNull();
   expect(typeCells[0].textContent).toBe(i18n.t("note:filter.allTypes") + "3");
   expect(document.querySelector("[data-file-type=pdf]")?.textContent).toBe("PDF1");
   expect(document.querySelector("[data-file-type=wordProcessing]")?.textContent).toBe(
@@ -243,7 +253,8 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(useNoteStore.getState().notes).toHaveLength(4);
 });
 
-it("navigates the two-column type menu by row and column and then reaches the remaining filters", async () => {
+it("keeps the extra types in a keyboard-accessible submenu and counts only selected extra types", async () => {
+  useNoteStore.setState({ notes: [draft, pdf, file("book.epub"), file("song.mp3"), file("clip.mp4")] });
   function TestList() {
     const data = useNoteData();
     return createElement(NoteList, { notes: data.formattedNotes, filter: filterProps(data) });
@@ -251,29 +262,53 @@ it("navigates the two-column type menu by row and column and then reaches the re
   await act(() => root.render(createElement(TestList)));
   const trigger = host.querySelector<HTMLButtonElement>("[data-file-filter-trigger]")!;
   const cell = (name: string) => document.querySelector<HTMLElement>(`[data-file-type="${name}"]`)!;
-  const press = (key: string) =>
+  const press = (target: HTMLElement, key: string) =>
     act(() => {
-      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      target.focus();
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
     });
   await act(() => trigger.click());
-  await act(() => cell("all").focus());
-  await press("ArrowRight");
-  expect(document.activeElement).toBe(cell("markdown"));
-  await press("ArrowDown");
-  expect(document.activeElement).toBe(cell("wordProcessing"));
-  await press("ArrowLeft");
-  expect(document.activeElement).toBe(cell("plainText"));
-  await press("ArrowUp");
-  expect(document.activeElement).toBe(cell("all"));
-  await act(() => cell("audio").focus());
-  await press("ArrowDown");
-  expect(document.activeElement).toBe(document.querySelector("[data-file-extensions]"));
-  await act(() => cell("markdown").focus());
-  await press("ArrowUp");
-  expect(document.activeElement).toBe(document.querySelector("[data-file-filter-clear]"));
-  await press("Escape");
-  expect(trigger.ariaExpanded).toBe("false");
-  expect(getFileFilter("/workspace")).toEqual(notesOnly);
+  const more = () => document.querySelector<HTMLElement>("[data-file-more-types]")!;
+  const moreLabel = i18n.t("note:filter.moreTypes");
+  const summary = (count: number) => moreLabel + i18n.t("note:filter.selectedCount", { count });
+  await act(() => cell("pdf").click());
+  expect(more().textContent).toBe(moreLabel);
+  await press(more(), "ArrowRight");
+  const extra = document.querySelectorAll<HTMLElement>("[data-file-more-types-menu] [data-file-type]");
+  expect(Array.from(extra, (el) => el.dataset.fileType)).toEqual([
+    "presentation",
+    "ebook",
+    "data",
+    "audio",
+    "video",
+    "archive"
+  ]);
+  expect(cell("ebook").textContent).toBe(i18n.t("note:filter.ebook") + "1");
+  await act(() => cell("ebook").click());
+  expect(more().textContent).toBe(summary(1));
+  await act(() => cell("audio").click());
+  expect(more().ariaExpanded).toBe("true");
+  expect(more().textContent).toBe(summary(2));
+  expect(getFileFilter("/workspace").types).toEqual(["markdown", "pdf", "ebook", "audio"]);
+  expect(host.textContent).toContain("song.mp3");
+  expect(host.textContent).toContain("book.epub");
+  expect(host.textContent).not.toContain("clip.mp4");
+  await press(cell("audio"), "Escape");
+  expect(more().ariaExpanded).toBe("false");
+  expect(trigger.ariaExpanded).toBe("true");
+  expect(more().textContent).toBe(summary(2));
+  await press(more(), "Escape");
+  await act(() => trigger.click());
+  expect(more().textContent).toBe(summary(2));
+  await act(() => more().click());
+  expect(cell("audio").ariaChecked).toBe("true");
+  await act(() => cell("audio").click());
+  expect(more().textContent).toBe(summary(1));
+  await press(cell("audio"), "ArrowLeft");
+  await act(() => cell("all").click());
+  expect(more().textContent).toBe(moreLabel);
+  expect(getFileFilter("/workspace")).toEqual(allFiles);
+  expect(fileIpc.read).not.toHaveBeenCalled();
 });
 
 it("keeps types, exact extensions, sorting and subfolder scope independent across workspaces", async () => {
