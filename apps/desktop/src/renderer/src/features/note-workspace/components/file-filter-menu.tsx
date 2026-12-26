@@ -38,26 +38,28 @@ export function FileFilterSummary({ value, onChange }: Pick<FileFilterMenuProps,
   if (!hasFileFilter(value)) return null;
   const types = value.types.map((type) => (type.startsWith(".") ? type : t(`filter.${type}`)));
   const range = value.modified !== "any" ? t(`filter.${value.modified}`) : null;
-  const visibleTypes = types.slice(0, range || value.pinnedOnly ? 1 : 2);
-  const remaining = types.length - visibleTypes.length;
+  const typeLimit = range || value.pinnedOnly ? 1 : 2;
+  const typeLabel = types.length > typeLimit ? t("filter.typeCount", { count: types.length }) : types.join(" / ");
 
   return (
     <div
       data-file-filter-summary
-      className="bg-selection text-primary mx-2 mb-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md pr-0.5 pl-2.5 text-xs"
+      className="bg-selection text-primary mx-2 mb-1.5 flex h-6.5 max-w-[calc(100%-1rem)] shrink-0 items-center gap-1 self-start rounded-full pr-px pl-2.5 text-xs"
     >
       <span role="status" className="sr-only">
         {[...types, range, value.pinnedOnly && t("filter.pinnedOnly")].filter(Boolean).join(" · ")}
       </span>
-      <div aria-hidden className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap">
-        {visibleTypes.length > 0 && <span className="truncate">{visibleTypes.join(" / ")}</span>}
-        {remaining > 0 && <span>+{remaining}</span>}
-        {visibleTypes.length > 0 && range && <span>·</span>}
+      <div
+        aria-hidden
+        className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap @max-[240px]/notes:gap-1 @max-[240px]/notes:text-[11px] @max-[240px]/notes:tracking-normal"
+      >
+        {typeLabel && <span className="truncate">{typeLabel}</span>}
+        {typeLabel && range && <span>·</span>}
         {range && <span>{range}</span>}
         {value.pinnedOnly &&
-          (visibleTypes.length || range ? (
+          (typeLabel || range ? (
             <>
-              <span>·</span>
+              <span className="@max-[240px]/notes:hidden">·</span>
               <Pin className="size-3 shrink-0" />
               <span className="@max-[280px]/notes:hidden">{t("filter.pinnedOnly")}</span>
             </>
@@ -69,7 +71,7 @@ export function FileFilterSummary({ value, onChange }: Pick<FileFilterMenuProps,
         type="button"
         data-file-filter-reset
         aria-label={t("filter.clear")}
-        className="hover:bg-primary/10 focus-visible:ring-ring flex size-6 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-1"
+        className="hover:bg-primary/10 focus-visible:ring-ring flex size-6 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-1"
         onClick={() => onChange(allFiles)}
       >
         <X className="size-3.5" />

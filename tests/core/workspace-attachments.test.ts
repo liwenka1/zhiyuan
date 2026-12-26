@@ -222,7 +222,7 @@ it("combines list filters, updates counts and clears empty results without openi
     [".pdf", ".txt", ".md", i18n.t("note:filter.week"), i18n.t("note:filter.pinnedOnly")].join(" · ")
   );
   const visible = host.querySelector("[data-file-filter-summary] [aria-hidden]")!;
-  expect(visible.textContent).toContain("+2");
+  expect(visible.textContent).toContain(i18n.t("note:filter.typeCount", { count: 3 }));
   expect(visible.textContent).toContain(i18n.t("note:filter.week"));
   expect(host.querySelector("[data-file-filter-reset]")?.ariaLabel).toBe(i18n.t("note:filter.clear"));
   await click("[data-file-filter-reset]");
