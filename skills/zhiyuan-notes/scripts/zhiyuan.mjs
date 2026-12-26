@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Node only. One tool vocabulary for Codex (MCP stdio) and the terminal.
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createConnection } from "node:net";
 import { createInterface } from "node:readline";
 
+const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const task = {
   type: "string",
   pattern: "^[a-f0-9]{48}$",
@@ -135,7 +137,7 @@ async function serve() {
       send({
         protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "zhiyuan-notes", version: "1.0.0" }
+        serverInfo: { name: "zhiyuan-notes", version }
       });
     } else if (method === "ping") send({});
     else if (ready && method === "tools/list") send({ tools });

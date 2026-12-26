@@ -1,0 +1,20 @@
+{
+  "name": "@zhiyuan/notes",
+  "version": "1.0.0",
+  "description": "Local Markdown collaboration tools and skill for Zhiyuan",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "zhiyuan": "./scripts/zhiyuan.mjs"
+  },
+  "files": [
+    "SKILL.md",
+    "scripts/zhiyuan.mjs"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

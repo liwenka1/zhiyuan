@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { copyFile, mkdir, mkdtemp, open, readFile, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -123,7 +123,50 @@ async function runSmokeCase(name, startupPath) {
   if (packagedApp) console.log(`desktop image and HTML package export smoke passed: ${name} startup`);
 }
 
+async function checkPackagedAdapter(appPath) {
+  const resources =
+    process.platform === "darwin"
+      ? path.resolve(path.dirname(appPath), "../Resources")
+      : path.join(path.dirname(appPath), "resources");
+  const bundle = path.join(resources, "zhiyuan-notes");
+  for (const file of ["SKILL.md", "package.json", "scripts/zhiyuan.mjs"]) {
+    const expected = await readFile(path.join(repoRoot, "skills", "zhiyuan-notes", file));
+    if (!expected.equals(await readFile(path.join(bundle, file))))
+      throw new Error("Outdated bundled adapter file: " + file);
+  }
+  const reply = execFileSync(appPath, [path.join(bundle, "scripts", "zhiyuan.mjs"), "mcp"], {
+    cwd: smokeRoot,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ZHIYUAN_NOTES_ADAPTER: "desktop-v1" },
+    input:
+      [
+        {
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            clientInfo: { name: "zhiyuan-smoke", version: "1.0.0" },
+            capabilities: {}
+          }
+        },
+        { method: "notifications/initialized" },
+        { id: 2, method: "tools/list", params: {} }
+      ]
+        .map((message) => JSON.stringify({ jsonrpc: "2.0", ...message }))
+        .join("\n") + "\n",
+    timeout: 8000,
+    encoding: "utf8"
+  });
+  const [init, list] = reply
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  if (init.result?.serverInfo?.name !== "zhiyuan-notes" || list.result?.tools?.length !== 7)
+    throw new Error("Packaged runtime did not start all Markdown tools");
+  console.log("desktop packaged adapter smoke passed: skill, version and seven local tools");
+}
+
 try {
+  if (packagedApp) await checkPackagedAdapter(packagedApp);
   await mkdir(workspace);
   await copyFile(path.join(repoRoot, "apps/desktop/resources/icon.png"), mediaPath);
   await writeFile(decoyPath, "# Decoy note\n\nThis file must not be opened by the smoke test.\n");

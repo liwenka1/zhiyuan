@@ -8,6 +8,13 @@ files:
   - out/**/*
   - resources/**/*
   - "!**/node_modules/@koromix/koffi-*{,/**}"
+extraResources:
+  - from: ../../skills/zhiyuan-notes
+    to: zhiyuan-notes
+    filter:
+      - package.json
+      - SKILL.md
+      - scripts/zhiyuan.mjs
 asarUnpack:
   - resources/**
   - "**/node-pty/**/{pty.node,spawn-helper}"

@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - skills/*
 
 # Include the prebuilt filesystem binding for each desktop packaging target.
 supportedArchitectures:

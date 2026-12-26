@@ -1,4 +1,8 @@
 import path from "node:path";
+import { app } from "electron";
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { manageConnection } from "./connection";
 import { lstatSync } from "node:fs";
 import { hasExactEntryPath } from "../workspace/exact-entry-path";
 import { readText } from "../file-system/text";
@@ -9,7 +13,7 @@ import { getCallerWorkspaceScope } from "../security/window-context";
 import { workspaceManager } from "../workspace";
 import { windowManager } from "../window-manager";
 import { wrapIpcHandlerWithEvent } from "../ipc/ipc-result";
-import type { ReviewAction, ShareNotes } from "@shared/collaboration";
+import type { ConnectionAction, ReviewAction, ShareNotes } from "@shared/collaboration";
 import { requireInput } from "./notebook";
 import { NoteReview, validateScope } from "./review";
 import { openBridge } from "./bridge";
@@ -22,7 +26,45 @@ interface ActiveTask {
 }
 const active = new Map<number, ActiveTask>();
 
+let changing = false;
 export function registerCollaborationHandlers(resolvePath: ResolvePath) {
+  handleAppIpc(
+    "collaboration:connection",
+    wrapIpcHandlerWithEvent(async (_event, action: ConnectionAction) => {
+      requireInput(["status", "connect", "disconnect", "test", "repair"].includes(action));
+      const home = homedir();
+      const paths = {
+        home,
+        codexHome: path.resolve(process.env.CODEX_HOME || path.join(home, ".codex")),
+        executable: process.execPath,
+        bundle: app.isPackaged
+          ? path.join(process.resourcesPath, "zhiyuan-notes")
+          : fileURLToPath(new URL("../../../../skills/zhiyuan-notes", import.meta.url))
+      };
+      if (action === "status") return manageConnection(paths, action);
+      requireInput(!changing, "Connection change in progress");
+      changing = true;
+      try {
+        const result = await manageConnection(paths, action);
+        if (action === "disconnect" && result.state === "available") {
+          for (const [key, session] of active) {
+            session.stop();
+            const sender = windowManager
+              .getAllEntries()
+              .find((e) => !e.window.isDestroyed() && e.window.webContents.id === key);
+            sender?.window.webContents.send("collaboration:changed");
+          }
+        }
+        if (action !== "test")
+          for (const entry of windowManager.getAllEntries()) {
+            if (!entry.window.isDestroyed()) entry.window.webContents.send("collaboration:connectionChanged");
+          }
+        return result;
+      } finally {
+        changing = false;
+      }
+    }, "CONNECTION_FAILED")
+  );
   handleAppIpc(
     "collaboration:start",
     wrapIpcHandlerWithEvent(async (event, request: ShareNotes) => {

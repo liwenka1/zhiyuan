@@ -49,6 +49,9 @@ jobs:
       - name: Core security tests
         run: pnpm test:core
 
+      - name: Standalone Markdown adapter
+        run: pnpm --filter @zhiyuan/notes test
+
       - name: Unit tests
         run: pnpm test:unit
 

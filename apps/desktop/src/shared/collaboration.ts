@@ -1,3 +1,19 @@
+export type ConnectionAction = "status" | "connect" | "repair" | "disconnect" | "test";
+export type ConnectionState =
+  | "missing"
+  | "available"
+  | "connected"
+  | "legacy"
+  | "repair"
+  | "conflict"
+  | "invalid"
+  | "unavailable";
+export interface CodexConnection {
+  state: ConnectionState;
+  version?: string;
+  tested?: boolean;
+}
+
 export type NoteScope = "selection" | "note" | "folder" | "workspace";
 
 export interface ShareNotes {
