@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   accentPresets,
   defaultAccent,
+  defaultSurface,
+  parseSurface,
+  surfacePresets,
+  type SurfacePreference,
   parseAccent,
   type AccentPreset,
   type AccentPreference
@@ -28,10 +32,14 @@ describe("accent validation and appearance", () => {
     });
     for (const custom of ["", "#", "#fff0", "#12", "ff", "var(--primary)", "#00000000", "url(x)", "#zzzzzz"]) {
       expect(normalizeHex(custom)).toBeNull();
+      expect(parseSurface({ preset: "custom", custom })).toBeNull();
       expect(parseAccent({ preset: "blue", custom })).toBeNull();
     }
+    expect(parseSurface({ preset: "warm", custom: "#fedcba" })).toEqual({ preset: "warm", custom: "#FEDCBA" });
+    expect(parseSurface({ preset: "pink", custom: "#FEDCBA" })).toBeNull();
     for (const preset of ["toString", "constructor", "__proto__", 2, "red", null]) {
       expect(parseAccent({ ...defaultAccent, preset })).toBeNull();
+      expect(parseSurface({ ...defaultSurface, preset })).toBeNull();
     }
   });
 
@@ -54,14 +62,39 @@ describe("accent validation and appearance", () => {
     ]) {
       preferences.push({ preset: "custom", custom });
     }
-    for (const choice of preferences) {
-      const p = createPalette(theme, choice);
-      expect(contrast(p["--primary"], p["--background"])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(p["--primary"], p["--selection"])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(p["--foreground"], p["--selection"])).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(p["--primary"], p["--primary-foreground"])).toBeGreaterThanOrEqual(4.5);
-      expect(p["--primary-hover"]).not.toBe(p["--primary"]);
-      expect(contrast(p["--primary-hover"], p["--primary-foreground"])).toBeGreaterThanOrEqual(4.5);
+    const surfaces: SurfacePreference[] = surfacePresets.map((preset) => ({ ...defaultSurface, preset }));
+    for (const { custom } of preferences) surfaces.push({ preset: "custom", custom });
+    const original = createPalette(theme, defaultAccent);
+    for (const surface of surfaces) {
+      const base = createPalette(theme, defaultAccent, surface);
+      for (const choice of preferences) {
+        const p = createPalette(theme, choice, surface);
+        for (const token of ["--background", "--sidebar", "--canvas", "--border", "--foreground"] as const) {
+          expect(p[token]).toBe(base[token]);
+        }
+        expect(p["--content-foreground"]).toBe(original["--content-foreground"]);
+        expect(p["--content-muted-foreground"]).toBe(original["--content-muted-foreground"]);
+        for (const bg of [
+          "--background",
+          "--sidebar",
+          "--canvas",
+          "--muted",
+          "--secondary",
+          "--card",
+          "--selection"
+        ] as const) {
+          for (const fg of ["--primary", "--foreground", "--muted-foreground"] as const) {
+            expect(
+              contrast(p[fg], p[bg]),
+              [theme, surface.preset, surface.custom, choice.custom, fg, bg].join(" ")
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+
+        expect(contrast(p["--primary"], p["--primary-foreground"])).toBeGreaterThanOrEqual(4.5);
+        expect(p["--primary-hover"]).not.toBe(p["--primary"]);
+        expect(contrast(p["--primary-hover"], p["--primary-foreground"])).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });

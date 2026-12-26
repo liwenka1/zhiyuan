@@ -1,5 +1,6 @@
 import { nativeTheme, BrowserWindow } from "electron";
-import { themeSurfaces, type Theme, type ThemeMode, type AccentPreference, type ThemeSnapshot } from "@shared";
+import type { Theme, ThemeMode, AccentPreference, SurfacePreference, ThemeSnapshot } from "@shared";
+import { surfaceColors } from "@shared/theme-colors";
 import { configManager } from "../config";
 
 class ThemeManager {
@@ -17,7 +18,12 @@ class ThemeManager {
   // 一个快照同时用于首次渲染和跨窗口通知，避免混用切换前后的偏好。
   getSnapshot(): ThemeSnapshot {
     const themeMode = configManager.getTheme();
-    return { theme: this.getTheme(themeMode), themeMode, accent: configManager.getAccent() };
+    return {
+      theme: this.getTheme(themeMode),
+      themeMode,
+      accent: configManager.getAccent(),
+      surface: configManager.getSurface()
+    };
   }
 
   setTheme(theme: ThemeMode): void {
@@ -32,9 +38,14 @@ class ThemeManager {
     this.notifyThemeChange();
   }
 
+  setSurface(surface: SurfacePreference): void {
+    configManager.setSurface(surface);
+    this.notifyThemeChange();
+  }
+
   private notifyThemeChange(): void {
     const snapshot = this.getSnapshot();
-    const { background, foreground } = themeSurfaces[snapshot.theme];
+    const { background, foreground } = surfaceColors(snapshot.theme, snapshot.surface);
     for (const window of BrowserWindow.getAllWindows()) {
       if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
       window.setBackgroundColor(background);

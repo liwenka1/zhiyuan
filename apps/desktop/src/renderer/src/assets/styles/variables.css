@@ -1,18 +1,14 @@
 @layer base {
   :root {
-    /* 窗口底色、文字、主色、主色悬停、主色反白和选中底色由 applyAppearance 写入。 */
-    --card: hsl(0 0% 97%);
+    /* 各面板底色、界面文字、边框和强调色由 applyAppearance 写入。 */
     --card-foreground: var(--foreground);
-    --popover: var(--background);
+    --popover: var(--canvas);
     --popover-foreground: var(--foreground);
 
-    --secondary: hsl(0 0% 90%);
     --secondary-foreground: var(--foreground);
-    --muted: hsl(0 0% 97%);
-    --muted-foreground: hsl(0 0% 38%);
 
     /* 悬停、选中和文本选择分别使用独立的色阶。 */
-    --row-hover: color-mix(in srgb, var(--foreground) 6%, var(--background));
+    --row-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
     --accent: var(--selection);
     --accent-foreground: var(--primary);
     --text-selection: color-mix(in srgb, var(--primary) 28%, transparent);
@@ -22,8 +18,6 @@
     --destructive: hsl(3 93% 63%);
     --destructive-foreground: hsl(0 0% 100%);
 
-    --border: hsl(0 0% 90%);
-    --input: hsl(0 0% 81%);
     --ring: var(--primary);
 
     --palette-1: hsl(209 100% 36%);
@@ -44,7 +38,7 @@
     --editor-link: var(--palette-2);
     --editor-url: var(--palette-2);
     --editor-code: var(--palette-5);
-    --editor-quote: var(--foreground);
+    --editor-quote: var(--content-foreground);
     --editor-hr: var(--content-heading);
     --editor-tag: var(--palette-4);
     --editor-attribute: var(--palette-3);
@@ -62,8 +56,8 @@
     /* 预览专用颜色 */
     --preview-title: var(--content-heading);
     --preview-link: var(--palette-2);
-    --preview-list: var(--foreground);
-    --preview-code-bg: var(--secondary);
+    --preview-list: var(--content-foreground);
+    --preview-code-bg: hsl(0 0% 90%);
 
     /* 布局尺寸 */
     --sidebar-width: 8.625rem;
@@ -80,12 +74,17 @@
     --radius: 0.5rem;
   }
 
+  /* 文章正文、注释和代码高亮继续使用原来的中性文字色。 */
+  .cm-editor,
+  .prose {
+    --background: var(--canvas);
+    --foreground: var(--content-foreground);
+    --muted-foreground: var(--content-muted-foreground);
+    --tertiary-foreground: var(--content-muted-foreground);
+  }
+
   .dark {
-    --card: hsl(0 0% 9%);
-    --secondary: hsl(0 0% 17%);
-    --muted: hsl(0 0% 17%);
-    --muted-foreground: hsl(0 0% 62%);
-    --row-hover: color-mix(in srgb, var(--foreground) 9%, var(--background));
+    --row-hover: color-mix(in srgb, var(--foreground) 9%, transparent);
     --search-match: hsl(40 55% 24%);
     --search-match-foreground: hsl(49 100% 84%);
     --content-heading: hsl(206 100% 42%);
@@ -93,9 +92,6 @@
 
     --destructive: hsl(3 93% 63%);
     --destructive-foreground: hsl(0 0% 100%);
-
-    --border: hsl(0 0% 17%);
-    --input: hsl(0 0% 19%);
 
     --palette-1: hsl(206 100% 50%);
     --palette-2: hsl(134 50% 50%);

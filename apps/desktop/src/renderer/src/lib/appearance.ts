@@ -1,30 +1,17 @@
-import { accentPresets, themeSurfaces, type AccentPreference, type Theme } from "@shared/theme";
-
-type RGB = [number, number, number];
+import {
+  accentPresets,
+  defaultSurface,
+  themeSurfaces,
+  type AccentPreference,
+  type SurfacePreference,
+  type Theme
+} from "@shared/theme";
+import { hex, mix, rgb, surfaceColors, type RGB } from "@shared/theme-colors";
 
 export function normalizeHex(input: string): string | null {
   const value = input.trim().replace(/^#/, "");
   if (!/^(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(value)) return null;
   return "#" + (value.length === 3 ? value.replace(/./g, "$&$&") : value).toUpperCase();
-}
-
-function rgb(hex: string): RGB {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [n >> 16, (n >> 8) & 255, n & 255];
-}
-
-function hex(value: RGB): string {
-  return (
-    "#" +
-    value
-      .map((channel) => channel.toString(16).padStart(2, "0"))
-      .join("")
-      .toUpperCase()
-  );
-}
-
-function mix(a: RGB, b: RGB, amount: number): RGB {
-  return a.map((channel, i) => Math.round(channel + (b[i] - channel) * amount)) as RGB;
 }
 
 function luminance(color: RGB) {
@@ -35,38 +22,68 @@ function luminance(color: RGB) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// 只调整显示色。按实际选中底色校验对比度，同时覆盖普通背景和主按钮上的文字。
-export function createPalette(theme: Theme, accent: AccentPreference) {
+export function createPalette(theme: Theme, accent: AccentPreference, surface: SurfacePreference = defaultSurface) {
   const dark = theme === "dark";
-  const surface = themeSurfaces[theme];
-  const background = rgb(surface.background);
-  const source = rgb(accent.preset === "custom" ? accent.custom : accentPresets[accent.preset][theme]);
+  const base = themeSurfaces[theme];
+  const colors = surfaceColors(theme, surface);
+  const background = rgb(colors.background);
+  const foreground = rgb(colors.foreground);
+  const sidebar = rgb(colors.sidebar);
+  const tone = (amount: number) => mix(background, foreground, amount);
+  const muted = tone(dark ? 0.07 : 0.04);
+  const secondary = dark ? muted : tone(0.13);
+  const card = dark ? mix(background, [0, 0, 0], 0.26) : muted;
   const target: RGB = dark ? [255, 255, 255] : [0, 0, 0];
+  const source = rgb(accent.preset === "custom" ? accent.custom : accentPresets[accent.preset][theme]);
+
+  // 文字与强调色可能同时出现在不同面板和选中行，按对比度最低的背景校验。
+  const worst = dark ? Math.max : Math.min;
+  const limit = worst(...[background, sidebar, rgb(colors.canvas), card, muted, secondary].map(luminance));
+  function readable(ink: RGB, selection: RGB) {
+    const bg = worst(limit, luminance(selection)) + 0.05;
+    const fg = luminance(ink) + 0.05;
+    return (dark ? fg / bg : bg / fg) >= 4.5;
+  }
+
   let primary = source;
   let selection = background;
   for (let step = 0; step <= 100; step++) {
     primary = mix(source, target, step / 100);
-    selection = mix(background, primary, dark ? 0.18 : 0.11);
-    const ratio = (luminance(primary) + 0.05) / (luminance(selection) + 0.05);
-    if ((dark ? ratio : 1 / ratio) >= 4.5) break;
+    selection = mix(dark ? background : sidebar, primary, dark ? 0.18 : 0.11);
+    if (readable(primary, selection)) break;
   }
-  // 接近纯黑或纯白时，继续向同一端加深或提亮会丢失悬停反馈。
+  const mutedInk = rgb(colors.mutedForeground);
+  let mutedForeground = mutedInk;
+  for (let step = 1; step <= 100 && !readable(mutedForeground, selection); step++) {
+    mutedForeground = mix(mutedInk, target, step / 100);
+  }
+  // 极端明暗色的悬停反馈改向底色过渡。
   const hoverTarget = primary.every((channel, i) => Math.abs(target[i] - channel) < 80) ? background : target;
   return {
-    "--background": surface.background,
-    "--foreground": surface.foreground,
+    "--background": colors.background,
+    "--foreground": colors.foreground,
+    "--sidebar": colors.sidebar,
+    "--canvas": colors.canvas,
+    "--card": hex(card),
+    "--secondary": hex(secondary),
+    "--muted": hex(muted),
+    "--muted-foreground": hex(mutedForeground),
+    "--border": hex(secondary),
+    "--input": hex(tone(dark ? 0.1 : 0.245)),
     "--primary": hex(primary),
-    "--primary-foreground": surface.background,
+    "--primary-foreground": colors.background,
     "--primary-hover": hex(mix(primary, hoverTarget, 0.12)),
-    "--selection": hex(selection)
+    "--selection": hex(selection),
+    "--content-foreground": base.foreground,
+    "--content-muted-foreground": base.mutedForeground
   };
 }
 
-export function applyAppearance(theme: Theme, accent: AccentPreference) {
+export function applyAppearance(theme: Theme, accent: AccentPreference, surface: SurfacePreference) {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
-  for (const [key, color] of Object.entries(createPalette(theme, accent))) {
+  for (const [key, color] of Object.entries(createPalette(theme, accent, surface))) {
     root.style.setProperty(key, color);
   }
 }

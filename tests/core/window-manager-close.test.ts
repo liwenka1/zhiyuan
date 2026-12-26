@@ -30,7 +30,9 @@ vi.mock("electron", async () => {
   };
 });
 vi.mock("@electron-toolkit/utils", () => ({ is: { dev: false } }));
-vi.mock("../../apps/desktop/src/main/theme", () => ({ themeManager: { getTheme: () => "light" } }));
+vi.mock("../../apps/desktop/src/main/theme", () => ({
+  themeManager: { getSnapshot: () => ({ theme: "light", surface: { preset: "neutral" } }) }
+}));
 vi.mock("../../apps/desktop/src/main/config", () => ({ configManager: { addRecentWorkspace: vi.fn() } }));
 vi.mock("../../apps/desktop/src/main/file-watcher", () => ({ fileWatcherManager: { stopWatching: vi.fn() } }));
 vi.mock("../../apps/desktop/src/main/diagnostics", () => ({ recordDiagnostic: vi.fn() }));

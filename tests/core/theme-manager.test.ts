@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { defaultAccent } from "../../apps/desktop/src/shared/theme";
+import { defaultAccent, defaultSurface } from "../../apps/desktop/src/shared/theme";
 
 const { saved, nativeTheme, windows } = vi.hoisted(() => ({
   saved: new Map<string, unknown>(),
@@ -33,7 +33,15 @@ beforeEach(() => {
 
 it("preserves the old mode, rejects invalid colors before writing, and recovers corrupt data", () => {
   saved.set("theme", "dark");
-  expect(themeManager.getSnapshot()).toEqual({ theme: "dark", themeMode: "dark", accent: defaultAccent });
+  expect(themeManager.getSnapshot()).toEqual({
+    theme: "dark",
+    themeMode: "dark",
+    accent: defaultAccent,
+    surface: defaultSurface
+  });
+  saved.set("surface", { preset: "blue", custom: "#111111" });
+  expect(themeManager.getSnapshot().surface).toEqual(defaultSurface);
+  expect(() => themeManager.setSurface({ preset: "custom", custom: "var(--primary)" })).toThrow();
   saved.set("accent", { custom: "url(file:...)", preset: "custom" });
   expect(themeManager.getSnapshot().accent).toEqual(defaultAccent);
   expect(() => themeManager.setAccent({ preset: "custom", custom: "#123" })).toThrow();
@@ -44,6 +52,10 @@ it("preserves the old mode, rejects invalid colors before writing, and recovers 
 
 it("keeps the original color through system changes and updates every open window", () => {
   themeManager.init();
+  themeManager.setSurface({ preset: "mist", custom: "#aabbcc" });
+  const surface = { preset: "mist", custom: "#AABBCC" };
+  expect(saved.get("surface")).toEqual(surface);
+  expect(themeManager.getSnapshot().accent).toEqual(defaultAccent);
   themeManager.setAccent({ preset: "custom", custom: "#fee456" });
   const accent = { preset: "custom", custom: "#FEE456" };
   expect(saved.get("accent")).toEqual(accent);
@@ -54,12 +66,14 @@ it("keeps the original color through system changes and updates every open windo
     expect(win.webContents.send).toHaveBeenLastCalledWith("theme:changed", {
       theme: "dark",
       themeMode: "system",
-      accent
+      accent,
+      surface
     });
+    expect(win.setBackgroundColor).toHaveBeenLastCalledWith("#212B38");
   }
   themeManager.setTheme("light");
   updated();
   expect(nativeTheme.themeSource).toBe("light");
-  expect(windows[1].webContents.send).toHaveBeenCalledTimes(3);
-  expect(themeManager.getSnapshot()).toEqual({ theme: "light", themeMode: "light", accent });
+  expect(windows[1].webContents.send).toHaveBeenCalledTimes(4);
+  expect(themeManager.getSnapshot()).toEqual({ theme: "light", themeMode: "light", accent, surface });
 });

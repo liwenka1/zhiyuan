@@ -14,9 +14,12 @@ export type Theme = "light" | "dark";
 export type ThemeMode = Theme | "system";
 
 export const themeSurfaces = {
-  light: { background: "#FFFFFF", foreground: "#3B3B3B" },
-  dark: { background: "#1F1F1F", foreground: "#CCCCCC" }
+  light: { background: "#FFFFFF", foreground: "#3B3B3B", mutedForeground: "#616161" },
+  dark: { background: "#1F1F1F", foreground: "#CCCCCC", mutedForeground: "#9E9E9E" }
 } as const;
+
+export const surfacePresets = ["neutral", "warm", "mist"] as const;
+export type SurfacePreset = (typeof surfacePresets)[number];
 
 export const accentPresets = {
   blue: { light: "#005FB8", dark: "#61AAFA" },
@@ -28,26 +31,38 @@ export const accentPresets = {
 } as const;
 
 export type AccentPreset = keyof typeof accentPresets;
-export interface AccentPreference {
-  preset: AccentPreset | "custom";
+interface ColorPreference<Preset extends string> {
+  preset: Preset | "custom";
   // 保留上一次自定义原色，切换预设和明暗模式不会覆盖它。
   custom: string;
 }
 
+export type AccentPreference = ColorPreference<AccentPreset>;
+export type SurfacePreference = ColorPreference<SurfacePreset>;
+export const defaultSurface: SurfacePreference = { preset: "neutral", custom: "#F0F5F2" };
 export const defaultAccent: AccentPreference = { preset: "blue", custom: accentPresets.blue.light };
 
 export interface ThemeSnapshot {
   theme: Theme;
   themeMode: ThemeMode;
   accent: AccentPreference;
+  surface: SurfacePreference;
 }
 
-export function parseAccent(value: unknown): AccentPreference | null {
+function parseColor<Preset extends string>(value: unknown, presets: readonly Preset[]): ColorPreference<Preset> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { preset, custom } = value as Partial<AccentPreference>;
-  if (typeof preset !== "string" || (preset !== "custom" && !Object.hasOwn(accentPresets, preset))) return null;
+  const { preset, custom } = value as Partial<ColorPreference<Preset>>;
+  if (!preset || (preset !== "custom" && !presets.includes(preset))) return null;
   if (typeof custom !== "string" || !/^#[\da-f]{6}$/i.test(custom)) return null;
   return { preset, custom: custom.toUpperCase() };
+}
+
+export function parseAccent(value: unknown) {
+  return parseColor(value, Object.keys(accentPresets) as AccentPreset[]);
+}
+
+export function parseSurface(value: unknown) {
+  return parseColor(value, surfacePresets);
 }
 
 /**
@@ -56,6 +71,8 @@ export function parseAccent(value: unknown): AccentPreference | null {
  */
 export const ThemeColors = {
   background: "--background",
+  sidebar: "--sidebar",
+  canvas: "--canvas",
   foreground: "--foreground",
   card: "--card",
   cardForeground: "--card-foreground",

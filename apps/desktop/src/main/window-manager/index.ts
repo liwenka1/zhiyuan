@@ -7,7 +7,7 @@ import { is } from "@electron-toolkit/utils";
 import { DEFAULT_TITLE_BAR_HEIGHT, WINDOWS_TITLE_BAR_HEIGHT } from "@shared/title-bar";
 import icon from "../../../resources/icon.png?asset";
 import { themeManager } from "../theme";
-import { getThemeBackgroundColor, getThemeForegroundColor } from "../theme/colors";
+import { surfaceColors } from "@shared/theme-colors";
 import { isSafeUrl } from "../security/url-validator";
 import type { WorkspacePathScope } from "../security/path-validator";
 import { fileWatcherManager } from "../file-watcher";
@@ -76,19 +76,8 @@ class WindowManager {
     const rendererFile = join(__dirname, "../renderer/index.html");
     const devRendererUrl = is.dev ? process.env.ELECTRON_RENDERER_URL : undefined;
     const rendererUrl = new URL(devRendererUrl || pathToFileURL(rendererFile)).href;
-    const getBackgroundColor = (): string => {
-      const theme = themeManager.getTheme();
-      return getThemeBackgroundColor(theme);
-    };
-
-    const getTitleBarOverlay = () => {
-      const theme = themeManager.getTheme();
-      return {
-        color: getThemeBackgroundColor(theme),
-        symbolColor: getThemeForegroundColor(theme),
-        height: WINDOWS_TITLE_BAR_HEIGHT
-      };
-    };
+    const { theme, surface } = themeManager.getSnapshot();
+    const { background, foreground } = surfaceColors(theme, surface);
 
     // 计算窗口位置：有偏移，避免完全重叠
     const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().workAreaSize;
@@ -107,7 +96,7 @@ class WindowManager {
       y,
       show: false,
       autoHideMenuBar: process.platform === "win32",
-      backgroundColor: getBackgroundColor(),
+      backgroundColor: background,
       ...(process.platform === "darwin"
         ? {
             titleBarStyle: "hidden" as const,
@@ -117,7 +106,7 @@ class WindowManager {
       ...(process.platform === "win32"
         ? {
             titleBarStyle: "hidden" as const,
-            titleBarOverlay: getTitleBarOverlay()
+            titleBarOverlay: { color: background, symbolColor: foreground, height: WINDOWS_TITLE_BAR_HEIGHT }
           }
         : {}),
       icon,

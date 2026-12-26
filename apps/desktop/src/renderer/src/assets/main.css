@@ -13,6 +13,8 @@
 @theme {
   /* 基础颜色 */
   --color-background: var(--background);
+  --color-sidebar: var(--sidebar);
+  --color-canvas: var(--canvas);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);

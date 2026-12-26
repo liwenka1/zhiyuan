@@ -117,7 +117,7 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
               }
             }
           }}
-          className="bg-background overflow-hidden"
+          className="bg-sidebar overflow-hidden"
         >
           <aside id="workspace-folders" inert={!showFolderSidebar} className="no-select h-full">
             {leftSidebar}
@@ -147,7 +147,7 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
         <ResizableHandle className={handleClassName} onPointerDown={handlePointerDown} />
 
         {/* 右侧编辑区 - 自动填充剩余空间 */}
-        <ResizablePanel elementRef={mainPanelElementRef} className="bg-background">
+        <ResizablePanel elementRef={mainPanelElementRef} className="bg-canvas">
           <main className="allow-select relative isolate h-full min-w-0 overflow-hidden">
             <div inert={!!mainOverlay} className="h-full overflow-hidden">
               {mainContent}

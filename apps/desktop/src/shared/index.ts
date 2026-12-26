@@ -3,8 +3,25 @@
  * 供主进程、渲染进程和 preload 使用
  */
 
-export type { Theme, ThemeMode, ThemeSnapshot, AccentPreference, AccentPreset } from "./theme";
-export { ThemeColors, themeSurfaces, accentPresets, defaultAccent, parseAccent } from "./theme";
+export type {
+  Theme,
+  ThemeMode,
+  ThemeSnapshot,
+  AccentPreference,
+  AccentPreset,
+  SurfacePreference,
+  SurfacePreset
+} from "./theme";
+export {
+  ThemeColors,
+  themeSurfaces,
+  accentPresets,
+  defaultAccent,
+  parseAccent,
+  surfacePresets,
+  defaultSurface,
+  parseSurface
+} from "./theme";
 export type { ExportLayoutConfig } from "./export-layout";
 export { DEFAULT_EXPORT_LAYOUT_CONFIG, normalizeExportLayoutConfig } from "./export-layout";
 export type { ShortcutId, ShortcutBinding, ShortcutConfig, ShortcutPlatform, ShortcutConflict } from "./shortcuts";
