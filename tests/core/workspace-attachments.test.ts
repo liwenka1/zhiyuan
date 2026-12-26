@@ -178,7 +178,7 @@ it("combines list filters, updates counts and clears empty results without openi
   await act(() => root.render(createElement(TestList)));
   const trigger = host.querySelector<HTMLButtonElement>("[data-file-filter-trigger]")!;
   const counts = () => host.querySelector("section")!.dataset.counts;
-  const summary = () => host.querySelector("[data-file-filter-summary] [role=status]")?.textContent;
+  const summary = () => trigger.getAttribute("aria-description");
   const click = async (selector: string) =>
     act(() => {
       const button = document.querySelector<HTMLElement>(selector)!;
@@ -195,7 +195,7 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(document.querySelector('[data-file-type=markdown] [data-file-icon="markdown"]')).not.toBeNull();
   expect(onSelectionChange).not.toHaveBeenCalled();
   await click("[data-file-type=all]");
-  expect(summary()).toBeUndefined();
+  expect(summary()).toBeNull();
   expect(counts()).toBe("3/4");
   const rows = host.querySelectorAll("[data-note-item]");
   expect(rows[0].querySelector('[data-file-icon="image"]')).not.toBeNull();
@@ -221,14 +221,13 @@ it("combines list filters, updates counts and clears empty results without openi
   expect(summary()).toBe(
     [".pdf", ".txt", ".md", i18n.t("note:filter.week"), i18n.t("note:filter.pinnedOnly")].join(" · ")
   );
-  const visible = host.querySelector("[data-file-filter-summary] [aria-hidden]")!;
-  expect(visible.textContent).toContain(i18n.t("note:filter.typeCount", { count: 3 }));
-  expect(visible.textContent).toContain(i18n.t("note:filter.week"));
-  expect(host.querySelector("[data-file-filter-reset]")?.ariaLabel).toBe(i18n.t("note:filter.clear"));
-  await click("[data-file-filter-reset]");
-  expect(document.activeElement).toBe(trigger);
+  expect(host.querySelector("[data-file-filter-summary]")).toBeNull();
+  expect(trigger.hasAttribute("data-filtered")).toBe(true);
+  await click("[data-file-filter-trigger]");
+  await click("[data-file-filter-clear]");
+  expect(trigger.ariaExpanded).toBe("false");
   expect(onSelectionChange).not.toHaveBeenCalled();
-  expect(summary()).toBeUndefined();
+  expect(summary()).toBeNull();
   expect(counts()).toBe("3/4");
   expect(getFileFilter("/workspace")).toEqual(allFiles);
   expect(trigger.hasAttribute("data-filtered")).toBe(false);

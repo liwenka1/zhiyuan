@@ -19,7 +19,6 @@
   "filter": {
     "label": "文件筛选",
     "types": "文件类型（可多选）",
-    "typeCount": "{{count}} 种类型",
     "allTypes": "全部类型",
     "markdown": "Markdown 笔记",
     "text": "文本与代码",

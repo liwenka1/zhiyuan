@@ -335,6 +335,8 @@ async function exercise(window) {
 
     await evaluate('document.querySelector("[data-file-sort-trigger]").click()');
     await wait("sort menu closed", `!${options}.length`);
+    const listTop = `${viewport}.getBoundingClientRect().top`;
+    const initialTop = await evaluate(listTop);
     await evaluate(`${viewport}.scrollTop = 1800`);
     await wait("scrolled sorted rows", `Number(document.querySelector("[data-note-item]").dataset.index) > 10`);
     await evaluate(`${filter}.click()`);
@@ -349,11 +351,8 @@ async function exercise(window) {
     await wait("first sorted text file", `${viewport}.scrollTop === 0 && ${titles}[0] === "part-1.txt"`);
     await choose('[data-file-type=".png"]');
     await wait("extension union", `${titles}[0] === "gallery.png" && ${titles}[3] === "part-1.txt"`);
-    const summary = 'document.querySelector("[data-file-filter-summary]")';
-    await wait(
-      "visible extension summary",
-      `${summary}?.innerText.includes(".txt") && ${summary}.innerText.includes(".png")`
-    );
+    assert.equal(await evaluate(listTop), initialTop, "extension filters must not push the list down");
+    assert.equal(await evaluate(`${filter}.hasAttribute("data-filtered")`), true);
     await web.debugger.sendCommand("Input.dispatchKeyEvent", {
       type: "keyDown",
       key: "Escape",
@@ -364,18 +363,20 @@ async function exercise(window) {
     await wait("no matching pinned items", `!document.querySelector("[data-note-item]")`);
     await choose("[data-file-filter-clear]");
     await wait("clear preserves sort", `${titles}[0] === "article" && ${titles}[4] === "part-1.txt"`);
-    await wait("hidden summary", `!${summary}`);
+    assert.equal(await evaluate(`${filter}.hasAttribute("data-filtered")`), false);
     await evaluate(`${filter}.click()`);
     await choose("[data-file-type=image]");
     await evaluate(`${filter}.click()`);
     await wait(
       "closed menu with active filter",
-      `!${titles}.includes("article") && ${summary} && !document.querySelector("[data-file-filter-menu]")`
+      `!${titles}.includes("article") && ${filter}.hasAttribute("data-filtered") && !document.querySelector("[data-file-filter-menu]")`
     );
-    await choose("[data-file-filter-reset]");
+    assert.equal(await evaluate(listTop), initialTop, "the filtered list must stay below the same toolbar");
+    await evaluate(`${filter}.click()`);
+    await choose("[data-file-filter-clear]");
     await wait(
-      "quick reset preserves sort",
-      `!${summary} && ${titles}[0] === "article" && ${titles}[4] === "part-1.txt"`
+      "menu reset preserves sort",
+      `!${filter}.hasAttribute("data-filtered") && ${titles}[0] === "article" && ${titles}[4] === "part-1.txt"`
     );
     assert.ok(await evaluate(`${body}.includes("# Article")`), "filtering must preserve the open draft");
   } finally {

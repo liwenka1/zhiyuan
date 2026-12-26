@@ -19,7 +19,6 @@
   "filter": {
     "label": "Filter files",
     "types": "File types (multi-select)",
-    "typeCount": "{{count}} types",
     "allTypes": "All types",
     "markdown": "Markdown notes",
     "text": "Text and code",
