@@ -20,7 +20,6 @@
     "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,css,md}\"",
     "typecheck": "pnpm --filter \"./apps/*\" typecheck",
     "test:core": "node scripts/test-core.mjs",
-    "notes:setup": "node scripts/setup-notes-skill.mjs",
     "smoke:collaboration": "electron scripts/smoke-collaboration.mjs",
     "test:unit": "vitest run",
     "test:unit:coverage": "vitest run --coverage --maxWorkers=2",

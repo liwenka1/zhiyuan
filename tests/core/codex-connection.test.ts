@@ -78,25 +78,6 @@ it("repairs moved installations and missing skills, without changing unrelated v
   await operate("disconnect");
   expect(fs.readFileSync(config, "utf8")).toEqual(original);
 });
-it("migrates only a matching legacy link and leaves its source intact", async () => {
-  const base = path.dirname(path.dirname(script));
-  fs.mkdirSync(path.dirname(folder), { recursive: true });
-  fs.symlinkSync(base, folder, "junction");
-  setup(
-    original +
-      "[mcp_servers.zhiyuan_notes]\ncommand = " +
-      JSON.stringify(process.execPath) +
-      "\nargs = [" +
-      JSON.stringify(script) +
-      ', "mcp"]\n'
-  );
-  expect((await operate("status")).state).toBe("legacy");
-  expect((await operate("repair")).state).toBe("connected");
-  expect(fs.lstatSync(folder).isSymbolicLink()).toBe(false);
-  expect(fs.existsSync(script)).toBe(true);
-  await operate("disconnect");
-  expect(fs.readFileSync(config, "utf8")).toBe(original);
-});
 it("refuses to remove or replace customized files", async () => {
   setup(original);
   await operate("connect");
@@ -121,18 +102,15 @@ it.each([
     expect(fs.existsSync(folder)).toBe(false);
   }
 });
-it("will not replace an unrelated skill link paired with a legacy service", async () => {
-  const other = path.join(home, "my-skill");
-  fs.mkdirSync(other);
+it("does not take ownership of a manually linked skill", async () => {
   fs.mkdirSync(path.dirname(folder), { recursive: true });
-  fs.symlinkSync(other, folder, "junction");
-  const contents =
-    original + '[mcp_servers.zhiyuan_notes]\ncommand = "node"\nargs = [' + JSON.stringify(script) + ', "mcp"]\n';
-  setup(contents);
-  expect((await operate("repair")).state).toBe("conflict");
-  expect((await operate("disconnect")).state).toBe("conflict");
+  fs.symlinkSync(paths.bundle, folder, "junction");
+  setup(original);
+  for (const action of ["connect", "repair", "disconnect"] as const) {
+    expect((await operate(action)).state).toBe("conflict");
+  }
   expect(fs.lstatSync(folder).isSymbolicLink()).toBe(true);
-  expect(fs.readFileSync(config, "utf8")).toBe(contents);
+  expect(fs.readFileSync(config, "utf8")).toBe(original);
 });
 it("keeps user-modified server options and the original skill on disconnect", async () => {
   setup(original);

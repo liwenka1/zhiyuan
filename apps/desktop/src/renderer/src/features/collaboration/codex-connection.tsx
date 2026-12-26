@@ -14,7 +14,7 @@ export function CodexConnectionPanel({ onReady }: { onReady?: (ready: boolean) =
   const working = useRef(false);
   const generation = useRef(0);
   const state = connection?.state;
-  const ready = state === "connected" || state === "legacy";
+  const ready = state === "connected";
   useEffect(() => {
     let alive = true;
     async function refresh() {
@@ -161,10 +161,10 @@ export function CodexConnectionPanel({ onReady }: { onReady?: (ready: boolean) =
                     {t("connect")}
                   </Button>
                 )}
-                {(state === "repair" || state === "legacy") && (
+                {state === "repair" && (
                   <Button data-repair disabled={busy} size="sm" onClick={() => void perform("repair")}>
                     <RefreshCw />
-                    {t(state === "legacy" ? "migrate" : "fix")}
+                    {t("fix")}
                   </Button>
                 )}
               </>

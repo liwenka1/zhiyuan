@@ -90,16 +90,13 @@ async function testAdapter(executable: string, script: string, version: string):
 }
 
 type SkillState = {
-  kind: "none" | "foreign" | "legacy" | "managed";
-  source?: string;
+  kind: "none" | "foreign" | "managed";
   text?: string | null;
   version?: string;
 };
 function inspectSkill(folder: string): SkillState {
   const info = stat(folder);
   if (!info) return { kind: "none" };
-  if (info.isSymbolicLink())
-    return { kind: "legacy", source: path.resolve(path.dirname(folder), fs.readlinkSync(folder)) };
   if (!info.isDirectory() || fs.readdirSync(folder).some((file) => !["SKILL.md", manifest].includes(file)))
     return { kind: "foreign" };
   const stamp = read(path.join(folder, manifest));
@@ -111,15 +108,12 @@ function inspectSkill(folder: string): SkillState {
   return { kind: "managed", text, version: data.version };
 }
 
-function removeManaged(folder: string, skill: SkillState) {
-  if (skill.kind === "legacy") fs.unlinkSync(folder);
-  else if (skill.kind === "managed") {
-    for (const file of ["SKILL.md", manifest]) {
-      const target = path.join(folder, file);
-      if (stat(target)) fs.unlinkSync(target);
-    }
-    fs.rmdirSync(folder);
+function removeManaged(folder: string) {
+  for (const file of ["SKILL.md", manifest]) {
+    const target = path.join(folder, file);
+    if (stat(target)) fs.unlinkSync(target);
   }
+  fs.rmdirSync(folder);
 }
 
 function inspect(paths: ConnectionPaths) {
@@ -136,15 +130,7 @@ function inspect(paths: ConnectionPaths) {
   let state: CodexConnection["state"];
   if (server.state === "foreign" || skill.kind === "foreign" || stat(path.join(codexHome, "skills", name)))
     state = "conflict";
-  else if (skill.kind === "legacy" || server.state === "legacy") {
-    const matching = skill.kind === "legacy" && server.state === "legacy" && skill.source === server.legacySource;
-    state = !matching
-      ? "conflict"
-      : fs.existsSync(path.join(folder, "SKILL.md")) && fs.existsSync(path.join(folder, "scripts", "zhiyuan.mjs"))
-        ? "legacy"
-        : "repair";
-  } else if (server.state === "none" && skill.kind === "none")
-    state = fs.existsSync(codexHome) ? "available" : "missing";
+  else if (server.state === "none" && skill.kind === "none") state = fs.existsSync(codexHome) ? "available" : "missing";
   else if (
     server.state === "current" &&
     skill.kind === "managed" &&
@@ -193,7 +179,7 @@ function apply(paths: ConnectionPaths, current: ReturnType<typeof inspect>, disc
     const checked = inspect(paths);
     if (!isDeepStrictEqual(checked, { ...current, state: current.state === "missing" ? "available" : current.state }))
       throw new Error("Configuration changed");
-    if (skill.kind !== "none") {
+    if (skill.kind === "managed") {
       fs.renameSync(folder, backup);
       backed = true;
     }
@@ -208,14 +194,14 @@ function apply(paths: ConnectionPaths, current: ReturnType<typeof inspect>, disc
       wrote = false;
     }
   } catch (error) {
-    if (installed) removeManaged(folder, { kind: "managed" });
+    if (installed) removeManaged(folder);
     if (backed) fs.renameSync(backup, folder);
     throw error;
   } finally {
     if (wrote) fs.unlinkSync(temp);
-    if (staged) removeManaged(stage, { kind: "managed" });
+    if (staged) removeManaged(stage);
   }
-  if (backed) removeManaged(backup, skill);
+  if (backed) removeManaged(backup);
 }
 
 export async function manageConnection(paths: ConnectionPaths, action: ConnectionAction): Promise<CodexConnection> {
@@ -224,11 +210,11 @@ export async function manageConnection(paths: ConnectionPaths, action: Connectio
     const { state, version } = current;
     if (action === "status" || state === "conflict") return { state, version };
     if (action === "disconnect") {
-      if (["connected", "repair", "legacy"].includes(state)) apply(paths, current, true);
+      if (state === "connected" || state === "repair") apply(paths, current, true);
     } else if (action === "test" || action === "connect" || action === "repair") {
       if (action === "test" && state !== "connected") return { state, version };
       if (action === "connect" && state !== "available" && state !== "missing") return { state, version };
-      if (action === "repair" && state !== "legacy" && state !== "repair") return { state, version };
+      if (action === "repair" && state !== "repair") return { state, version };
       if (!(await testAdapter(paths.executable, current.script, version))) return { state, version, tested: false };
       if (action !== "test") apply(paths, current, false);
       return { state: inspect(paths).state, version, tested: true };

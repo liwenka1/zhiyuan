@@ -1,13 +1,5 @@
 export type ConnectionAction = "status" | "connect" | "repair" | "disconnect" | "test";
-export type ConnectionState =
-  | "missing"
-  | "available"
-  | "connected"
-  | "legacy"
-  | "repair"
-  | "conflict"
-  | "invalid"
-  | "unavailable";
+export type ConnectionState = "missing" | "available" | "connected" | "repair" | "conflict" | "invalid" | "unavailable";
 export interface CodexConnection {
   state: ConnectionState;
   version?: string;
