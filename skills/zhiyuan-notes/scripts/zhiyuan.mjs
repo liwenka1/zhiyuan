@@ -27,6 +27,7 @@ const sources = {
   }
 };
 const proposal = { reason: text, text, sources };
+const note = { name: text, ref, version: positive, ...proposal };
 function tool(method, description, properties = {}, required = []) {
   return {
     name: "zhiyuan_" + method,
@@ -37,13 +38,17 @@ function tool(method, description, properties = {}, required = []) {
       required: ["task", ...required],
       additionalProperties: false
     },
-    annotations: { readOnlyHint: !["edit", "draft"].includes(method), destructiveHint: false, openWorldHint: false }
+    annotations: {
+      readOnlyHint: !["edit", "draft", "create", "reply"].includes(method),
+      destructiveHint: false,
+      openWorldHint: false
+    }
   };
 }
 const tools = [
   tool(
     "catalog",
-    "List only authorized Markdown snapshots, paths, sources, versions and output folder. Paginate with next as offset.",
+    "List authorized Markdown snapshots and the output folder. activeFile is context. Use next as offset.",
     { offset }
   ),
   tool(
@@ -66,17 +71,29 @@ const tools = [
   ),
   tool(
     "draft",
-    "Submit a new Markdown draft or directory index for human review. name must be one .md or .markdown filename. Include relative Markdown links in text.",
-    { name: text, ...proposal },
-    ["name", "text", "reason", "sources"]
+    "Return an editable Markdown draft for review without writing a file. Supply a .md or .markdown name and text, or a ref and version to base a copy on a shared note.",
+    note,
+    ["name"]
+  ),
+  tool(
+    "create",
+    "Save a new, undoable Markdown file immediately inside the task output folder. Never overwrites. Give a single .md or .markdown name and text. For a copy include ref and version. Omit text for an exact copy of the shared content.",
+    note,
+    ["name"]
+  ),
+  tool(
+    "reply",
+    "Deliver a Markdown response directly into the Zhiyuan workspace task, with optional citations. No file is created.",
+    proposal,
+    ["text"]
   ),
   tool(
     "edit",
-    "Suggest one exact, unique text replacement for human review. Read the note first. Separate non-overlapping suggestions are independently reviewable.",
+    "Return a revision for comparison in Zhiyuan. Include original for an exact unique passage or omit it to revise the whole shared text. The user controls applying edits.",
     { ref, version: positive, original: text, ...proposal },
-    ["ref", "version", "original", "text", "reason", "sources"]
+    ["ref", "version", "text"]
   ),
-  tool("status", "Check task expiration and decisions. Pending does not mean written.")
+  tool("status", "Check delivered results, filenames and review decisions. Pending results are awaiting review.")
 ];
 
 async function request(method, args) {

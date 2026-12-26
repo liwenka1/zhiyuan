@@ -160,9 +160,9 @@ async function checkPackagedAdapter(appPath) {
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
-  if (init.result?.serverInfo?.name !== "zhiyuan-notes" || list.result?.tools?.length !== 7)
+  if (init.result?.serverInfo?.name !== "zhiyuan-notes" || list.result?.tools?.length !== 9)
     throw new Error("Packaged runtime did not start all Markdown tools");
-  console.log("desktop packaged adapter smoke passed: skill, version and seven local tools");
+  console.log("desktop packaged adapter smoke passed: skill, version and nine local tools");
 }
 
 try {

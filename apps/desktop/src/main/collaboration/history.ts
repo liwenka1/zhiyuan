@@ -1,0 +1,269 @@
+import { createHash, randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { gzipSync, gunzipSync } from "node:zlib";
+import type { RevisionInfo, Revision, RevisionRequest, ShareNotes } from "@shared/collaboration";
+import { requireInput } from "./notebook";
+import { revertHunk } from "./partial-restore";
+
+export interface Activity {
+  groupId: string;
+  goal: string;
+  sources: string[];
+}
+
+// The authorization key is never copied into task metadata. Changed files have full local snapshots.
+export function activity(share: ShareNotes): Activity {
+  return { groupId: randomUUID(), goal: share.goal ?? "", sources: [...share.ids, ...(share.references ?? [])] };
+}
+
+export function fileIdentity(file: string) {
+  const stat = lstatSync(file, { bigint: true });
+  requireInput(stat.isFile(), "Invalid note");
+  return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
+}
+
+type Entry = Pick<RevisionInfo, "file" | "reason" | "action"> & Pick<Revision, "before" | "after">;
+interface Change extends Entry {
+  id: number;
+  created: number;
+  identity: string | null;
+}
+interface Task extends Activity {
+  format: 1;
+  changes: Change[];
+}
+
+type HistoryRow = { task: Task; change: Change };
+const taskName = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const objectName = /^[a-f0-9]{64}$/;
+const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+const limit = 8 * 1024 * 1024;
+let lastId = 0;
+
+function ensureDirectory(root: string, segments: string[], create = false) {
+  let directory = root;
+  for (const name of segments) {
+    directory = path.join(directory, name);
+    const stat = lstatSync(directory, { throwIfNoEntry: false });
+    if (!stat) {
+      if (!create) return undefined;
+      mkdirSync(directory, { mode: 0o700 });
+    }
+    requireInput(lstatSync(directory).isDirectory(), "Invalid history directory");
+  }
+  return directory;
+}
+
+function readObject(file: string) {
+  const stat = lstatSync(file);
+  requireInput(stat.isFile() && stat.size <= limit, "Invalid history entry");
+  return readFileSync(file);
+}
+
+function readTask(directory: string, groupId: string): Task {
+  requireInput(taskName.test(groupId));
+  const data: Task = JSON.parse(readObject(path.join(directory, groupId + ".json")).toString("utf8"));
+  requireInput(
+    data.format === 1 &&
+      data.groupId === groupId &&
+      typeof data.goal === "string" &&
+      Array.isArray(data.sources) &&
+      data.sources.every((s) => typeof s === "string") &&
+      Array.isArray(data.changes)
+  );
+  for (const entry of data.changes) {
+    requireInput(
+      Number.isSafeInteger(entry.id) &&
+        entry.id > 0 &&
+        Number.isSafeInteger(entry.created) &&
+        typeof entry.file === "string" &&
+        typeof entry.reason === "string" &&
+        ["create", "edit", "undo", "restore", "reply"].includes(entry.action) &&
+        [entry.before, entry.after].every((name) => name === null || objectName.test(name))
+    );
+  }
+  return data;
+}
+
+// Immutable compressed snapshots. Task manifests contain only relative paths and content IDs.
+export class NoteHistory {
+  private cached?: { stamp: string; rows: HistoryRow[] };
+  constructor(readonly workspace: string) {}
+  private directory(type: "objects" | "tasks", create = false) {
+    return ensureDirectory(this.workspace, [".zhiyuan", type], create);
+  }
+  private read(name: string | null) {
+    if (name === null) return null;
+    requireInput(objectName.test(name));
+    const dir = this.directory("objects");
+    requireInput(dir);
+    const text = gunzipSync(readObject(path.join(dir, name)), { maxOutputLength: limit }).toString("utf8");
+    requireInput(hash(text) === name, "Damaged snapshot");
+    return text;
+  }
+  private put(text: string | null) {
+    if (text === null) return null;
+    const name = hash(text);
+    const dir = this.directory("objects", true)!;
+    const target = path.join(dir, name);
+    if (lstatSync(target, { throwIfNoEntry: false })) {
+      requireInput(this.read(name) === text);
+    } else {
+      requireInput(Buffer.byteLength(text) < limit);
+      const temp = path.join(dir, "." + randomUUID());
+      writeFileSync(temp, gzipSync(text, { level: 1 }), { flag: "wx", mode: 0o600 });
+      renameSync(temp, target);
+    }
+    return name;
+  }
+  private entries() {
+    const dir = this.directory("tasks");
+    if (!dir) return [];
+    // All published manifests are atomic renames. Reuse only their metadata while browsing
+    // an unchanged directory. Snapshot contents are verified on every read.
+    const stat = lstatSync(dir, { bigint: true });
+    const stamp = [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs].join("/");
+    if (this.cached?.stamp === stamp) return this.cached.rows;
+    const rows: HistoryRow[] = [];
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith(".json") || !taskName.test(name.slice(0, -5))) continue;
+      const task = readTask(dir, name.slice(0, -5));
+      const files = new Map<string, Change>();
+      for (const change of task.changes) {
+        const first = files.get(change.file);
+        files.set(change.file, first ? { ...change, before: first.before } : change);
+      }
+      for (const change of files.values()) rows.push({ task, change });
+    }
+    rows.sort((a, b) => b.change.id - a.change.id);
+    this.cached = { stamp, rows };
+    return rows;
+  }
+  private info(task: Task, change: Change): RevisionInfo {
+    const { id, file, reason, action, created } = change;
+    return {
+      id,
+      file,
+      reason,
+      action,
+      created,
+      groupId: task.groupId,
+      goal: task.goal,
+      sourceCount: task.sources.length,
+      added: change.before === null,
+      removed: change.after === null
+    };
+  }
+  list(beforeId = Number.MAX_SAFE_INTEGER, query = "") {
+    requireInput(Number.isSafeInteger(beforeId) && beforeId > 0 && typeof query === "string" && query.length <= 3000);
+    // Group before paging. A task may span multiple writes interleaved with another window.
+    const groups = new Map<string, RevisionInfo[]>();
+    for (const { task, change } of this.entries()) {
+      let rows = groups.get(task.groupId);
+      if (!rows) {
+        rows = [];
+        groups.set(task.groupId, rows);
+      }
+      rows.push(this.info(task, change));
+    }
+    const needle = query.trim().toLowerCase();
+    const tasks = Array.from(groups.values()).filter(
+      (rows) =>
+        rows[0].id < beforeId &&
+        (!needle ||
+          rows.some((row) => [row.file, row.goal, row.reason].some((value) => value.toLowerCase().includes(needle))))
+    );
+    const page = tasks.slice(0, 50);
+    return { items: page.flat(), next: tasks.length > page.length ? page.at(-1)![0].id : null };
+  }
+  get(id: number): Revision {
+    requireInput(Number.isSafeInteger(id));
+    const rows = this.entries();
+    const row = rows.find((r) => r.change.id === id);
+    requireInput(row, "Missing version");
+    const { task, change } = row;
+    return {
+      ...this.info(task, change),
+      sources: task.sources,
+      head: rows.find((r) => r.change.file === change.file)!.change.id,
+      before: this.read(change.before),
+      after:
+        change.action === "reply"
+          ? task.changes
+              .filter((c) => c.action === "reply")
+              .map((c) => this.read(c.after))
+              .join("\n\n")
+          : this.read(change.after)
+    };
+  }
+  // Prepare a complete manifest before the workspace write, then publish it with a single rename.
+  begin(task: Activity, entry: Entry) {
+    const groupId = task.groupId;
+    requireInput(taskName.test(groupId));
+    const dir = this.directory("tasks", true)!;
+    const file = path.join(dir, groupId + ".json");
+    const records: Task = lstatSync(file, { throwIfNoEntry: false })
+      ? readTask(dir, groupId)
+      : { ...task, format: 1, changes: [] };
+    const created = Date.now();
+    const id = Math.max(lastId + 1, created * 1000);
+    lastId = id;
+    const change = {
+      ...entry,
+      id,
+      created,
+      identity: null as string | null,
+      before: this.put(entry.before),
+      after: this.put(entry.after)
+    };
+    records.changes.push(change);
+    const temp = path.join(dir, "." + randomUUID() + ".pending");
+    const serialized = JSON.stringify(records);
+    requireInput(Buffer.byteLength(serialized) < limit - 256);
+    writeFileSync(temp, serialized, { flag: "wx", mode: 0o600 });
+    return {
+      cancel: () => {
+        requireInput(this.directory("tasks") === dir);
+        unlinkSync(temp);
+      },
+      commit: (identity: string | null) => {
+        requireInput(this.directory("tasks") === dir);
+        if (identity) {
+          change.identity = identity;
+          const ready = path.join(dir, "." + randomUUID() + ".ready");
+          writeFileSync(ready, JSON.stringify(records), { flag: "wx", mode: 0o600 });
+          renameSync(ready, temp);
+        }
+        renameSync(temp, file);
+        this.cached = undefined;
+      }
+    };
+  }
+  restore(request: RevisionRequest, live?: string) {
+    const selected = this.get(request.id);
+    requireInput(selected.file && (request.side === "before" || request.side === "after"));
+    requireInput(selected.head === request.head, "Version changed");
+    let expected = selected.head === selected.id ? selected.after : this.get(selected.head).after;
+    let next = selected[request.side];
+    if (request.chunk !== undefined) {
+      requireInput(
+        request.side === "before" &&
+          request.chunk &&
+          selected.before !== null &&
+          selected.after !== null &&
+          expected !== null &&
+          live !== undefined
+      );
+      expected = live;
+      next = revertHunk(selected.before, selected.after, live, request.chunk);
+    }
+    requireInput(next !== null || selected.id === selected.head, "Newer changes exist");
+    requireInput(next !== expected, "No change");
+    return { file: selected.file, expected, next, task: { groupId: randomUUID(), goal: "", sources: [selected.file] } };
+  }
+  assertIdentity(file: string, target: string) {
+    const current = this.entries().find((row) => row.change.file === file)?.change;
+    requireInput(current?.identity && current.identity === fileIdentity(target), "Note replaced");
+  }
+}

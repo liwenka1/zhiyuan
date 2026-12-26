@@ -15,7 +15,7 @@ export interface ConnectionPaths {
 
 const name = "zhiyuan-notes";
 const manifest = ".zhiyuan-managed.json";
-const tools = ["catalog", "read", "inspect", "search", "edit", "draft", "status"];
+const tools = ["catalog", "read", "inspect", "search", "edit", "draft", "create", "reply", "status"];
 const stat = (file: string) => fs.lstatSync(file, { throwIfNoEntry: false });
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 function read(file: string) {

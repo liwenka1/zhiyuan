@@ -1,6 +1,16 @@
 import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
-import type { ShareNotes, ReviewAction, ReviewSession, ConnectionAction, CodexConnection } from "@shared/collaboration";
+import type {
+  ShareNotes,
+  ReviewAction,
+  ReviewPreview,
+  ReviewSession,
+  ConnectionAction,
+  CodexConnection,
+  Revision,
+  RevisionInfo,
+  RevisionRequest
+} from "@shared/collaboration";
 
 export const collaborationApi = {
   connection: (action: ConnectionAction): Promise<IpcResultDTO<CodexConnection>> =>
@@ -16,6 +26,13 @@ export const collaborationApi = {
   stop: (task: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("collaboration:stop", task),
   decide: (action: ReviewAction): Promise<IpcResultDTO<ReviewSession>> =>
     ipcRenderer.invoke("collaboration:decide", action),
+  preview: (task: string, id: number): Promise<IpcResultDTO<ReviewPreview>> =>
+    ipcRenderer.invoke("collaboration:preview", task, id),
+  history: (before?: number, query?: string): Promise<IpcResultDTO<{ items: RevisionInfo[]; next: number | null }>> =>
+    ipcRenderer.invoke("collaboration:history", before, query),
+  revision: (id: number): Promise<IpcResultDTO<Revision>> => ipcRenderer.invoke("collaboration:revision", id),
+  restore: (request: RevisionRequest): Promise<IpcResultDTO<{ file: string; removed: boolean }>> =>
+    ipcRenderer.invoke("collaboration:restore", request),
   onChanged: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on("collaboration:changed", listener);

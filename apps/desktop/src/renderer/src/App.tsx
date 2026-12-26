@@ -1,7 +1,7 @@
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Settings } from "lucide-react";
+import { GitBranch, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NoteWorkspace } from "@/features/note-workspace";
 import { useOpenImportedNote } from "@/features/note-workspace/hooks/use-open-imported-note";
@@ -27,6 +27,7 @@ import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-de
 import { SettingsPage, TitleBar } from "@/components/app";
 import { parentFolderId } from "@/lib/workspace-paths";
 import { requestWorkspaceMatch } from "@/features/editor/hooks/use-workspace-match";
+import { openCollaboration, useReviewIndicator } from "@/features/collaboration/entry";
 import { CollaborationDialog } from "@/features/collaboration/dialog";
 import { WorkspaceSearch } from "@/components/app/workspace-search";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
@@ -46,6 +47,7 @@ interface SettingsSession {
 function App(): React.JSX.Element | null {
   useWindowClose();
   const { t } = useTranslation("common");
+  const { showing: inReview, unread, pending } = useReviewIndicator();
   const themeReady = useThemeStore((state) => state.ready);
   const initTheme = useThemeStore((state) => state.initTheme);
   const cleanup = useThemeStore((state) => state.cleanup);
@@ -270,7 +272,7 @@ function App(): React.JSX.Element | null {
       toggleNoteSearch: () => setSearchFocusRequest((current) => current + 1),
       formatNote: () => useNoteStore.getState().formatCurrentNote()
     },
-    enabled: isInitialized && !isPresentationMode && !isOperationPending && !isWorkspaceLoading,
+    enabled: isInitialized && !inReview && !isPresentationMode && !isOperationPending && !isWorkspaceLoading,
     allowedShortcuts: !workspacePath ? WELCOME_SHORTCUTS : settingsOpen ? SETTINGS_SHORTCUTS : undefined
   });
 
@@ -336,9 +338,6 @@ function App(): React.JSX.Element | null {
   return (
     <>
       <SaveConflictDialog />
-      {workspacePath && !isWorkspaceLoading && (
-        <CollaborationDialog key={revision} root={workspacePath} revision={revision} />
-      )}
       <MarkdownImportDetailsDialog />
       {/* 工作区：进入演示模式时淡出，退出时淡入 */}
       <motion.div
@@ -354,7 +353,7 @@ function App(): React.JSX.Element | null {
         className="bg-background flex h-screen min-h-0 w-full flex-col"
       >
         <TitleBar disabled={isOperationPending}>
-          {workspacePath && (
+          {workspacePath && !inReview && (
             <WorkspaceSearch
               focusRequest={searchFocusRequest}
               disabled={isOperationPending || isPresentationMode}
@@ -374,14 +373,36 @@ function App(): React.JSX.Element | null {
             />
           )}
         </TitleBar>
-        <div className="min-h-0 flex-1">
+        <div className="relative min-h-0 flex-1">
+          {workspacePath && !isWorkspaceLoading && (
+            <CollaborationDialog key={revision} root={workspacePath} revision={revision} />
+          )}
           {workspacePath ? (
-            <NoteWorkspace
-              mainOverlay={settings}
-              onOpenNote={openNote}
-              onOpenImportedNote={openImportedNote}
-              settingsButton={settingsButton}
-            />
+            <div className={inReview ? "pointer-events-none invisible absolute inset-0" : "h-full"} inert={inReview}>
+              <NoteWorkspace
+                mainOverlay={settings}
+                onOpenNote={openNote}
+                onOpenImportedNote={openImportedNote}
+                settingsButton={
+                  <div className="flex items-center gap-1">
+                    {settingsButton}
+                    <IconButton
+                      data-collaboration-toggle
+                      aria-label={t("editor:collaboration.workspaceTitle")}
+                      disabled={isOperationPending || isWorkspaceLoading}
+                      className="relative"
+                      onClick={() => {
+                        dismissSettings();
+                        openCollaboration();
+                      }}
+                    >
+                      <GitBranch className={unread || pending ? "text-primary" : undefined} />
+                      {unread && <span className="bg-primary absolute top-0.5 right-0.5 size-1.5 rounded-full" />}
+                    </IconButton>
+                  </div>
+                }
+              />
+            </div>
           ) : settings ? (
             <main className="h-full">{settings}</main>
           ) : (

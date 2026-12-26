@@ -103,10 +103,10 @@
     "fix": "Repair connection",
     "failure": "Connection error",
     "failed": "Could not start the adapter or update configuration. Check your installation and retry.",
-    "verified": "Test passed. All seven local tools are available.",
-    "enabled": "All seven local tools are ready.",
+    "verified": "Connection verified. Collaboration tools are available.",
+    "enabled": "Local collaboration tools are ready.",
     "removed": "Zhiyuan connection settings removed.",
-    "warning": "Disconnecting removes this connection and ends collaboration in all windows. Pending suggestions and undo history will be cleared. Saved notes remain.",
+    "warning": "Disconnecting ends collaboration in all windows and clears pending suggestions. Files and local history remain.",
     "cancel": "Cancel",
     "confirm": "Disconnect now",
     "privacy": "Connecting does not share notes. Choose what to share for each task. External models may send shared content to their providers."

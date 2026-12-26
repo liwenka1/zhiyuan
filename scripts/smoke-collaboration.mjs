@@ -55,8 +55,8 @@ clipboard.writeText = (value) => {
   handoff = value;
 };
 shell.trashItem = async (file) => {
-  assert.equal(file, draft);
-  renameSync(file, path.join(root, "trashed.md"));
+  assert.ok(file === draft || file === path.join(workspace, "节选副本.md"));
+  renameSync(file, path.join(root, "trashed-" + path.basename(file)));
 };
 delete process.env.ELECTRON_RENDERER_URL;
 delete process.env.ZHIYUAN_SMOKE_TEST;
@@ -77,7 +77,7 @@ async function client(task, method, args = {}) {
 }
 // Exercise the actual Codex client without logging in or starting a model turn.
 // It must discover the installed skill and use the MCP config written by the UI.
-async function checkCodex(task) {
+async function checkCodex(task, replyText) {
   const cwd = path.join(root, "client");
   const proc = spawn("codex", ["app-server", "--listen", "stdio://"], {
     cwd,
@@ -122,7 +122,7 @@ async function checkCodex(task) {
     const server = "zhiyuan_notes";
     const servers = await request("mcpServerStatus/list", { threadId: thread.id, serverName: server });
     const tools = servers.data.find((s) => s.name === server).tools;
-    assert.equal(Object.keys(tools).length, 7);
+    assert.equal(Object.keys(tools).length, 9);
     const call = (key) =>
       request("mcpServer/tool/call", {
         threadId: thread.id,
@@ -133,11 +133,22 @@ async function checkCodex(task) {
     const result = await call(task);
     assert.ok(!result.isError);
     const catalog = JSON.parse(result.content[0].text);
-    assert.equal(catalog.count, 2);
+    assert.equal(catalog.count, replyText ? 4 : 2);
     assert.ok(!catalog.items.some((item) => item.file.endsWith("个人.md")));
     assert.equal((await call("0".repeat(48))).isError, true);
+    if (replyText) {
+      const delivered = await request("mcpServer/tool/call", {
+        threadId: thread.id,
+        server,
+        tool: "zhiyuan_reply",
+        arguments: { task, text: replyText }
+      });
+      assert.ok(!delivered.isError);
+      assert.equal(JSON.parse(delivered.content[0].text).state, "received");
+      console.log("A Codex MCP tool call returned a text result to the desktop task.");
+    }
     console.log(
-      "Codex discovered the installed skill and seven tools. Checked scoped access and invalid key rejection."
+      "Codex discovered the installed skill and nine tools. Checked scoped access and invalid key rejection."
     );
   } finally {
     clearTimeout(timeout);
@@ -163,7 +174,7 @@ async function protocol(task) {
     .split("\n")
     .map((line) => JSON.parse(line).result);
   assert.equal(results[0].protocolVersion, "2025-06-18");
-  assert.equal(results[1].tools.length, 7);
+  assert.equal(results[1].tools.length, 9);
   assert.equal(JSON.parse(results[2].content[0].text).count, 2);
   assert.equal(results[3].isError, true);
 }
@@ -229,10 +240,30 @@ async function exercise(win) {
     await click("[data-confirm-stop]");
     await wait(() => js("!" + find("[data-collaboration-panel]")), "panel dismissal");
   };
+  const selectResult = async (id) => {
+    const first = await js(
+      "window.api.collaboration.get().then(({value})=>value.proposals.find(p=>p.file===value.proposals.find(x=>x.id===" +
+        id +
+        ").file).id)"
+    );
+    await click("[data-proposal='" + first + "']");
+    await has("[data-result='" + id + "']");
+  };
   const decide = async (id, decision, state) => {
-    const prefix = "[data-proposal='" + id + "']";
-    await click(prefix + " [data-decision=" + decision + "]");
-    await has(prefix + "[data-state=" + state + "]");
+    await selectResult(id);
+    await click("[data-result='" + id + "'] [data-decision=" + decision + "]");
+    await wait(
+      () =>
+        js(
+          "window.api.collaboration.get().then(({value})=>value.proposals.some(p=>p.id===" +
+            id +
+            " && p.state==='" +
+            state +
+            "'))"
+        ),
+      decision + " result"
+    );
+    await wait(() => js("!document.querySelector('[data-stop-task]:disabled')"), "file operation released");
   };
   await has(".cm-content");
   await delay(260);
@@ -316,7 +347,8 @@ async function exercise(win) {
     const article = result.proposals.find((p) => p.file === "调研/调研结论.md");
     const edit = result.proposals.find((p) => p.file === "调研/主张.md");
     assert.ok(article && edit);
-    await has("[data-proposal='" + article.id + "'] summary");
+    await selectResult(article.id);
+    await has("article summary");
     const receipt = await js(
       "window.api.collaboration.get().then(({value})=>value.proposals.map(s=>({id:s.id, sources:s.citations.map(c=>c.file)})))"
     );
@@ -348,8 +380,16 @@ async function exercise(win) {
     sources
   });
   await edit("先观察两天。", "先试用两天。");
+  await selectResult(2);
+  await click('[data-comparison] .cm-merge-revert button[data-chunk="0"]');
+  await has("[data-reset-changes]");
   await edit("保留原始资料。", "保留笔记原文。");
-  await edit("方向", "备选方向");
+  await has("[data-refresh-suggestions]");
+  assert.ok(!(await js("!!document.querySelector('[data-result] [data-decision=accept]')")));
+  await click("[data-refresh-suggestions]");
+  await has("[data-result='2'] [data-decision=accept]");
+  await selectResult(1);
+  await call("draft", { name: "备选方向.md", text: "# 备选方向", reason: "备选方案" });
   assert.ok(!existsSync(draft));
   assert.equal(readFileSync(note, "utf8"), original);
   await has("[data-proposal='4']");
@@ -372,17 +412,22 @@ async function exercise(win) {
   console.log("Second window cannot inspect or accept another window's proposals.");
   await click("article summary");
   await shot("review");
+  await selectResult(2);
+  await has("[data-comparison] .cm-mergeView");
+  assert.equal(await js('document.querySelectorAll("[data-review-list] [data-proposal]").length'), 3);
+  assert.equal(await js('document.querySelectorAll("[role=dialog] [data-comparison]").length'), 0);
+  await shot("changes");
   await decide(1, "accept", "accepted");
   assert.ok(existsSync(draft));
   await decide(4, "reject", "rejected");
   await decide(2, "accept", "accepted");
-  await decide(3, "accept", "accepted");
+  assert.equal((await call("status")).proposals[2].state, "accepted");
   assert.equal((await call("search", { query: "试用" })).items.length, 1);
   const result = await call("catalog");
   const created = result.items.find((r) => r.file === "调研/提纲.md");
   assert.equal((await call("inspect", { ref: created.ref })).links.length, 2);
-  await decide(3, "undo", "undone");
   await decide(2, "undo", "undone");
+  assert.equal((await call("status")).proposals[2].state, "undone");
   await decide(1, "undo", "undone");
   assert.equal(readFileSync(note, "utf8"), original);
   assert.ok(!existsSync(draft));
@@ -396,7 +441,8 @@ async function exercise(win) {
     sources
   });
   writeFileSync(note, "用户的新修改");
-  await click("[data-proposal='5'] [data-decision=accept]");
+  await selectResult(5);
+  await click("[data-result='5'] [data-decision=accept]");
   await has("[data-collaboration-panel] [role=alert]");
   assert.equal(readFileSync(note, "utf8"), "用户的新修改");
   await stop();
@@ -434,7 +480,7 @@ async function exercise(win) {
   const excerpt = await create();
   const selectedCatalog = await client(excerpt, "catalog");
   assert.equal(selectedCatalog.count, 2);
-  assert.equal(selectedCatalog.targetFile, "随记.md");
+  assert.equal(selectedCatalog.activeFile, "随记.md");
   const evidence = selectedCatalog.items.find((item) => item.readOnly);
   assert.equal(evidence.file, "调研/访谈/一.markdown");
   assert.equal((await client(excerpt, "read", { ref: evidence.ref, line: 5 })).text, "受访者更需要整理本地笔记。");
@@ -458,7 +504,7 @@ async function exercise(win) {
     );
     const result = await js("window.api.collaboration.get().then(r=>r.value.proposals)");
     assert.equal(result.length, 1);
-    assert.equal(result[0].file, selectedCatalog.targetFile);
+    assert.equal(result[0].file, selectedCatalog.activeFile);
     assert.ok(result[0].citations.some((c) => c.file === evidence.file && c.line === 5));
     await click("article summary");
     await shot("edit");
@@ -476,10 +522,121 @@ async function exercise(win) {
   await wait(() => js(editor + '.state.doc.toString().includes("先做访谈")'), "editor refresh");
   await decide(1, "undo", "undone");
   await wait(() => js(editor + '.state.doc.toString().includes("暂缓开发")'), "editor undo");
+  const separator =
+    "\n\n" +
+    [
+      "## 资料整理",
+      "几位受访者都会在写作时打开多篇笔记。摘录一段话很容易，过一段时间再去找这段话的原始出处，却要翻遍好几个文件夹。",
+      "一位编辑的做法是把采访记录和写作提纲放在一起。每写完一节，她就回到记录里，核对一次引用。",
+      "## 需要验证的问题",
+      "如果能从稿件回到对应的原文段落，核对时间会缩短多少？下一次访谈可以请作者带一篇最近完成的稿件，观察他们查找来源的过程。"
+    ].join("\n\n") +
+    "\n\n";
+  const baseline = "# 访谈纪要\n\n先读材料，整理手稿。" + separator + "下周继续走访。";
+  const written = baseline.replace("整理手稿", "核对来源").replace("下周", "下月");
+  const fresh = path.join(workspace, "访谈纪要.md");
+  const clone = path.join(workspace, "节选副本.md");
+  const source = (await client(excerpt, "catalog")).items.find((row) => row.ref === "n1");
+  await client(excerpt, "create", { name: "节选副本.md", ref: source.ref, version: source.version });
+  assert.equal(readFileSync(clone, "utf8"), selected);
+  await client(excerpt, "create", { name: "访谈纪要.md", text: baseline });
+  await assert.rejects(() => client(excerpt, "create", { name: "访谈纪要.md", text: "不应覆盖" }));
+  if (process.env.ZHIYUAN_CODEX_CHECK === "1") await checkCodex(excerpt, "保留原始资料。");
+  else await client(excerpt, "reply", { text: "保留原始资料。" });
+  await selectResult(4);
+  await has("[data-single-result]");
+  assert.ok(await js(find("[data-single-result]") + '.textContent.includes("保留原始资料")'));
+  const archive = () => js("window.api.collaboration.history().then(r=>r.value.items)");
+  const creation = (await archive()).find((r) => r.file === "节选副本.md");
+  assert.ok(creation.added);
+  await stop();
+  await assert.rejects(() => client(excerpt, "catalog"));
+  await click("[data-collaboration-toggle]");
+  await has("[data-review-workspace]");
+  await click("[data-new-task]");
+  await click("[data-scope=workspace]");
+  const ticket = await create();
+  const catalog2 = await client(ticket, "catalog");
+  assert.ok(catalog2.items.every((row) => !row.file.includes(".zhiyuan")));
+  const focus = catalog2.items.find((row) => row.file === "访谈纪要.md");
+  assert.ok(focus);
+  await client(ticket, "edit", {
+    ref: focus.ref,
+    version: focus.version,
+    text: written,
+    reason: "核对来源及下次走访时间"
+  });
+  await selectResult(1);
+  await has('[data-comparison] .cm-merge-revert button[data-chunk="1"]');
+  await click("[data-next-change]");
+  await click('[data-comparison] .cm-merge-revert button[data-chunk="0"]');
+  await has("[data-reset-changes]");
+  await click("[data-reset-changes]");
+  await wait(() => js("!document.querySelector('[data-reset-changes]')"), "reset comparison");
+  await decide(1, "accept", "accepted");
+  assert.equal(readFileSync(fresh, "utf8"), written);
+  const revision = (await archive()).find((r) => r.file === focus.file);
+  await stop();
+  await click("[data-collaboration-toggle]");
+  const activeHistory = (id) => "[data-history-detail='" + id + "']";
+  const visit = async (row) => {
+    await click("[data-history-task='" + row.groupId + "']");
+    await click("[data-revision='" + row.id + "']");
+    await has(activeHistory(row.id));
+  };
+  await visit(revision);
+  const restore = async (button, check) => {
+    const prior = (await archive())[0].id;
+    await click(button);
+    await click("[data-confirm-restore]");
+    await wait(async () => (await archive())[0].id !== prior, "new recovery task");
+    await has(activeHistory((await archive())[0].id));
+    assert.ok(check());
+  };
+  const revertFirst = '[data-history-detail] .cm-merge-revert button[data-chunk="0"]';
+  await has(revertFirst);
+  await shot("history");
+  await wait(
+    () =>
+      js(`(()=>{
+    const el=document.querySelector('[data-history-detail] .cm-merge-revert button[data-chunk="0"]');
+    const line=document.querySelector('[data-history-detail] .cm-merge-a .cm-changedLine');
+    if(!el||!line)return false;
+    const a=el.getBoundingClientRect(),b=line.getBoundingClientRect();
+    return Math.abs(a.y-b.y)<3 && a.width>=24;
+  })()`),
+    "change button aligned to the diff"
+  );
+  if (process.env.ZHIYUAN_SHOTS) {
+    win.setSize(1000, 650);
+    await js('window.api.theme.set("light")');
+    await shot("history-light");
+    assert.ok(await js("document.querySelector('[data-review-workspace]').scrollWidth<=innerWidth"));
+  }
+  await restore(revertFirst, () => readFileSync(fresh, "utf8") === baseline.replace("下周", "下月"));
+  await visit(revision);
+  await restore("[data-restore-before]", () => readFileSync(fresh, "utf8") === baseline);
+  await visit(revision);
+  await restore("[data-restore-after]", () => readFileSync(fresh, "utf8") === written);
+  await visit(creation);
+  assert.equal(await js("document.querySelectorAll('[data-review-list] [data-change=A]').length"), 2);
+  await shot("new-files");
+  await restore("[data-restore-before]", () => !existsSync(clone));
+  await has("[data-review-list] [data-change=D]");
+  await restore("[data-restore-before]", () => readFileSync(clone, "utf8") === selected);
+  await click("[data-close-review]");
+  await wait(() => js(editor + '.state.doc.toString().includes("暂缓开发")'), "writer position");
+  await click("[data-file-more-trigger]");
+  await click("[data-note-collaboration]");
+  await click("[data-scope=note]");
+  const beforeReload = await create();
+  console.log(
+    "Passed returned answer, copy, direct creation, task grouping, two-pane review, hunk restore, whole-file undo, redo and undo creation."
+  );
   web.reload();
   await wait(async () => {
     try {
-      await client(excerpt, "status");
+      await client(beforeReload, "status");
       return false;
     } catch {
       return true;
@@ -497,7 +654,7 @@ function fail(error) {
   );
   app.exit(1);
 }
-setTimeout(() => fail(new Error("Timed out")), live || liveSelection ? 210000 : 45000).unref();
+setTimeout(() => fail(new Error("Timed out")), live || liveSelection ? 210000 : 70000).unref();
 app.once("browser-window-created", (_event, win) => {
   win.setIgnoreMouseEvents(true);
   win.setFocusable(false);

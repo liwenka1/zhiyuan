@@ -1,11 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { isBuiltin } from "node:module";
 import { connect } from "node:net";
 import type { ReviewAction, ShareNotes } from "@shared/collaboration";
 import type { NoteReview as Review, Persist } from "../../apps/desktop/src/main/collaboration/review";
 
-// Node 20 has no built-in SQLite. The Electron smoke exercises the packaged runtime on CI.
-describe.skipIf(!isBuiltin("node:sqlite"))("Markdown collaboration", () => {
+describe("Markdown collaboration", () => {
   let NoteReview: typeof import("../../apps/desktop/src/main/collaboration/review").NoteReview;
   let validateScope: typeof import("../../apps/desktop/src/main/collaboration/review").validateScope;
   const notebook: ShareNotes = { scope: "folder", folder: "资料", ids: ["资料/a.md", "资料/子/b.markdown"] };
@@ -30,7 +28,10 @@ describe.skipIf(!isBuiltin("node:sqlite"))("Markdown collaboration", () => {
       else disk.set(file, next);
     };
     const act = (id: number, decision: ReviewAction["decision"] = "accept") =>
-      review.decide({ task: review.task, id, decision }, write);
+      review.decide(
+        { task: review.task, id, decision, batch: decision === "undo" ? undefined : review.preview(id).pending },
+        write
+      );
     const call = (method: string, args: Record<string, unknown> = {}) => review.call(method, args);
     const change = (original: string, text: string) =>
       call("edit", { ref: "n1", version: 1, original, text, reason: "校对" });
@@ -85,7 +86,7 @@ describe.skipIf(!isBuiltin("node:sqlite"))("Markdown collaboration", () => {
       references: ["另一个目录/参考.md"]
     });
     review.add("另一个目录/参考.md", "第一行\n材料");
-    expect(call("catalog")).toMatchObject({ targetFile: notebook.ids[0], count: 2 });
+    expect(call("catalog")).toMatchObject({ activeFile: notebook.ids[0], count: 2 });
     expect(call("read", { ref: "n1" })).toMatchObject({ text: "选区" });
     expect(call("read", { ref: "n2" })).toMatchObject({ text: "第一行\n材料" });
     expect(() => call("edit", { ref: "n2", version: 1, original: "材料", text: "新内容", reason: "引用" })).toThrow(
@@ -134,9 +135,9 @@ describe.skipIf(!isBuiltin("node:sqlite"))("Markdown collaboration", () => {
   it("does not move an old suggestion to a new occurrence of the same words", async () => {
     const { review, act, change } = setup();
     change("第一行", "改成标题");
-    change("第一行\n独立段落", "独立段落\n第一行");
-    await act(2);
-    expect(review.snapshot().proposals[0].state).toBe("stale");
+    expect(() => change("第一行\n独立段落", "独立段落\n第一行")).toThrow("Overlapping");
+    await act(1);
+    expect(review.snapshot().proposals[0].state).toBe("accepted");
     await expect(act(1)).rejects.toThrow();
   });
   it("continues through long lines, large catalogs and paged results", () => {
@@ -168,22 +169,25 @@ describe.skipIf(!isBuiltin("node:sqlite"))("Markdown collaboration", () => {
     expect(() => change("一样", "abc")).toThrow();
     expect(() => change("其他", "abc")).toThrow();
   });
-  it("reviews multiple changes independently, refuses stale or overlapping edits, undoes in file order", async () => {
+  it("compares and saves one file per task, including disjoint edits, stale previews and undo", async () => {
     const { review, act, disk, call, change } = setup();
     const original = disk.get(notebook.ids[0]);
     change("第一行", "标题");
-    change("第一行\n独立段落", "合并");
+    expect(() => change("第一行\n独立段落", "合并")).toThrow();
     change("保留原文", "保留出处");
-    change("独立段落", "附注");
+    const preview = review.preview(1);
+    expect(preview).toMatchObject({ before: original, after: "标题\n独立段落\n保留出处", pending: [1, 2] });
+    await expect(review.decide({ task: review.task, decision: "accept", id: 1, batch: [1] }, vi.fn())).rejects.toThrow(
+      "Suggestions changed"
+    );
     await act(1);
-    await act(3);
-    await act(4, "reject");
-    expect(disk.get(notebook.ids[0])).toBe("标题\n独立段落\n保留出处");
-    expect(review.snapshot().proposals.map((p) => p.state)).toEqual(["accepted", "stale", "accepted", "rejected"]);
-    await expect(act(2)).rejects.toThrow();
-    await expect(act(1, "undo")).rejects.toThrow();
-    await expect(act(4)).rejects.toThrow();
+    expect(disk.get(notebook.ids[0])).toBe(preview.after);
+    expect(review.snapshot().proposals.map((p) => p.state)).toEqual(["accepted", "accepted"]);
     expect(() => change("标题", "内容")).toThrow();
+    call("edit", { ref: "n1", version: 2, text: "再改", reason: "全文" });
+    await act(3);
+    expect(review.preview(3)).toMatchObject({ before: original, after: "再改" });
+    await expect(act(1, "undo")).rejects.toThrow();
     await act(3, "undo");
     await act(1, "undo");
     expect(disk.get(notebook.ids[0])).toBe(original);

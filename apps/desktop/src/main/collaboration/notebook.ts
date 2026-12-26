@@ -5,6 +5,15 @@ import { getMarkdownDestinations, markdownParser } from "@shared/markdown-links"
 import { workspaceFileKind } from "@shared/workspace-files";
 
 export class RequestError extends Error {}
+export const lf = (s: string) => s.replace(/\r\n?/g, "\n");
+export function rawIndex(raw: string, normalizedOffset: number) {
+  let pos = 0;
+  for (let i = 0; i < normalizedOffset; i++) {
+    if (raw[pos] === "\r" && raw[pos + 1] === "\n") pos++;
+    pos++;
+  }
+  return pos;
+}
 export function requireInput(value: unknown, message = "Invalid arguments"): asserts value {
   if (!value) throw new RequestError(message);
 }
@@ -46,6 +55,7 @@ interface Row {
   version: number;
   body: string;
   digest: string;
+  characters: number;
 }
 function noteLinks(body: string) {
   const links = new Set<string>();
@@ -74,52 +84,39 @@ function page<T>(values: T[], start: number, size = pageSize) {
   return { items: values.slice(start, start + size), next: values.length > start + size ? start + size : null };
 }
 
-// A task owns a disposable index. Only authorized text ever enters SQLite.
+// Task-local snapshots. Only an explicitly shared file can resolve to a readable ref.
 export class Notebook {
-  private db = new (process.getBuiltinModule("node:sqlite").DatabaseSync)(":memory:");
+  private rows = new Map<string, Row & { links: Map<string, string>; folded: string }>();
+  private paths = new Map<string, string>();
   private counter = 0;
-  constructor() {
-    this.db.exec(`
-      PRAGMA temp_store=MEMORY;
-      CREATE TABLE notes(ref TEXT PRIMARY KEY, file TEXT UNIQUE, version INTEGER, body TEXT, folded TEXT, digest TEXT);
-      CREATE INDEX copies ON notes(digest);
-      CREATE TABLE links(src TEXT, url TEXT, target TEXT);
-      CREATE INDEX backlinks ON links(target);
-    `);
-  }
   close() {
-    this.db.close();
+    this.rows.clear();
+    this.paths.clear();
   }
   get size() {
-    return Number(this.db.prepare("SELECT count(*) AS n FROM notes").get()?.n);
+    return this.rows.size;
   }
   get(ref: unknown) {
     requireInput(typeof ref === "string");
-    const row = this.db.prepare("SELECT ref, file, version, body, digest FROM notes WHERE ref=?").get(ref);
+    const row = this.rows.get(ref);
     requireInput(row, "Unknown note in this task");
-    return row as unknown as Row;
+    return row;
   }
-  private find(file: string) {
-    return this.db.prepare("SELECT ref, version FROM notes WHERE file=?").get(file) as
-      | Pick<Row, "ref" | "version">
-      | undefined;
+  private sorted() {
+    return Array.from(this.rows.values()).sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   }
   set(file: string, body: string | null) {
-    const old = this.find(file);
-    const ref = old?.ref ?? "n" + ++this.counter;
-    this.db.prepare("DELETE FROM links WHERE src=?").run(ref);
+    const ref = this.paths.get(file) ?? "n" + ++this.counter;
     if (body === null) {
-      this.db.prepare("DELETE FROM notes WHERE file=?").run(file);
+      this.rows.delete(ref);
+      this.paths.delete(file);
       return;
     }
-    body = body.replace(/\r\n?/g, "\n");
+    body = lf(body);
     const digest = createHash("sha256")
       .update(body.trim().replace(/[ \t]+$/gm, ""))
       .digest("hex");
-    this.db
-      .prepare("INSERT OR REPLACE INTO notes VALUES(?,?,?,?,?,?)")
-      .run(ref, file, (old?.version ?? 0) + 1, body, body.toLowerCase(), digest);
-    const link = this.db.prepare("INSERT INTO links VALUES(?,?,?)");
+    const links = new Map<string, string>();
     for (const url of noteLinks(body)) {
       const raw = url.split(/[?#]/)[0];
       if (!raw || /^([a-z][\w+.-]*:|\/)/i.test(raw)) continue;
@@ -130,22 +127,33 @@ export class Notebook {
         decoded = raw;
       }
       if (decoded.includes("\0") || decoded.length > 4096 || workspaceFileKind(decoded) !== "markdown") continue;
-      link.run(ref, url, path.posix.join(path.posix.dirname(file), decoded));
+      links.set(url, path.posix.join(path.posix.dirname(file), decoded));
     }
+    this.paths.set(file, ref);
+    const characters = body.length - (body.match(/[\uD800-\uDBFF](?=[\uDC00-\uDFFF])/g)?.length ?? 0);
+    this.rows.set(ref, {
+      ref,
+      file,
+      body,
+      digest,
+      links,
+      characters,
+      folded: body.toLowerCase(),
+      version: (this.rows.get(ref)?.version ?? 0) + 1
+    });
   }
   catalog(offset: number, references: string[] = []) {
-    const entries = this.db
-      .prepare(
-        "SELECT ref,version,file,substr(body,1,8192) AS head,length(body) AS characters FROM notes ORDER BY file LIMIT ? OFFSET ?"
-      )
-      .all(pageSize + 1, offset);
+    const entries = page(this.sorted(), offset);
     return {
-      items: entries.slice(0, pageSize).map(({ head, ...row }) => ({
-        ...row,
-        readOnly: references.includes(String(row.file)),
-        source: metadata(String(head))
-      })),
-      next: entries.length > pageSize ? offset + pageSize : null
+      ...entries,
+      items: entries.items.map(({ ref, version, file, body, characters }) => ({
+        ref,
+        version,
+        file,
+        characters,
+        readOnly: references.includes(file),
+        source: metadata(body.slice(0, 8192))
+      }))
     };
   }
   read(args: Record<string, unknown>) {
@@ -177,9 +185,8 @@ export class Notebook {
     const needle = query.toLowerCase();
     const items: Record<string, unknown>[] = [];
     let seen = 0;
-    for (const row of this.db
-      .prepare("SELECT ref,file,version,body FROM notes WHERE instr(folded,?) ORDER BY file")
-      .iterate(needle)) {
+    for (const row of this.sorted()) {
+      if (!row.folded.includes(needle)) continue;
       const lines = String(row.body).split("\n");
       for (let index = 0; index < lines.length; index++) {
         const i = lines[index].toLowerCase().indexOf(needle);
@@ -209,28 +216,29 @@ export class Notebook {
           ]
         : []
     );
-    const links = this.db
-      .prepare(
-        "SELECT DISTINCT url,notes.ref AS target FROM links LEFT JOIN notes ON notes.file=links.target WHERE links.src=? ORDER BY url LIMIT ? OFFSET ?"
+    const refs = Array.from(this.rows.keys()).sort();
+    const entries = [
+      page(outline, offset),
+      page([...row.links.keys()].sort(), offset),
+      page(
+        refs.filter((id) => [...this.get(id).links.values()].includes(row.file)),
+        offset
+      ),
+      page(
+        refs.filter((id) => id !== row.ref && this.get(id).digest === row.digest),
+        offset
       )
-      .all(row.ref, pageSize + 1, offset);
-    const backlinks = this.db
-      .prepare("SELECT DISTINCT src AS ref FROM links WHERE target=? ORDER BY src LIMIT ? OFFSET ?")
-      .all(row.file, pageSize + 1, offset);
-    const duplicates = this.db
-      .prepare("SELECT ref FROM notes WHERE digest=? AND ref<>? ORDER BY ref LIMIT ? OFFSET ?")
-      .all(row.digest, row.ref, pageSize + 1, offset);
-    const more =
-      outline.length > offset + pageSize || [links, backlinks, duplicates].some((items) => items.length > pageSize);
+    ] as const;
+    const [headings, links, backlinks, duplicates] = entries;
     return {
       ref,
       version: row.version,
       source: metadata(row.body),
-      outline: page(outline, offset).items,
-      links: links.slice(0, pageSize),
-      backlinks: backlinks.slice(0, pageSize),
-      duplicates: duplicates.slice(0, pageSize),
-      next: more ? offset + pageSize : null
+      outline: headings.items,
+      links: links.items.map((url) => ({ url, target: this.paths.get(row.links.get(url)!) ?? null })),
+      backlinks: backlinks.items.map((ref) => ({ ref })),
+      duplicates: duplicates.items.map((ref) => ({ ref })),
+      next: entries.some((item) => item.next !== null) ? offset + pageSize : null
     };
   }
 }

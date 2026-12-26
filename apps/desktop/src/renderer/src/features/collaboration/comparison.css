@@ -1,0 +1,66 @@
+.note-compare {
+  --compare-padding: 18px;
+  --removed: #d94845;
+  --added: #16a368;
+  --change: var(--removed);
+}
+.note-compare .cm-mergeView {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.note-compare .cm-mergeViewEditors {
+  min-height: 100%;
+}
+.note-compare .cm-mergeViewEditor + .cm-mergeViewEditor {
+  border-left: 1px solid var(--border);
+}
+.note-compare .cm-editor {
+  height: auto;
+  outline: none;
+  color: var(--foreground);
+  background: transparent;
+}
+.note-compare .cm-editor.cm-merge-b {
+  --change: var(--added);
+}
+.note-compare .cm-editor .cm-scroller {
+  overflow: visible;
+  font: 14px/1.85 var(--font-sans, system-ui);
+}
+.note-compare .cm-editor .cm-content {
+  padding: var(--compare-padding) 0 40px;
+  caret-color: var(--foreground);
+}
+.note-compare .cm-editor .cm-line {
+  padding: 0 18px;
+}
+.note-compare .cm-editor .cm-gutters {
+  background: transparent;
+  border: none;
+}
+.note-compare .cm-editor .cm-changedLine {
+  background: color-mix(in srgb, var(--change) 10%, transparent);
+}
+.note-compare .cm-editor .cm-line .cm-changedText {
+  background: color-mix(in srgb, var(--change) 22%, transparent);
+}
+.note-compare .cm-editor .cm-changedLineGutter {
+  background: var(--change);
+}
+.note-compare .cm-merge-revert {
+  background: var(--muted);
+  width: 28px;
+}
+.note-compare .cm-merge-revert button {
+  color: var(--muted-foreground);
+  cursor: pointer;
+  margin-top: var(--compare-padding);
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+.note-compare .cm-merge-revert button:hover {
+  color: var(--foreground);
+  background: var(--accent);
+}

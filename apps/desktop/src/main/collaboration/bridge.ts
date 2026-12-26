@@ -21,7 +21,7 @@ export async function openBridge(review: NoteReview, valid: () => boolean) {
     let buffer = "";
     let size = 0;
     client.setEncoding("utf8");
-    client.on("data", (chunk: string) => {
+    client.on("data", async (chunk: string) => {
       size += Buffer.byteLength(chunk);
       if (size > 1024 * 1024) {
         client.destroy();
@@ -33,7 +33,8 @@ export async function openBridge(review: NoteReview, valid: () => boolean) {
       try {
         const request = JSON.parse(buffer);
         if (request.task !== review.task || !valid()) throw new RequestError("Task unavailable");
-        const result = review.call(request.method, request.args);
+        const result = await review.call(request.method, request.args);
+        if (!valid()) throw new RequestError("Task unavailable");
         client.end(JSON.stringify({ result }) + "\n");
       } catch (error) {
         client.end(JSON.stringify({ error: error instanceof RequestError ? error.message : "Invalid request" }) + "\n");

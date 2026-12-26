@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const adapter = fileURLToPath(new URL("../scripts/zhiyuan.mjs", import.meta.url));
 const metadata = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-test("standalone adapter and skill agree on the seven local tools", () => {
+test("standalone adapter and skill agree on the local tools", () => {
   const input =
     [
       { id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } },
@@ -23,7 +23,14 @@ test("standalone adapter and skill agree on the seven local tools", () => {
     .map((s) => JSON.parse(s).result);
   assert.equal(init.serverInfo.version, metadata.version);
   const skill = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
-  assert.equal(list.tools.length, 7);
+  assert.deepEqual(
+    list.tools
+      .filter((t) => !t.annotations.readOnlyHint)
+      .map((t) => t.name)
+      .sort(),
+    ["zhiyuan_create", "zhiyuan_draft", "zhiyuan_edit", "zhiyuan_reply"]
+  );
+  assert.equal(list.tools.length, 9);
   for (const { name, inputSchema } of list.tools) {
     assert.ok(skill.includes(name));
     assert.ok(inputSchema.required.includes("task"));

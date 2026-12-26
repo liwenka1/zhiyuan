@@ -1,13 +1,14 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
-import type { ReviewAction, ReviewSession, ShareNotes, Suggestion } from "@shared/collaboration";
+import type { ReviewAction, ReviewPreview, ReviewSession, ShareNotes, Suggestion } from "@shared/collaboration";
 import { isValidWorkspaceEntryName } from "@shared/file-name";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { MAX_WORKSPACE_DEPTH, isIgnoredWorkspaceDirectory } from "@shared/workspace-policy";
-import { Notebook, numberArg, RequestError, requireInput } from "./notebook";
+import { Notebook, numberArg, RequestError, requireInput, lf, rawIndex } from "./notebook";
 
 export function validateScope(share: ShareNotes) {
   const { scope, ids, folder, selection, references = [] } = share;
+  if (share.goal !== undefined) safeText(share.goal, 3000, true);
   requireInput(["note", "selection", "folder", "workspace"].includes(scope) && typeof folder === "string");
   requireInput(
     Array.isArray(ids) && Array.isArray(references) && ids.length > 0 && ids.length + references.length <= 2000
@@ -47,16 +48,8 @@ export function validateScope(share: ShareNotes) {
 
 export type Persist = (file: string, expected: string | null, next: string | null) => Promise<void>;
 type Snapshot = { raw: string; from: number; end: number };
-type History = { id: number; offset: number; removed: string; inserted: string };
-const lf = (s: string) => s.replace(/\r\n?/g, "\n");
-function rawIndex(raw: string, normalizedOffset: number) {
-  let p = 0;
-  for (let i = 0; i < normalizedOffset; i++) {
-    if (raw[p] === "\r" && raw[p + 1] === "\n") p++;
-    p++;
-  }
-  return p;
-}
+type History = { ids: number[]; prior: Snapshot | null };
+
 function uniqueIndex(text: string, original: string) {
   const index = text.indexOf(original);
   return index < 0 || text.indexOf(original, index + 1) !== -1 ? -1 : index;
@@ -72,10 +65,11 @@ function safeText(value: unknown, max: number, empty = false): asserts value is 
   );
 }
 
-// Filesystem operations exist only on decide(), which is reachable from the trusted window.
+// The bridge can only publish new names. Replacing or removing files requires a window decision.
 export class NoteReview {
   readonly task = randomBytes(24).toString("hex");
   readonly expires = Date.now() + 60 * 60 * 1000;
+  private initial = new Map<string, string>();
   private index = new Notebook();
   private files = new Map<string, Snapshot>();
   private history = new Map<string, History[]>();
@@ -87,7 +81,10 @@ export class NoteReview {
   private closed = false;
   constructor(
     private share: ShareNotes,
-    private notify: () => void
+    private notify: () => void,
+    private createFile?: (file: string, content: string, reason: string) => Promise<void>,
+    private recordReply?: (text: string, reason: string) => void,
+    readonly groupId: string = randomUUID()
   ) {}
   add(file: string, raw: string) {
     this.bytes += Buffer.byteLength(raw);
@@ -103,6 +100,7 @@ export class NoteReview {
       from = rawIndex(raw, sel.from);
       end = rawIndex(raw, sel.from + sel.text.length);
     }
+    this.initial.set(file, lf(raw.slice(from, end)));
     this.files.set(file, { raw, from, end });
     this.index.set(file, raw.slice(from, end));
   }
@@ -111,6 +109,7 @@ export class NoteReview {
     this.closed = true;
     this.index.close();
     this.files.clear();
+    this.initial.clear();
     this.history.clear();
     this.proposals = [];
     this.anchors.clear();
@@ -118,13 +117,14 @@ export class NoteReview {
   snapshot(): ReviewSession {
     return {
       task: this.task,
+      groupId: this.groupId,
       expires: this.expires,
       scope: this.share.scope,
       folder: this.share.folder,
-      count: this.index.size,
+      count: this.share.ids.length,
       referenceCount: this.share.references?.length ?? 0,
       target: this.share.scope === "selection" || this.share.scope === "note" ? this.share.ids[0] : this.share.folder,
-      proposals: this.proposals.map((p) => ({ ...p, canUndo: this.history.get(p.file)?.at(-1)?.id === p.id }))
+      proposals: this.proposals.map((p) => ({ ...p, canUndo: this.history.get(p.file)?.at(-1)?.ids[0] === p.id }))
     };
   }
   // Explicit allow-list: callers cannot reflect into methods or pass a path to read.
@@ -139,7 +139,7 @@ export class NoteReview {
           scope: this.share.scope,
           outputFolder: this.share.folder,
           count: this.index.size,
-          targetFile: this.share.scope === "note" || this.share.scope === "selection" ? this.share.ids[0] : undefined,
+          activeFile: this.share.scope === "note" || this.share.scope === "selection" ? this.share.ids[0] : undefined,
           ...this.index.catalog(offset, this.share.references)
         };
       case "read":
@@ -149,7 +149,12 @@ export class NoteReview {
       case "inspect":
         return this.index.inspect(args.ref, offset);
       case "status":
-        return { expires: this.expires, proposals: this.proposals.map(({ id, file, state }) => ({ id, file, state })) };
+        return {
+          expires: this.expires,
+          proposals: this.proposals.map(({ id, kind, file, state }) => ({ id, kind, file, state }))
+        };
+      case "create":
+      case "reply":
       case "draft":
       case "edit":
         return this.submit(method, args);
@@ -157,15 +162,25 @@ export class NoteReview {
         throw new RequestError("Unknown tool");
     }
   }
-  private submit(kind: "draft" | "edit", args: Record<string, unknown>) {
+  private submit(kind: Suggestion["kind"], args: Record<string, unknown>) {
     requireInput(this.proposals.length < 100, "Proposal limit reached");
-    safeText(args.reason, 500);
-    safeText(args.text, 200000, kind === "edit");
-    const replacement = lf(args.text);
+    const reason = args.reason ?? "";
+    safeText(reason, 500, true);
+    let source: Suggestion["source"];
+    if ((kind === "create" || kind === "draft") && args.ref !== undefined) {
+      const row = this.index.get(args.ref);
+      requireInput(row.version === args.version, "Read the latest version");
+      source = { file: row.file, text: row.body };
+    }
+    const text = args.text === undefined ? source?.text : args.text;
+    safeText(text, 200000, kind === "edit");
+    const replacement = lf(text);
     let original: string | null = null;
     let anchor = -1;
     let file: string;
-    if (kind === "draft") {
+    if (kind === "reply") {
+      file = "";
+    } else if (kind === "draft" || kind === "create") {
       safeText(args.name, 240);
       requireInput(
         isValidWorkspaceEntryName(args.name) &&
@@ -180,9 +195,14 @@ export class NoteReview {
       file = row.file;
       requireInput(!this.share.references?.includes(file), "Reference notes are read-only");
       requireInput(row.version === args.version, "Read the latest version");
-      safeText(args.original, 200000);
-      original = lf(args.original);
-      anchor = uniqueIndex(row.body, original);
+      if (args.original === undefined) {
+        original = row.body;
+        anchor = 0;
+      } else {
+        safeText(args.original, 200000);
+        original = lf(args.original);
+        anchor = uniqueIndex(row.body, original);
+      }
       requireInput(
         original !== replacement && anchor >= 0,
         "Original must match exactly once and differ from replacement"
@@ -198,6 +218,16 @@ export class NoteReview {
       ),
       "Already proposed"
     );
+    if (original !== null) {
+      for (const pending of this.proposals) {
+        if (pending.file !== file || pending.state !== "pending" || pending.original === null) continue;
+        const at = this.anchors.get(pending.id)!;
+        requireInput(
+          anchor !== at && (anchor + original.length <= at || at + pending.original.length <= anchor),
+          "Overlapping edit"
+        );
+      }
+    }
     const sources = args.sources ?? [];
     requireInput(Array.isArray(sources) && sources.length <= 40, "Invalid citations");
     const citations = sources.map((source) => {
@@ -211,95 +241,138 @@ export class NoteReview {
     });
     const item: Suggestion = {
       id: this.proposals.length + 1,
+      kind,
+      source,
       file,
       original,
       replacement,
-      reason: args.reason,
+      reason,
       citations,
-      state: "pending",
+      state: kind === "reply" ? "received" : "pending",
       canUndo: false
     };
     const bytes = Buffer.byteLength(JSON.stringify(item));
     requireInput(this.proposalBytes + bytes <= 4 * 1024 * 1024, "Proposal memory limit reached");
-    this.proposalBytes += bytes;
-    this.proposals.push(item);
-    if (original !== null) this.anchors.set(item.id, anchor);
-    this.notify();
-    return { id: item.id, file, state: item.state };
+    const publish = () => {
+      this.proposalBytes += bytes;
+      this.proposals.push(item);
+      if (original !== null) this.anchors.set(item.id, anchor);
+      this.notify();
+      return { id: item.id, file, state: item.state };
+    };
+    if (kind === "reply") this.recordReply?.(replacement, reason);
+    if (kind !== "create") return publish();
+    requireInput(this.createFile, "Creation unavailable");
+    this.busy = true;
+    return this.createFile(file, replacement, reason)
+      .then(() => {
+        requireInput(!this.closed, "Task closed");
+        this.files.set(file, { raw: replacement, from: 0, end: replacement.length });
+        this.index.set(file, replacement);
+        this.history.set(file, [{ ids: [item.id], prior: null }]);
+        item.state = "accepted";
+        return publish();
+      })
+      .catch((error) => {
+        if (error instanceof RequestError) throw error;
+        throw new RequestError("Could not create this note. Check the name and task status.");
+      })
+      .finally(() => {
+        this.busy = false;
+      });
   }
-  async decide({ task, id, decision }: ReviewAction, persist: Persist) {
-    requireInput(!this.busy && !this.closed && task === this.task && Date.now() < this.expires, "Task unavailable");
-    const p = this.proposals.find((item) => item.id === id);
-    requireInput(p && ["accept", "reject", "undo"].includes(decision));
-    const stack = this.history.get(p.file) ?? [];
-    const undo = decision === "undo";
-    requireInput(undo ? stack.at(-1)?.id === id : p.state === "pending");
-    if (decision === "reject") {
-      p.state = "rejected";
-      return;
-    }
-    const base = this.files.get(p.file);
-    let next: Snapshot | undefined;
-    let change: History;
-    if (p.original === null) {
-      requireInput(undo ? !!base : !base);
-      if (!undo) next = { raw: p.replacement, from: 0, end: p.replacement.length };
-      change = { id, offset: 0, removed: "", inserted: p.replacement };
-    } else {
-      requireInput(base);
-      const fragment = base.raw.slice(base.from, base.end);
-      if (undo) {
-        const previous = stack[stack.length - 1];
-        change = { id, offset: previous.offset, removed: previous.inserted, inserted: previous.removed };
-      } else {
-        const i = uniqueIndex(lf(fragment), p.original);
-        requireInput(i >= 0 && i === this.anchors.get(id), "Stale proposal");
-        const from = rawIndex(fragment, i);
-        const removed = fragment.slice(from, rawIndex(fragment, i + p.original.length));
-        const inserted = base.raw.includes("\r\n") ? p.replacement.replace(/\n/g, "\r\n") : p.replacement;
-        change = { id, offset: base.from + from, removed, inserted };
+
+  preview(id: number): ReviewPreview {
+    const item = this.proposals.find((p) => p.id === id);
+    requireInput(item && !this.closed);
+    const file = item.file;
+    const entries = this.proposals.filter((p) => p.file === file);
+    if (item.kind === "reply")
+      return { before: null, after: entries.map((p) => p.replacement).join("\n\n"), pending: [], conflict: false };
+    const base = this.files.get(file);
+    let after = base ? lf(base.raw.slice(base.from, base.end)) : null;
+    const before = this.initial.get(file) ?? entries[0].source?.text ?? null;
+    const pending = entries.filter((p) => p.state === "pending");
+    if (!base && !pending.length) after = item.replacement;
+    let end = after?.length ?? 0;
+    let conflict = false;
+    const pendingIds = pending.map((p) => p.id);
+    for (const p of pending.sort((a, b) => (this.anchors.get(b.id) ?? 0) - (this.anchors.get(a.id) ?? 0))) {
+      if (p.original === null) {
+        after = p.replacement;
+        continue;
       }
-      const { offset, removed, inserted } = change;
-      requireInput(base.raw.slice(offset, offset + removed.length) === removed);
-      next = {
-        raw: base.raw.slice(0, offset) + inserted + base.raw.slice(offset + removed.length),
-        from: base.from,
-        end: base.end + inserted.length - removed.length
-      };
+      const at = this.anchors.get(p.id);
+      if (
+        after === null ||
+        at === undefined ||
+        at + p.original.length > end ||
+        after.slice(at, at + p.original.length) !== p.original
+      ) {
+        conflict = true;
+        break;
+      }
+      after = after.slice(0, at) + p.replacement + after.slice(at + p.original.length);
+      end = at;
+    }
+    return { before, after, pending: pendingIds, conflict };
+  }
+
+  async decide({ task, id, decision, replacement, batch }: ReviewAction, persist: Persist) {
+    requireInput(!this.busy && !this.closed && task === this.task && Date.now() < this.expires, "Task unavailable");
+    const item = this.proposals.find((p) => p.id === id);
+    requireInput(item && ["accept", "reject", "undo"].includes(decision));
+    const file = item.file;
+    const stack = this.history.get(file) ?? [];
+    const base = this.files.get(file) ?? null;
+    const preview = this.preview(id);
+    let next: Snapshot | null;
+    let affected: number[];
+    if (decision === "undo") {
+      const change = stack.at(-1);
+      requireInput(change && change.ids[0] === id && !preview.pending.length && base && replacement === undefined);
+      next = change.prior;
+      affected = change.ids;
+    } else {
+      // A user decision applies only to the exact set of changes they saw.
+      affected = preview.pending;
+      requireInput(
+        Array.isArray(batch) &&
+          id === batch[0] &&
+          batch.length === affected.length &&
+          batch.every((value, i) => value === affected[i]),
+        "Suggestions changed"
+      );
+      if (decision === "reject") {
+        for (const p of this.proposals) if (affected.includes(p.id)) p.state = "rejected";
+        return;
+      }
+      requireInput(!preview.conflict, "Conflicting suggestions");
+      const proposed = replacement === undefined ? preview.after : replacement;
+      safeText(proposed, base ? 2 * 1024 * 1024 : 200000, !!base);
+      requireInput(lf(proposed) === proposed);
+      if (base) {
+        const inserted = base.raw.includes("\r\n") ? proposed.replace(/\n/g, "\r\n") : proposed;
+        const raw = base.raw.slice(0, base.from) + inserted + base.raw.slice(base.end);
+        requireInput(raw !== base.raw && raw.length <= 2 * 1024 * 1024, "Invalid change");
+        next = { raw, from: base.from, end: base.from + inserted.length };
+      } else {
+        requireInput(item.kind === "draft");
+        next = { raw: proposed, from: 0, end: proposed.length };
+      }
     }
     this.busy = true;
     try {
-      await persist(p.file, base?.raw ?? null, next?.raw ?? null);
+      await persist(file, base?.raw ?? null, next?.raw ?? null);
       if (this.closed) return;
-      if (undo) stack.pop();
-      else stack.push(change);
-      this.history.set(p.file, stack);
-      p.state = undo ? "undone" : "accepted";
-      if (next) this.files.set(p.file, next);
-      else this.files.delete(p.file);
-      const body = next ? next.raw.slice(next.from, next.end) : null;
-      this.index.set(p.file, body);
-      // Move only disjoint pending ranges. A matching quote elsewhere cannot silently retarget a suggestion.
-      const start = base ? lf(base.raw.slice(base.from, change.offset)).length : 0;
-      const end = start + lf(change.removed).length;
-      const delta = lf(change.inserted).length - (end - start);
-      const updated = body === null ? null : lf(body);
-      for (const item of this.proposals) {
-        if (item.file !== p.file || item.state !== "pending") continue;
-        const offset = this.anchors.get(item.id);
-        if (
-          updated === null ||
-          item.original === null ||
-          offset === undefined ||
-          (offset < end && offset + item.original.length > start)
-        ) {
-          item.state = "stale";
-          continue;
-        }
-        const position = offset >= end ? offset + delta : offset;
-        if (uniqueIndex(updated, item.original) !== position) item.state = "stale";
-        else this.anchors.set(item.id, position);
-      }
+      if (decision === "undo") stack.pop();
+      else stack.push({ ids: affected, prior: base });
+      this.history.set(file, stack);
+      for (const p of this.proposals)
+        if (affected.includes(p.id)) p.state = decision === "undo" ? "undone" : "accepted";
+      if (next) this.files.set(file, next);
+      else this.files.delete(file);
+      this.index.set(file, next ? next.raw.slice(next.from, next.end) : null);
     } finally {
       this.busy = false;
     }

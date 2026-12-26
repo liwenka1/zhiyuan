@@ -80,7 +80,7 @@ Zhiyuan is designed around a simple content loop:
 
 ## Markdown collaboration
 
-Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Zhiyuan installs its bundled skill and registers the local MCP server. You’ll choose what to share separately for each task. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Drafts and edits require approval in Zhiyuan. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
+Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Zhiyuan installs its bundled skill and registers the local MCP server. You’ll choose what to share separately for each task. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Use the branch icon next to Settings to review replies, compare changes and restore earlier content. Agents can create new notes or copies directly. Drafts and edits to existing notes require approval. The hidden `.zhiyuan/` directory contains task history and snapshots. Check its contents before sharing a workspace. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
 
 ## Screenshots
 

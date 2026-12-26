@@ -3,6 +3,8 @@ import { app } from "electron";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { manageConnection } from "./connection";
+import { writeFile } from "node:fs/promises";
+import { NoteHistory, activity, fileIdentity, type Activity } from "./history";
 import { lstatSync } from "node:fs";
 import { hasExactEntryPath } from "../workspace/exact-entry-path";
 import { readText } from "../file-system/text";
@@ -13,7 +15,7 @@ import { getCallerWorkspaceScope } from "../security/window-context";
 import { workspaceManager } from "../workspace";
 import { windowManager } from "../window-manager";
 import { wrapIpcHandlerWithEvent } from "../ipc/ipc-result";
-import type { ConnectionAction, ReviewAction, ShareNotes } from "@shared/collaboration";
+import type { ConnectionAction, ReviewAction, ShareNotes, Revision, RevisionRequest } from "@shared/collaboration";
 import { requireInput } from "./notebook";
 import { NoteReview, validateScope } from "./review";
 import { openBridge } from "./bridge";
@@ -21,6 +23,7 @@ import { openBridge } from "./bridge";
 type ResolvePath = (event: Electron.IpcMainInvokeEvent, file: string, operation: string) => string;
 interface ActiveTask {
   review: NoteReview;
+  activity: Activity;
   valid: () => boolean;
   stop: () => void;
 }
@@ -28,6 +31,110 @@ const active = new Map<number, ActiveTask>();
 
 let changing = false;
 export function registerCollaborationHandlers(resolvePath: ResolvePath) {
+  const writing = new Set<string>();
+  // A browsing cache never authorizes a write. Restore and undo verify the on-disk state afresh.
+  const archives = new WeakMap<Electron.WebContents, NoteHistory>();
+  function browse(event: Electron.IpcMainInvokeEvent) {
+    const { workspacePath } = getCallerWorkspaceScope(event);
+    let archive = archives.get(event.sender);
+    if (archive?.workspace !== workspacePath) {
+      archive = new NoteHistory(workspacePath);
+      archives.set(event.sender, archive);
+    }
+    return archive;
+  }
+  async function saveVersion(
+    event: Electron.IpcMainInvokeEvent,
+    workspacePath: string,
+    valid: () => boolean,
+    task: Activity,
+    entry: Pick<Revision, "file" | "before" | "after" | "reason" | "action">,
+    expectedHead?: number
+  ) {
+    const { file, before: expected, after: next } = entry;
+    validateScope({ scope: "workspace", folder: "", ids: [file] });
+    const resolve = () => resolvePath(event, path.join(workspacePath, file), "collaboration:decide");
+    const target = resolve();
+    requireInput(valid() && !writing.has(target), "File busy");
+    const history = new NoteHistory(workspacePath);
+    writing.add(target);
+    try {
+      if (expectedHead !== undefined) {
+        const head = history.get(expectedHead);
+        requireInput(head.head === expectedHead && head.file === file);
+      }
+      if (expected === null) {
+        requireInput(next !== null);
+        requireInput(!lstatSync(target, { throwIfNoEntry: false }), "Name unavailable");
+        const parent = path.posix.dirname(file);
+        requireInput(parent === "." || (await hasExactEntryPath(workspacePath, parent, true)), "Folder moved");
+        requireInput(lstatSync(path.dirname(target)).isDirectory());
+      } else {
+        requireInput(await hasExactEntryPath(workspacePath, file, false), "Note moved");
+        requireInput(lstatSync(target).isFile() && (await readText(target)) === expected, "Note has changed");
+      }
+      requireInput(valid() && target === resolve(), "Workspace changed");
+      const transaction = history.begin(task, entry);
+      try {
+        if (expected === null) await writeFile(target, next!, { encoding: "utf8", flag: "wx", mode: 0o600 });
+        else if (next === null) {
+          history.assertIdentity(file, target);
+          await fileSystem.deleteFile(target);
+        } else await writeExistingFile(target, next, expected);
+      } catch (error) {
+        transaction.cancel();
+        throw error;
+      }
+      transaction.commit(next === null ? null : fileIdentity(target));
+    } finally {
+      writing.delete(target);
+    }
+  }
+
+  handleAppIpc(
+    "collaboration:history",
+    wrapIpcHandlerWithEvent(async (event, before?: number, query?: string) => {
+      const history = browse(event);
+      return history.list(before, query);
+    })
+  );
+  handleAppIpc(
+    "collaboration:revision",
+    wrapIpcHandlerWithEvent(async (event, id: number) => {
+      const history = browse(event);
+      return history.get(id);
+    })
+  );
+  handleAppIpc(
+    "collaboration:restore",
+    wrapIpcHandlerWithEvent(async (event, request: RevisionRequest) => {
+      const { workspacePath, workspaceRevision } = getCallerWorkspaceScope(event);
+      const valid = () => {
+        const scope = getCallerWorkspaceScope(event);
+        return scope.workspacePath === workspacePath && scope.workspaceRevision === workspaceRevision;
+      };
+      const history = new NoteHistory(workspacePath);
+      let live: string | undefined;
+      if (request.chunk) {
+        const row = history.get(request.id);
+        validateScope({ scope: "workspace", folder: "", ids: [row.file] });
+        requireInput((await hasExactEntryPath(workspacePath, row.file, false)) && valid());
+        const pathToNote = resolvePath(event, path.join(workspacePath, row.file), "collaboration:restore");
+        requireInput(lstatSync(pathToNote).size <= 4 * 1024 * 1024);
+        live = await readText(pathToNote);
+      }
+      const { file, expected, next, task } = history.restore(request, live);
+      await saveVersion(
+        event,
+        workspacePath,
+        valid,
+        task,
+        { file, before: expected, after: next, reason: "", action: "restore" },
+        request.head
+      );
+      return { file, removed: next === null };
+    })
+  );
   handleAppIpc(
     "collaboration:connection",
     wrapIpcHandlerWithEvent(async (_event, action: ConnectionAction) => {
@@ -83,7 +190,25 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       };
       if (!active.get(key)?.valid()) active.get(key)?.stop();
       requireInput(!active.has(key), "Task already active");
-      const review = new NoteReview(request, () => sender.send("collaboration:changed"));
+      const group = activity(request);
+      const review = new NoteReview(
+        request,
+        () => sender.send("collaboration:changed"),
+        (file, content, reason) =>
+          saveVersion(event, workspacePath, valid, group, {
+            file,
+            before: null,
+            after: content,
+            reason,
+            action: "create"
+          }),
+        (text, reason) => {
+          requireInput(valid());
+          const history = new NoteHistory(workspacePath);
+          history.begin(group, { file: "", before: null, after: text, reason, action: "reply" }).commit(null);
+        },
+        group.groupId
+      );
       let disconnect: (() => void) | undefined;
       function stop() {
         if (active.get(key)?.review !== review) return;
@@ -95,7 +220,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         disconnect?.();
         review.close();
       }
-      active.set(key, { review, valid, stop });
+      active.set(key, { review, valid, stop, activity: group });
       sender.once("destroyed", stop);
       sender.once("did-navigate", stop);
       sender.once("render-process-gone", stop);
@@ -145,6 +270,14 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     })
   );
   handleAppIpc(
+    "collaboration:preview",
+    wrapIpcHandlerWithEvent(async (event, task: string, id: number) => {
+      const session = active.get(event.sender.id);
+      requireInput(session && session.valid() && session.review.task === task);
+      return session.review.preview(id);
+    })
+  );
+  handleAppIpc(
     "collaboration:stop",
     wrapIpcHandlerWithEvent(async (event, task: string) => {
       const session = active.get(event.sender.id);
@@ -157,23 +290,23 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       const session = active.get(event.sender.id);
       requireInput(session && session.valid());
       const { workspacePath } = getCallerWorkspaceScope(event);
-      await session.review.decide(action, async (file, expected, next) => {
-        const resolve = () => resolvePath(event, path.join(workspacePath, file), "collaboration:decide");
-        const target = resolve();
-        if (expected === null) {
-          requireInput(next !== null);
-          const parent = path.posix.dirname(file);
-          requireInput(parent === "." || (await hasExactEntryPath(workspacePath, parent, true)), "Folder moved");
-          requireInput(session.valid() && target === resolve() && lstatSync(path.dirname(target)).isDirectory());
-          await fileSystem.createFile(target, next);
-          return;
-        }
-        requireInput(await hasExactEntryPath(workspacePath, file, false), "Note moved");
-        requireInput(lstatSync(target).isFile() && (await readText(target)) === expected, "Note has changed");
-        requireInput(session.valid() && target === resolve() && lstatSync(target).isFile());
-        if (next === null) await fileSystem.deleteFile(target);
-        else await writeExistingFile(target, next, expected);
-      });
+      const proposal = session.review.snapshot().proposals.find((p) => p.id === action.id);
+      requireInput(proposal);
+      await session.review.decide(action, (file, expected, next) =>
+        saveVersion(
+          event,
+          workspacePath,
+          session.valid,
+          action.decision === "undo" ? activity({ scope: "workspace", ids: [file], folder: "" }) : session.activity,
+          {
+            file,
+            before: expected,
+            after: next,
+            reason: proposal.reason,
+            action: action.decision === "undo" ? "undo" : expected === null ? "create" : "edit"
+          }
+        )
+      );
       return session.review.snapshot();
     }, "COLLAB_DECISION_FAILED")
   );
