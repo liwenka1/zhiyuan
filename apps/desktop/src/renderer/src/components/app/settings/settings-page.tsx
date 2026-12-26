@@ -65,7 +65,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                 className={toggleVariants({
                   size: "icon-sm",
                   className:
-                    "text-muted-foreground data-active:bg-muted data-active:text-foreground @min-[25rem]:w-auto @min-[25rem]:px-1.5"
+                    "text-muted-foreground data-active:bg-selection data-active:text-primary @min-[25rem]:w-auto @min-[25rem]:px-1.5"
                 })}
               >
                 <Icon aria-hidden="true" className="size-4 @min-[25rem]:hidden @lg:block" />

@@ -44,6 +44,7 @@
     "close": "关闭设置",
     "general": "通用",
     "theme": "主题",
+    "themeSaveFailed": "保存外观设置失败",
     "language": "语言",
     "export": "导出",
     "shortcuts": "快捷键",

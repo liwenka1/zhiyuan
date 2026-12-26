@@ -4,6 +4,7 @@
   }
 
   html {
+    accent-color: var(--primary);
     font-family: var(--editor-font);
     font-size: var(--editor-font-size);
     line-height: var(--editor-line-height);

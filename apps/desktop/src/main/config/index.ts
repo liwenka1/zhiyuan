@@ -6,6 +6,9 @@ import {
   normalizeExportLayoutConfig,
   type ExportLayoutConfig,
   type ThemeMode,
+  type AccentPreference,
+  defaultAccent,
+  parseAccent,
   DEFAULT_SHORTCUTS,
   type ShortcutConfig,
   type GitHubConfig,
@@ -75,6 +78,7 @@ interface AppConfig {
   recentWorkspaces: string[];
   pinnedNotes: Record<string, string[]>;
   theme: ThemeMode; // 主题模式（light/dark/system）
+  accent: AccentPreference;
   exportThemeId: string; // 导出主题预设 ID
   exportLayout: ExportLayoutConfig; // 导出布局配置
   shortcuts: ShortcutConfig; // 快捷键配置
@@ -132,6 +136,7 @@ const store = new Store<AppConfig>({
     recentWorkspaces: [],
     pinnedNotes: {},
     theme: "system", // 默认跟随系统
+    accent: defaultAccent,
     exportThemeId: "default", // 默认导出主题
     exportLayout: DEFAULT_EXPORT_LAYOUT_CONFIG, // 默认导出布局
     shortcuts: DEFAULT_SHORTCUTS,
@@ -231,6 +236,16 @@ export const configManager = {
    */
   setTheme(theme: ThemeMode): void {
     store.set("theme", theme);
+  },
+
+  getAccent(): AccentPreference {
+    return parseAccent(store.get("accent")) ?? defaultAccent;
+  },
+
+  setAccent(value: AccentPreference): void {
+    const accent = parseAccent(value);
+    if (!accent) throw new Error("Invalid accent");
+    store.set("accent", accent);
   },
 
   /**

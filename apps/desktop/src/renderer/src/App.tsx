@@ -42,9 +42,10 @@ interface SettingsSession {
   returnFocusTo: HTMLElement | null;
 }
 
-function App(): React.JSX.Element {
+function App(): React.JSX.Element | null {
   useWindowClose();
   const { t } = useTranslation("common");
+  const themeReady = useThemeStore((state) => state.ready);
   const initTheme = useThemeStore((state) => state.initTheme);
   const cleanup = useThemeStore((state) => state.cleanup);
   const isPresentationMode = useViewStore((state) => state.isPresentationMode);
@@ -309,6 +310,7 @@ function App(): React.JSX.Element {
   }, []);
 
   // 初始化完成前不渲染（避免闪烁）
+  if (!themeReady) return null;
   if (!isInitialized) {
     return <div className="bg-background h-screen w-full" />;
   }

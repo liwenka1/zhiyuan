@@ -412,7 +412,7 @@ export function NoteList({
               onSelectionChange?.({ noteIds: [], anchorId: null });
               toggleChildren();
             }}
-            className="text-muted-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-foreground mr-auto flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs @max-[270px]/notes:px-2"
+            className="text-muted-foreground hover:bg-row-hover aria-pressed:bg-selection aria-pressed:text-primary mr-auto flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs @max-[270px]/notes:px-2"
           >
             <ListTree className="size-3.5" />
             <span className="@max-[270px]/notes:hidden">{t(includeChildren ? "includeChildren" : "directOnly")}</span>

@@ -8,6 +8,8 @@
 @import "./styles/prose.css";
 @import "./styles/terminal.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   /* 基础颜色 */
   --color-background: var(--background);
@@ -17,6 +19,10 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-row-hover: var(--row-hover);
+  --color-search-match: var(--search-match);
+  --color-search-match-foreground: var(--search-match-foreground);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);

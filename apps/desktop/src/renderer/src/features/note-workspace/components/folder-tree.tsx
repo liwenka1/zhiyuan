@@ -126,7 +126,7 @@ function DroppableFolderRow({
   }
 
   return (
-    <div ref={refCallback} {...restContainerProps} {...dragHandlers} className="hover:bg-accent relative rounded-md">
+    <div ref={refCallback} {...restContainerProps} {...dragHandlers} className="hover:bg-row-hover relative rounded-md">
       {onToggleFolder && folderId && (
         <button
           type="button"
@@ -157,7 +157,7 @@ function DroppableFolderRow({
           "focus-visible:ring-ring data-file-drop-hover:outline-primary focus-visible:ring-1 focus-visible:ring-inset data-file-drop-hover:outline-2 data-file-drop-hover:-outline-offset-2 data-file-drop-hover:outline-solid",
           "h-9 gap-1.5 pr-2 @max-[160px]/folders:gap-1 @max-[160px]/folders:pr-1",
           isDragging && "opacity-45",
-          (isOver || isFileDropHover) && "bg-accent ring-ring ring-1 ring-inset"
+          (isOver || isFileDropHover) && "bg-selection ring-ring ring-1 ring-inset"
         )}
         leading={destinationHint ? <FolderInput aria-hidden className="h-4 w-4 shrink-0" /> : leading}
         label={destinationHint ? destinationName : label}

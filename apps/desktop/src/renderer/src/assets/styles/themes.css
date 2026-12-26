@@ -2,7 +2,7 @@
 
 /* 选中状态 */
 ::selection {
-  background-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  background-color: var(--text-selection);
 }
 
 /* 深色背景上的深蓝色图形在 16px 下容易和选中底色融在一起。 */

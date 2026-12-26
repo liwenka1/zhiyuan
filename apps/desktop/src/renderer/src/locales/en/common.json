@@ -44,6 +44,7 @@
     "close": "Close settings",
     "general": "General",
     "theme": "Theme",
+    "themeSaveFailed": "Could not save appearance settings",
     "language": "Language",
     "export": "Export",
     "shortcuts": "Shortcuts",

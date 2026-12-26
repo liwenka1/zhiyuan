@@ -1,33 +1,30 @@
 @layer base {
   :root {
-    /* 浅色主题 */
-    --background: hsl(0 0% 100%);
-    --foreground: hsl(0 0% 23%);
-
+    /* 窗口底色、文字、主色、主色悬停、主色反白和选中底色由 applyAppearance 写入。 */
     --card: hsl(0 0% 97%);
-    --card-foreground: hsl(0 0% 23%);
-
-    --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(0 0% 23%);
-
-    --primary: hsl(209 100% 36%);
-    --primary-foreground: hsl(0 0% 100%);
+    --card-foreground: var(--foreground);
+    --popover: var(--background);
+    --popover-foreground: var(--foreground);
 
     --secondary: hsl(0 0% 90%);
-    --secondary-foreground: hsl(0 0% 23%);
-
+    --secondary-foreground: var(--foreground);
     --muted: hsl(0 0% 97%);
     --muted-foreground: hsl(0 0% 38%);
 
-    --accent: hsl(0 0% 90%);
-    --accent-foreground: hsl(209 100% 36%);
+    /* 悬停、选中和文本选择分别使用独立的色阶。 */
+    --row-hover: color-mix(in srgb, var(--foreground) 6%, var(--background));
+    --accent: var(--selection);
+    --accent-foreground: var(--primary);
+    --text-selection: color-mix(in srgb, var(--primary) 28%, transparent);
+    --search-match: hsl(48 97% 77%);
+    --search-match-foreground: hsl(28 75% 18%);
 
     --destructive: hsl(3 93% 63%);
     --destructive-foreground: hsl(0 0% 100%);
 
     --border: hsl(0 0% 90%);
     --input: hsl(0 0% 81%);
-    --ring: hsl(209 100% 36%);
+    --ring: var(--primary);
 
     --palette-1: hsl(209 100% 36%);
     --palette-2: hsl(134 55% 38%);
@@ -36,7 +33,6 @@
     --palette-5: hsl(3 80% 55%);
 
     /* 特有变量 */
-    --selection: var(--accent);
     --divider: var(--border);
     --tertiary-foreground: var(--muted-foreground);
     --link: var(--primary);
@@ -49,7 +45,7 @@
     --editor-url: var(--palette-2);
     --editor-code: var(--palette-5);
     --editor-quote: var(--foreground);
-    --editor-hr: var(--primary);
+    --editor-hr: var(--content-heading);
     --editor-tag: var(--palette-4);
     --editor-attribute: var(--palette-3);
     --editor-string: var(--palette-4);
@@ -59,14 +55,15 @@
     --editor-mark-bg: var(--palette-3);
 
     /* 编辑器专用颜色 */
-    --editor-title: var(--primary);
+    --content-heading: hsl(209 100% 36%);
+    --editor-title: var(--content-heading);
     --editor-list: var(--palette-3);
 
     /* 预览专用颜色 */
-    --preview-title: var(--primary);
+    --preview-title: var(--content-heading);
     --preview-link: var(--palette-2);
     --preview-list: var(--foreground);
-    --preview-code-bg: var(--accent);
+    --preview-code-bg: var(--secondary);
 
     /* 布局尺寸 */
     --sidebar-width: 8.625rem;
@@ -84,34 +81,20 @@
   }
 
   .dark {
-    /* 深色主题 */
-    --background: hsl(0 0% 12%);
-    --foreground: hsl(0 0% 80%);
-
     --card: hsl(0 0% 9%);
-    --card-foreground: hsl(0 0% 80%);
-
-    --popover: hsl(0 0% 12%);
-    --popover-foreground: hsl(0 0% 80%);
-
-    --primary: hsl(206 100% 42%);
-    --primary-foreground: hsl(0 0% 100%);
-
     --secondary: hsl(0 0% 17%);
-    --secondary-foreground: hsl(0 0% 80%);
-
     --muted: hsl(0 0% 17%);
     --muted-foreground: hsl(0 0% 62%);
-
-    --accent: hsl(0 0% 19%);
-    --accent-foreground: hsl(206 100% 42%);
+    --row-hover: color-mix(in srgb, var(--foreground) 9%, var(--background));
+    --search-match: hsl(40 55% 24%);
+    --search-match-foreground: hsl(49 100% 84%);
+    --content-heading: hsl(206 100% 42%);
 
     --destructive: hsl(3 93% 63%);
     --destructive-foreground: hsl(0 0% 100%);
 
     --border: hsl(0 0% 17%);
     --input: hsl(0 0% 19%);
-    --ring: hsl(206 100% 42%);
 
     --palette-1: hsl(206 100% 50%);
     --palette-2: hsl(134 50% 50%);

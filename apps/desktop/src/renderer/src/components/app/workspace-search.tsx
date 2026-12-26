@@ -16,7 +16,7 @@ type SearchItem = WorkspaceSearchResult | ContentMatch;
 type SearchGroup = { id: "files" | "folders" | "content"; items: SearchItem[] };
 const filters = ["all", "names", "content", "folders", "attachments"] as const;
 type Filter = (typeof filters)[number];
-const HIGHLIGHT = "rounded-[3px] bg-amber-200/75 text-inherit dark:bg-amber-400/30 dark:text-amber-100";
+const HIGHLIGHT = "rounded-[3px] bg-search-match text-search-match-foreground";
 
 function Highlight({ text, query }: { text: string; query: string }) {
   const start = text.toLowerCase().indexOf(query.toLowerCase());
@@ -243,7 +243,7 @@ function WorkspaceSearchInput({
                   <button
                     type="button"
                     key={item}
-                    className="hover:bg-accent flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm"
+                    className="hover:bg-row-hover flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm"
                     onClick={() => {
                       setQuery(item);
                       inputRef.current?.focus();
@@ -265,7 +265,7 @@ function WorkspaceSearchInput({
                       setFilter(key);
                       inputRef.current?.focus();
                     }}
-                    className="text-muted-foreground hover:bg-muted aria-pressed:bg-accent aria-pressed:text-foreground rounded-md px-2.5 py-1 text-xs font-medium"
+                    className="text-muted-foreground hover:bg-muted aria-pressed:bg-selection aria-pressed:text-primary rounded-md px-2.5 py-1 text-xs font-medium"
                   >
                     {t(`workspaceSearch.${key}`)}
                   </button>
@@ -279,7 +279,7 @@ function WorkspaceSearchInput({
                       setLocal(!local);
                       inputRef.current?.focus();
                     }}
-                    className="text-muted-foreground hover:bg-muted aria-pressed:text-foreground aria-pressed:bg-accent ml-auto flex max-w-40 items-center gap-1 rounded-md px-2 py-1 text-xs"
+                    className="text-muted-foreground hover:bg-muted aria-pressed:text-primary aria-pressed:bg-selection ml-auto flex max-w-40 items-center gap-1 rounded-md px-2 py-1 text-xs"
                   >
                     <FolderSearch className="size-3.5 shrink-0" />
                     <span className="truncate">

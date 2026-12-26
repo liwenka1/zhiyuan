@@ -25,5 +25,5 @@
 }
 .pdf-text span::selection {
   color: transparent;
-  background: #4387ff54;
+  background: var(--text-selection);
 }

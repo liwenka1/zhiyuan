@@ -184,7 +184,6 @@ export function EditorToolbar({
       <Toggle
         aria-label={t("toolbar.preview")}
         size="icon-sm"
-        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
         pressed={editorMode === "preview" && !exportPreview && !isPresentationMode}
         onPressedChange={handleTogglePreviewMode}
         disabled={!hasNote || isPresentationMode}
@@ -196,7 +195,6 @@ export function EditorToolbar({
       <Toggle
         aria-label={t("toolbar.split")}
         size="icon-sm"
-        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
         pressed={editorMode === "split" && !isPresentationMode}
         onPressedChange={handleToggleSplitMode}
         disabled={!hasNote || isPresentationMode}
@@ -207,7 +205,6 @@ export function EditorToolbar({
       <Toggle
         aria-label={t("toolbar.exportPreview")}
         size="icon-sm"
-        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
         pressed={exportPreview && !isPresentationMode}
         onPressedChange={handleToggleExportPreview}
         disabled={!hasNote || isPresentationMode}
@@ -219,7 +216,6 @@ export function EditorToolbar({
       <Toggle
         aria-label={t("toolbar.presentation")}
         size="icon-sm"
-        className="data-[state=on]:bg-muted data-[state=on]:text-foreground"
         pressed={isPresentationMode}
         onPressedChange={handleTogglePresentationMode}
         disabled={!hasNote}

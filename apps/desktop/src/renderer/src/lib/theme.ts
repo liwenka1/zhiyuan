@@ -13,6 +13,7 @@ export const getThemeColor = (variable: string): string => {
  */
 export const MotionColors = {
   transparent: "rgba(0, 0, 0, 0)",
+  rowHover: () => getThemeColor(ThemeColors.rowHover),
   selection: () => getThemeColor(ThemeColors.selection),
   muted: () => getThemeColor(ThemeColors.muted),
   background: () => getThemeColor(ThemeColors.background),
@@ -32,5 +33,5 @@ export const getSelectionBgColor = (isSelected: boolean) => {
  * 获取 hover 状态的背景色
  */
 export const getHoverBgColor = (isSelected: boolean) => {
-  return isSelected ? MotionColors.selection() : MotionColors.muted();
+  return isSelected ? MotionColors.selection() : MotionColors.rowHover();
 };

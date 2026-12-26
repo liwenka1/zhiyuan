@@ -20,7 +20,7 @@ function createTerminalTheme(): ITheme {
     foreground: getVar("--foreground", "#000000"),
     cursor: getVar("--foreground", "#000000"),
     cursorAccent: getVar("--background", "#ffffff"),
-    selectionBackground: getVar("--accent", "#cccccc")
+    selectionBackground: getVar("--selection", "#cccccc")
   };
 }
 

@@ -1,7 +1,5 @@
 import type {
   ExportLayoutConfig,
-  Theme,
-  ThemeMode,
   IpcResultDTO,
   WorkspaceImportResult,
   WorkspaceFolderInfo,
@@ -16,31 +14,7 @@ import type {
   ShortcutId
 } from "@shared";
 
-/**
- * 主题 API 接口
- */
-export interface ThemeAPI {
-  /**
-   * 获取当前实际生效的主题（light / dark）
-   */
-  get: () => Promise<IpcResultDTO<Theme>>;
-
-  /**
-   * 获取用户设置的主题模式（light / dark / system）
-   */
-  getMode: () => Promise<IpcResultDTO<ThemeMode>>;
-
-  /**
-   * 设置主题模式
-   */
-  set: (theme: ThemeMode) => Promise<IpcResultDTO<void>>;
-
-  /**
-   * 监听主题变化（系统主题或用户设置变化）
-   * @returns 取消监听函数
-   */
-  onChanged: (callback: (theme: Theme, mode: ThemeMode) => void) => () => void;
-}
+export type ThemeAPI = typeof import("./apis/theme").themeApi;
 
 // 工作区 API 接口
 export interface WorkspaceAPI {

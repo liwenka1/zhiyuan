@@ -54,15 +54,15 @@ const ListRow = React.forwardRef<HTMLButtonElement, ListRowProps>(function ListR
       {layoutId ? (
         <motion.div
           layoutId={layoutId}
-          className="bg-accent absolute inset-0 rounded-md"
+          className="bg-row-hover absolute inset-0 rounded-md"
           initial={false}
           animate={{ opacity: hovered ? 1 : 0 }}
           transition={{ type: "spring", stiffness: 1200, damping: 40, mass: 0.3 }}
         />
       ) : hovered ? (
-        <div className="bg-accent absolute inset-0 rounded-md" />
+        <div className="bg-row-hover absolute inset-0 rounded-md" />
       ) : null}
-      <div className={cn("bg-accent absolute inset-0 rounded-md", selected ? "opacity-100" : "opacity-0")} />
+      <div className={cn("bg-selection absolute inset-0 rounded-md", selected ? "opacity-100" : "opacity-0")} />
 
       {leading ? (
         <div

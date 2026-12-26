@@ -78,7 +78,7 @@ export function createCustomTheme(isDark: boolean, mode: "markdown" | "code" | "
       // 选中文本
       "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
         {
-          backgroundColor: "color-mix(in srgb, var(--primary) 40%, transparent)"
+          backgroundColor: "var(--text-selection)"
         },
 
       // 括号匹配

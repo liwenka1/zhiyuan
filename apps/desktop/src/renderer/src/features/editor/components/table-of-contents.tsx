@@ -54,7 +54,7 @@ export function TableOfContents({ content, noteId }: TableOfContentsProps) {
               onClick={() => handleClick(heading.id)}
               className={cn(
                 "h-auto w-full justify-start overflow-hidden px-3 py-2 text-left",
-                isActive ? "bg-accent/50 text-foreground hover:bg-accent/60" : "text-foreground/90 hover:bg-accent/30"
+                isActive ? "bg-selection text-primary" : "text-foreground/90 hover:bg-row-hover"
               )}
               style={{
                 paddingLeft: `${(heading.level - 1) * 0.75 + 0.75}rem`
