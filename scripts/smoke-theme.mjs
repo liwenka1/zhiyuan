@@ -90,6 +90,7 @@ async function exercise(win) {
   await wait(() => evaluate("!!" + element(".cm-content")), "initial editor");
   await click("[data-settings-toggle]");
   await mode("light");
+  await checkColorHelp(web, evaluate);
   const original = await evaluate(primary);
   const contentColor = await evaluate(token("editor-title"));
   const colors = new Set();
@@ -139,7 +140,11 @@ async function exercise(win) {
     assert.equal(other.getBackgroundColor().toUpperCase(), tint);
   };
   const surfaces = new Set();
-  for (const name of ["warm", "mist", "neutral"]) {
+  const presets = await evaluate(
+    "Array.from(document.querySelectorAll('[data-surface-preset]'), el => el.dataset.surfacePreset)"
+  );
+  assert.deepEqual(presets, ["neutral", "warm", "mist", "sage", "lilac", "rose"]);
+  for (const name of [...presets.slice(1), "neutral"]) {
     await changeSurface(name);
     const panels = await panelColors();
     assert.equal(new Set(panels).size, name === "neutral" ? 1 : 3);
@@ -149,7 +154,7 @@ async function exercise(win) {
     assert.equal((await saved()).accent.preset, "teal");
     surfaces.add(panels[1]);
   }
-  assert.equal(surfaces.size, 3);
+  assert.equal(surfaces.size, presets.length);
   assert.deepEqual(await panelColors(), neutral);
 
   await click("[data-color-custom=accent]");
@@ -266,6 +271,58 @@ async function exercise(win) {
   assert.equal(invalid.ok, false);
   assert.equal((await saved()).accent.preset, "blue");
   console.log("Desktop theme smoke passed");
+}
+
+async function checkColorHelp(web, evaluate) {
+  const tooltip = "document.querySelector('[role=tooltip]')";
+  const pressEscape = async () => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await web.debugger.sendCommand("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27
+      });
+    }
+    await wait(() => evaluate("!" + tooltip), "dismiss color help");
+    assert.ok(await evaluate("!!document.querySelector('[data-settings-page]')"));
+  };
+  const move = async (selector) => {
+    const point = await evaluate(`(() => {
+      const r = document.querySelector('${selector}').getBoundingClientRect();
+      return { x: r.left + r.width/2, y: r.top + r.height/2 };
+    })()`);
+    await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  };
+  assert.deepEqual(
+    await evaluate("Array.from(document.querySelectorAll('[data-color-help]'), el => el.dataset.colorHelp)"),
+    ["accent", "surface"]
+  );
+  assert.equal(await evaluate("!!" + tooltip), false);
+  web.debugger.attach();
+  try {
+    await web.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await move("[data-theme-mode=light]");
+    for (const kind of ["accent", "surface"]) {
+      const selector = "[data-color-help=" + kind + "]";
+      const trigger = "document.querySelector('" + selector + "')";
+      const visible = () =>
+        evaluate(`${tooltip}?.id === ${trigger}.getAttribute('aria-describedby') && !!${tooltip}?.textContent`);
+      await move(selector);
+      await wait(visible, kind + " help on hover");
+      await pressEscape();
+      await move("[data-theme-mode=light]");
+      await evaluate(trigger + ".focus()");
+      await wait(visible, kind + " help on focus");
+      await pressEscape();
+      await evaluate(trigger + ".blur()");
+    }
+    await move("[data-surface-preset=mist]");
+    await delay(400);
+    assert.equal(await evaluate("!!" + tooltip), false, "Preset buttons have no hover hint");
+  } finally {
+    web.debugger.detach();
+  }
 }
 
 function fail(error) {

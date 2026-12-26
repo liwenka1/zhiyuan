@@ -2,14 +2,17 @@
  * 通用设置 Tab — 主题 & 语言
  */
 
+import { Tooltip } from "@base-ui/react/tooltip";
+import { useId } from "react";
 import { toast } from "sonner";
-import { Sun, Monitor, Moon } from "lucide-react";
+import { CircleQuestionMark, Sun, Monitor, Moon } from "lucide-react";
 import { useThemeStore, useLanguageStore } from "@/stores";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { ThemeMode } from "@shared";
 import { SurfacePicker } from "./surface-picker";
 import { AccentPicker } from "./accent-picker";
+import { CustomColorPicker } from "./custom-color-picker";
 import { SettingRow } from "../shared/setting-row";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -89,6 +92,40 @@ function LanguageSelect() {
   );
 }
 
+function ColorLabel({ kind }: { kind: "accent" | "surface" }) {
+  const { t } = useTranslation("common");
+  const descriptionId = useId();
+  const label = t(`${kind}.label`);
+  return (
+    <span className="flex items-center gap-1">
+      {label}
+      <Tooltip.Root>
+        <Tooltip.Trigger
+          type="button"
+          delay={300}
+          data-color-help={kind}
+          aria-label={t("color.helpLabel", { label })}
+          aria-describedby={descriptionId}
+          className="text-muted-foreground hover:text-foreground focus-visible:outline-ring inline-flex size-5 cursor-help items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2"
+        >
+          <CircleQuestionMark aria-hidden className="size-3.5" />
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Positioner sideOffset={6} align="start" alignOffset={-10} className="z-50">
+            <Tooltip.Popup
+              id={descriptionId}
+              role="tooltip"
+              className="bg-popover text-popover-foreground ring-foreground/10 max-w-64 rounded-md px-3 py-2 text-xs leading-relaxed shadow-md ring-1"
+            >
+              {t(`${kind}.help`)}
+            </Tooltip.Popup>
+          </Tooltip.Positioner>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </span>
+  );
+}
+
 /* ---------- 通用 Tab ---------- */
 export function GeneralTab() {
   const { t } = useTranslation("common");
@@ -98,11 +135,11 @@ export function GeneralTab() {
       <SettingRow label={t("settings.theme")} actionsClassName="@lg:w-auto">
         <ThemeSegmentedControl />
       </SettingRow>
-      <SettingRow label={t("surface.label")} actionsClassName="@lg:w-auto">
-        <SurfacePicker />
-      </SettingRow>
-      <SettingRow label={t("accent.label")} actionsClassName="@lg:w-auto">
+      <SettingRow label={<ColorLabel kind="accent" />} actionsClassName="@lg:w-auto">
         <AccentPicker />
+      </SettingRow>
+      <SettingRow label={<ColorLabel kind="surface" />} actionsClassName="w-auto @lg:w-auto" footer={<SurfacePicker />}>
+        <CustomColorPicker kind="surface" />
       </SettingRow>
       <SettingRow label={t("settings.language")}>
         <LanguageSelect />

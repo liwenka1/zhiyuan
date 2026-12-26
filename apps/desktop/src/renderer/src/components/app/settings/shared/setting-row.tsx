@@ -2,7 +2,7 @@
  * 设置行容器
  */
 
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemTitle } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
 
 /* ---------- 设置行容器 ---------- */
@@ -10,9 +10,11 @@ export function SettingRow({
   label,
   description,
   actionsClassName,
+  footer,
   children
 }: {
-  label: string;
+  label: React.ReactNode;
+  footer?: React.ReactNode;
   description?: string;
   actionsClassName?: string;
   children: React.ReactNode;
@@ -23,7 +25,15 @@ export function SettingRow({
     <Item
       variant="muted"
       size="sm"
-      className={`bg-muted/30 flex-col flex-nowrap items-stretch gap-2 rounded-md @lg:flex-row @lg:gap-4 ${hasDescription ? "@lg:items-start" : "@lg:items-center"}`}
+      className={cn(
+        "bg-muted/30 gap-2 rounded-md",
+        footer
+          ? "grid grid-cols-[1fr_auto] items-center gap-y-3"
+          : [
+              "flex-col flex-nowrap items-stretch @lg:flex-row @lg:gap-4",
+              hasDescription ? "@lg:items-start" : "@lg:items-center"
+            ]
+      )}
     >
       <ItemContent className={`min-w-0 ${hasDescription ? "" : "gap-0"}`}>
         <ItemTitle className="text-foreground">{label}</ItemTitle>
@@ -40,6 +50,7 @@ export function SettingRow({
       >
         {children}
       </ItemActions>
+      {footer && <ItemFooter className="col-span-2">{footer}</ItemFooter>}
     </Item>
   );
 }

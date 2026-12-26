@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import { surfacePresets, type SurfacePreset } from "@shared/theme";
 import { createPalette } from "@/lib/appearance";
 import { useThemeStore } from "@/stores";
-import { CustomColorPicker } from "./custom-color-picker";
 
 function SurfaceSample({ preset }: { preset: SurfacePreset }) {
   const theme = useThemeStore((state) => state.theme);
@@ -14,7 +13,7 @@ function SurfaceSample({ preset }: { preset: SurfacePreset }) {
     <svg
       aria-hidden
       viewBox="0 0 60 36"
-      className="ring-foreground/15 group-aria-pressed:ring-primary group-hover:ring-foreground/40 group-aria-pressed:group-hover:ring-primary h-9 w-15 overflow-hidden rounded-[5px] ring-1 group-aria-pressed:ring-2"
+      className="ring-foreground/15 group-aria-pressed:ring-primary group-hover:ring-foreground/40 group-aria-pressed:group-hover:ring-primary aspect-5/3 w-full max-w-24 overflow-hidden rounded-[5px] ring-1 group-aria-pressed:ring-2"
       fill={p["--foreground"]}
     >
       <rect width="60" height="36" fill={p["--canvas"]} />
@@ -43,7 +42,7 @@ export function SurfacePicker() {
     <div
       role="group"
       aria-label={t("surface.label")}
-      className="flex flex-wrap items-center gap-2 @sm:gap-3 @lg:justify-end"
+      className="grid w-full grid-cols-3 gap-3 @min-[26rem]:grid-cols-6"
     >
       {surfacePresets.map((preset) => (
         <button
@@ -51,7 +50,7 @@ export function SurfacePicker() {
           type="button"
           data-surface-preset={preset}
           aria-pressed={surface.preset === preset}
-          className="group text-muted-foreground hover:text-foreground aria-pressed:text-primary focus-visible:outline-ring flex flex-col items-center gap-1.5 rounded-md py-0.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="group text-muted-foreground hover:text-foreground aria-pressed:text-primary focus-visible:outline-ring flex min-w-0 flex-col items-center gap-1.5 rounded-md py-0.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
           onClick={() =>
             void setSurface({ ...surface, preset }).catch(() => toast.error(t("settings.themeSaveFailed")))
           }
@@ -60,7 +59,6 @@ export function SurfacePicker() {
           {t(`surface.${preset}`)}
         </button>
       ))}
-      <CustomColorPicker kind="surface" />
     </div>
   );
 }

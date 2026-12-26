@@ -44,6 +44,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
         ) {
           return;
         }
+        // Hover help can be open while keyboard focus remains elsewhere on this page.
+        if (event.currentTarget.querySelector("[data-color-help][data-popup-open]")) return;
         // Portaled dialogs and popups handle Escape themselves.
         if (!event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();

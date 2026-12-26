@@ -5,11 +5,15 @@
     "system": "System"
   },
   "surface": {
-    "label": "Interface color",
-    "neutral": "Neutral",
+    "label": "Background color",
+    "help": "Tints the sidebar, file list, and editor.",
+    "neutral": "Default",
     "warm": "Warm",
     "mist": "Mist",
-    "customTitle": "Custom interface color",
+    "sage": "Sage",
+    "lilac": "Lilac",
+    "rose": "Rose",
+    "customTitle": "Custom background color",
     "adaptive": "Tint adapts to light and dark modes.",
     "sidebar": "Folders",
     "background": "File list",
@@ -17,6 +21,7 @@
   },
   "accent": {
     "label": "Accent color",
+    "help": "Used for buttons, selections, and focus rings.",
     "blue": "Blue (default)",
     "teal": "Teal",
     "green": "Green",
@@ -27,6 +32,7 @@
     "adaptive": "Brightness adapts to your mode."
   },
   "color": {
+    "helpLabel": "About {{label}}",
     "custom": "Custom…",
     "choose": "Choose a color",
     "hex": "Hex color",

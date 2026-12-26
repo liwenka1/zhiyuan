@@ -5,11 +5,15 @@
     "system": "跟随系统"
   },
   "surface": {
-    "label": "界面底色",
-    "neutral": "原色",
+    "label": "背景色",
+    "help": "调整侧栏、文件列表和编辑区的底色。",
+    "neutral": "默认",
     "warm": "暖灰",
     "mist": "雾蓝",
-    "customTitle": "自定义界面底色",
+    "sage": "松绿",
+    "lilac": "藤紫",
+    "rose": "藕粉",
+    "customTitle": "自定义背景色",
     "adaptive": "底色会随明暗模式调整亮度和饱和度。",
     "sidebar": "文件夹",
     "background": "文件列表",
@@ -17,6 +21,7 @@
   },
   "accent": {
     "label": "强调色",
+    "help": "用于按钮、选中项和键盘焦点框。",
     "blue": "蓝色（默认）",
     "teal": "青色",
     "green": "绿色",
@@ -27,6 +32,7 @@
     "adaptive": "显示亮度会随外观模式自动调整。"
   },
   "color": {
+    "helpLabel": "{{label}}说明",
     "custom": "自定义…",
     "choose": "选取颜色",
     "hex": "十六进制色值",

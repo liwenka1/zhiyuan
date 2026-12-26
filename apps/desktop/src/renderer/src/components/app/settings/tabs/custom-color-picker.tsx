@@ -81,7 +81,7 @@ export function CustomColorPicker({ kind }: { kind: "surface" | "accent" }) {
           {t("color.custom")}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={kind === "surface" ? 20 : 4} className="w-72 gap-3">
+      <PopoverContent align="end" className="w-72 gap-3">
         <PopoverTitle>{t(`${kind}.customTitle`)}</PopoverTitle>
         <form
           className="flex flex-col gap-3"

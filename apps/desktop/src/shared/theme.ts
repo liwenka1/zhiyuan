@@ -18,7 +18,7 @@ export const themeSurfaces = {
   dark: { background: "#1F1F1F", foreground: "#CCCCCC", mutedForeground: "#9E9E9E" }
 } as const;
 
-export const surfacePresets = ["neutral", "warm", "mist"] as const;
+export const surfacePresets = ["neutral", "warm", "mist", "sage", "lilac", "rose"] as const;
 export type SurfacePreset = (typeof surfacePresets)[number];
 
 export const accentPresets = {

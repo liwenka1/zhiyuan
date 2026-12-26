@@ -19,7 +19,7 @@ export function AccentPicker() {
     <div
       role="group"
       aria-label={t("accent.label")}
-      className="flex flex-wrap items-center gap-1 @sm:gap-2 @lg:justify-end"
+      className="flex w-full flex-wrap items-center justify-between gap-1 @sm:gap-2 @lg:w-auto @lg:justify-end"
     >
       <div className="flex items-center @sm:gap-0.5">
         {presets.map((preset) => {

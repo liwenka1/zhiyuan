@@ -43,6 +43,20 @@ describe("accent validation and appearance", () => {
     }
   });
 
+  it.each(["light", "dark"] as const)("restores each distinct background preset in %s mode", (theme) => {
+    const backgrounds = new Set<string>();
+    for (const preset of surfacePresets) {
+      const preference = { preset, custom: "#A1B2C3" };
+      expect(parseSurface(preference)).toEqual(preference);
+      const palette = createPalette(theme, defaultAccent, preference);
+      backgrounds.add(palette["--background"]);
+      const panels = [palette["--sidebar"], palette["--background"], palette["--canvas"]];
+      expect(new Set(panels).size).toBe(preset === "neutral" ? 1 : 3);
+      expect(contrast(palette["--canvas"], palette["--content-foreground"])).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(backgrounds.size).toBe(surfacePresets.length);
+  });
+
   it.each(["light", "dark"] as const)("keeps control and selected text readable in %s mode", (theme) => {
     const preferences: AccentPreference[] = (Object.keys(accentPresets) as AccentPreset[]).map((preset) => ({
       ...defaultAccent,
