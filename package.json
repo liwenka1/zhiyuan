@@ -26,6 +26,7 @@
     "verify:desktop-build": "node scripts/verify-desktop-build.mjs",
     "smoke:documents": "electron scripts/smoke-documents.mjs",
     "smoke:attachments": "electron scripts/smoke-attachments.mjs",
+    "smoke:theme": "electron scripts/smoke-theme.mjs",
     "smoke:search": "electron scripts/smoke-search.mjs",
     "smoke:desktop": "node scripts/smoke-desktop.mjs",
     "typecheck:desktop": "pnpm --filter zhiyuan typecheck",

@@ -8,6 +8,7 @@ import { useThemeStore, useLanguageStore } from "@/stores";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import type { ThemeMode } from "@shared";
+import { AccentPicker } from "./accent-picker";
 import { SettingRow } from "../shared/setting-row";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -29,6 +30,7 @@ function ThemeSegmentedControl() {
         <button
           key={option.value}
           type="button"
+          data-theme-mode={option.value}
           aria-pressed={themeMode === option.value}
           onClick={() => setTheme(option.value).catch(() => toast.error(t("settings.themeSaveFailed")))}
           className={cn(
@@ -92,8 +94,11 @@ export function GeneralTab() {
 
   return (
     <div className="space-y-2">
-      <SettingRow label={t("settings.theme")}>
+      <SettingRow label={t("settings.theme")} actionsClassName="@lg:w-auto">
         <ThemeSegmentedControl />
+      </SettingRow>
+      <SettingRow label={t("accent.label")} actionsClassName="@lg:w-auto">
+        <AccentPicker />
       </SettingRow>
       <SettingRow label={t("settings.language")}>
         <LanguageSelect />

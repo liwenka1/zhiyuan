@@ -4,6 +4,24 @@
     "dark": "Dark",
     "system": "System"
   },
+  "accent": {
+    "label": "Accent color",
+    "blue": "Blue (default)",
+    "teal": "Teal",
+    "green": "Green",
+    "purple": "Purple",
+    "pink": "Pink",
+    "orange": "Orange",
+    "custom": "Custom…",
+    "customTitle": "Custom accent color",
+    "choose": "Choose a color",
+    "hex": "Hex color",
+    "adaptive": "Brightness adapts to light and dark modes.",
+    "invalid": "Enter a 3- or 6-digit hex color.",
+    "reset": "Reset",
+    "cancel": "Cancel",
+    "apply": "Apply"
+  },
   "language": {
     "current": "English (Click to switch)",
     "switch": "Switch to 中文"
@@ -43,7 +61,7 @@
     "title": "Settings",
     "close": "Close settings",
     "general": "General",
-    "theme": "Theme",
+    "theme": "Appearance",
     "themeSaveFailed": "Could not save appearance settings",
     "language": "Language",
     "export": "Export",

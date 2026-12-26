@@ -3,15 +3,18 @@
  */
 
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { cn } from "@/lib/utils";
 
 /* ---------- 设置行容器 ---------- */
 export function SettingRow({
   label,
   description,
+  actionsClassName,
   children
 }: {
   label: string;
   description?: string;
+  actionsClassName?: string;
   children: React.ReactNode;
 }) {
   const hasDescription = Boolean(description);
@@ -29,7 +32,11 @@ export function SettingRow({
         ) : null}
       </ItemContent>
       <ItemActions
-        className={`w-full max-w-full shrink-0 @lg:w-[min(360px,45%)] @lg:justify-end ${hasDescription ? "@lg:self-start" : "@lg:self-center"}`}
+        className={cn(
+          "w-full max-w-full shrink-0 @lg:w-[min(360px,45%)] @lg:justify-end",
+          hasDescription ? "@lg:self-start" : "@lg:self-center",
+          actionsClassName
+        )}
       >
         {children}
       </ItemActions>
