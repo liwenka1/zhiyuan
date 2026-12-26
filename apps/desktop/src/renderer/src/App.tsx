@@ -1,7 +1,8 @@
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { GitBranch, Settings } from "lucide-react";
+import { GitBranch, History, Settings } from "lucide-react";
+import { GitWorkspace } from "@/features/git/git-workspace";
 import { useTranslation } from "react-i18next";
 import { NoteWorkspace } from "@/features/note-workspace";
 import { useOpenImportedNote } from "@/features/note-workspace/hooks/use-open-imported-note";
@@ -56,6 +57,9 @@ function App(): React.JSX.Element | null {
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const revision = useWorkspaceStore((state) => state.revision);
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading);
+  const [gitRevision, setGitRevision] = useState<number | null>(null);
+  const inGit = !!workspacePath && !isWorkspaceLoading && !inReview && gitRevision === revision;
+  const inVersions = inReview || inGit;
   const isOperationPending = useOperationStore((state) => state.fileOperationCount > 0 || state.closeRequestCount > 0);
   const setWorkspacePath = useWorkspaceStore((state) => state.setWorkspacePath);
   const receivedExternalOpen = useRef(false);
@@ -91,6 +95,29 @@ function App(): React.JSX.Element | null {
       }
     });
   }, [dismissSettings]);
+
+  const restoreGitFocus = useRef(false);
+  const closeGit = useCallback(() => {
+    restoreGitFocus.current = true;
+    setGitRevision(null);
+  }, []);
+  useEffect(() => {
+    if (!inGit && restoreGitFocus.current) {
+      restoreGitFocus.current = false;
+      document.querySelector<HTMLElement>("[data-git-toggle]:enabled")?.focus({ preventScroll: true });
+    }
+  }, [inGit]);
+  // A result notification can take the user straight from Git to a review.
+  useEffect(() => {
+    if (!inGit) return;
+    const leaveGit = () => setGitRevision(null);
+    window.addEventListener("app:note-collaboration", leaveGit);
+    window.addEventListener("app:workspace-collaboration", leaveGit);
+    return () => {
+      window.removeEventListener("app:note-collaboration", leaveGit);
+      window.removeEventListener("app:workspace-collaboration", leaveGit);
+    };
+  }, [inGit]);
 
   const toggleSettings = () => {
     if (activeSettingsSession.current) {
@@ -272,7 +299,7 @@ function App(): React.JSX.Element | null {
       toggleNoteSearch: () => setSearchFocusRequest((current) => current + 1),
       formatNote: () => useNoteStore.getState().formatCurrentNote()
     },
-    enabled: isInitialized && !inReview && !isPresentationMode && !isOperationPending && !isWorkspaceLoading,
+    enabled: isInitialized && !inVersions && !isPresentationMode && !isOperationPending && !isWorkspaceLoading,
     allowedShortcuts: !workspacePath ? WELCOME_SHORTCUTS : settingsOpen ? SETTINGS_SHORTCUTS : undefined
   });
 
@@ -353,7 +380,7 @@ function App(): React.JSX.Element | null {
         className="bg-background flex h-screen min-h-0 w-full flex-col"
       >
         <TitleBar disabled={isOperationPending}>
-          {workspacePath && !inReview && (
+          {workspacePath && !inVersions && (
             <WorkspaceSearch
               focusRequest={searchFocusRequest}
               disabled={isOperationPending || isPresentationMode}
@@ -377,8 +404,12 @@ function App(): React.JSX.Element | null {
           {workspacePath && !isWorkspaceLoading && (
             <CollaborationDialog key={revision} root={workspacePath} revision={revision} />
           )}
+          {inGit && <GitWorkspace key={revision} onBack={closeGit} />}
           {workspacePath ? (
-            <div className={inReview ? "pointer-events-none invisible absolute inset-0" : "h-full"} inert={inReview}>
+            <div
+              className={inVersions ? "pointer-events-none invisible absolute inset-0" : "h-full"}
+              inert={inVersions}
+            >
               <NoteWorkspace
                 mainOverlay={settings}
                 onOpenNote={openNote}
@@ -396,8 +427,20 @@ function App(): React.JSX.Element | null {
                         openCollaboration();
                       }}
                     >
-                      <GitBranch className={unread || pending ? "text-primary" : undefined} />
+                      <History className={unread || pending ? "text-primary" : undefined} />
                       {unread && <span className="bg-primary absolute top-0.5 right-0.5 size-1.5 rounded-full" />}
+                    </IconButton>
+                    <IconButton
+                      data-git-toggle
+                      className="transition-colors"
+                      aria-label="Git"
+                      disabled={isOperationPending || isWorkspaceLoading}
+                      onClick={() => {
+                        dismissSettings();
+                        setGitRevision(revision);
+                      }}
+                    >
+                      <GitBranch />
                     </IconButton>
                   </div>
                 }

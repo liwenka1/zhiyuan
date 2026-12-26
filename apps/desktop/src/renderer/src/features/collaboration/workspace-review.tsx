@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, TextQuote, History, Undo2, Check, Plus, ClipboardCopy, GitBranch } from "lucide-react";
+import { ArrowLeft, History, Undo2, Check, Plus, ClipboardCopy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type {
@@ -15,7 +15,8 @@ import { Button, IconButton } from "@/components/ui/button";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
 import { exportIpc } from "@/ipc";
 import { cn } from "@/lib/utils";
-import { Comparison } from "./comparison";
+import { Comparison } from "../versions/comparison";
+import { rowClass, activeClass, ChangeFile, VersionColumns } from "../versions/columns";
 
 type Props = {
   session: ReviewSession | null;
@@ -32,10 +33,6 @@ type Props = {
   taskActions: ReactNode;
   description: string;
 };
-const rowClass =
-  "hover:bg-muted flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-[13px] aria-current:bg-primary/10 aria-current:text-primary";
-const activeClass = "text-muted-foreground mb-1 mt-4 px-2 text-xs font-medium first:mt-1";
-
 export function ReviewWorkspace(props: Props) {
   const { t, i18n } = useTranslation("editor", { keyPrefix: "collaboration" });
   const { session, busy, decide, drafts, updateDraft, itemId, select, onBack, onNew, error, restore } = props;
@@ -224,11 +221,9 @@ export function ReviewWorkspace(props: Props) {
           </Button>
         )}
       </header>
-      <div className="flex min-h-0 flex-1">
-        <aside
-          className="bg-sidebar border-divider flex w-[clamp(154px,16vw,244px)] shrink-0 flex-col border-r"
-          data-task-list
-        >
+      <VersionColumns
+        kind="review"
+        timeline={
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {session && (
               <>
@@ -312,61 +307,34 @@ export function ReviewWorkspace(props: Props) {
               </Button>
             )}
           </div>
-        </aside>
-        <aside
-          data-review-list
-          className="border-divider bg-background flex w-[clamp(162px,17vw,264px)] shrink-0 flex-col overflow-y-auto border-r p-2"
-        >
-          <h3 className={activeClass}>{t("results")}</h3>
-          {files.map((changes) => {
-            const row = changes[0];
-            const marker = !row.file ? "" : row.deleted ? "D" : changes.some((x) => x.added) ? "A" : "M";
-            const parts = row.file.split("/");
-            const name = parts.pop();
-            return (
-              <button
-                type="button"
-                key={row.file}
-                className={rowClass}
-                aria-current={(item || version) && row.file === file ? true : undefined}
-                data-proposal={row.live ? row.id : undefined}
-                data-revision={!row.live ? row.id : undefined}
-                data-state={row.state}
-                data-change={marker}
-                onClick={() => (row.live ? returnToTask(row.id) : changeVersion(row.id))}
-              >
-                {marker ? (
-                  <span
-                    aria-label={t("badge." + marker)}
-                    className={cn(
-                      "w-4 text-center font-mono text-xs font-semibold",
-                      marker === "A"
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : marker === "D"
-                          ? "text-destructive"
-                          : "text-amber-600 dark:text-amber-400"
-                    )}
-                  >
-                    {marker}
-                  </span>
-                ) : (
-                  <TextQuote className="size-4 shrink-0" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium" dir="auto">
-                    {name || t("reply")}
-                  </span>
-                  {parts.length > 0 && (
-                    <span className="text-muted-foreground block truncate text-xs">{parts.join("/")}</span>
-                  )}
-                </span>
-
-                {changes.some((x) => x.state === "pending") && <span className="bg-primary size-1.5 rounded-full" />}
-              </button>
-            );
-          })}
-          {!files.length && <p className="text-muted-foreground px-2 py-4 text-xs">{t("noChanges")}</p>}
-        </aside>
+        }
+        files={
+          <>
+            <h3 className={activeClass}>{t("results")}</h3>
+            {files.map((changes) => {
+              const row = changes[0];
+              const marker = !row.file ? "" : row.deleted ? "D" : changes.some((x) => x.added) ? "A" : "M";
+              return (
+                <button
+                  type="button"
+                  key={row.file}
+                  className={rowClass}
+                  aria-current={(item || version) && row.file === file ? true : undefined}
+                  data-proposal={row.live ? row.id : undefined}
+                  data-revision={!row.live ? row.id : undefined}
+                  data-state={row.state}
+                  data-change={marker}
+                  onClick={() => (row.live ? returnToTask(row.id) : changeVersion(row.id))}
+                >
+                  <ChangeFile file={row.file} code={marker} />
+                  {changes.some((x) => x.state === "pending") && <span className="bg-primary size-1.5 rounded-full" />}
+                </button>
+              );
+            })}
+            {!files.length && <p className="text-muted-foreground px-2 py-4 text-xs">{t("noChanges")}</p>}
+          </>
+        }
+      >
         <article className="flex min-w-0 flex-1 flex-col" data-result={item?.id} data-history-detail={version?.id}>
           {(error || loadError) && (
             <p role="alert" className="bg-destructive/5 text-destructive px-4 py-2 text-xs">
@@ -576,7 +544,7 @@ export function ReviewWorkspace(props: Props) {
             </>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-              <GitBranch className="text-muted-foreground size-7" />
+              <History className="text-muted-foreground size-7" />
               <span className="font-medium">{t(session ? "waiting" : "emptyHistory")}</span>
               <p className="text-muted-foreground max-w-sm text-sm leading-6">
                 {t(session ? "paste" : "historyIntro")}
@@ -584,7 +552,7 @@ export function ReviewWorkspace(props: Props) {
             </div>
           )}
         </article>
-      </div>
+      </VersionColumns>
     </main>
   );
 }

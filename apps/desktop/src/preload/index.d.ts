@@ -325,6 +325,7 @@ export interface DiagnosticsAPI {
 
 // API 集合接口
 export interface API {
+  git: typeof import("./apis/git").gitApi;
   collaboration: typeof import("./apis/collaboration").collaborationApi;
   theme: ThemeAPI;
   workspace: WorkspaceAPI;

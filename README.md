@@ -80,7 +80,13 @@ Zhiyuan is designed around a simple content loop:
 
 ## Markdown collaboration
 
-Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Zhiyuan installs its bundled skill and registers the local MCP server. You’ll choose what to share separately for each task. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Use the branch icon next to Settings to review replies, compare changes and restore earlier content. Agents can create new notes or copies directly. Drafts and edits to existing notes require approval. The hidden `.zhiyuan/` directory contains task history and snapshots. Check its contents before sharing a workspace. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
+Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Zhiyuan installs its bundled skill and registers the local MCP server. You’ll choose what to share separately for each task. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Use the history icon next to Settings to review replies, compare changes and restore earlier content. Agents can create new notes or copies directly. Drafts and edits to existing notes require approval. The hidden `.zhiyuan/` directory contains task history and snapshots. Check its contents before sharing a workspace. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
+
+## Local Git
+
+Open a repository root as your workspace and click the branch icon next to Settings. For a new folder, choose **Initialize repository** to start tracking files. This uses Git installed on your computer. Select **Uncommitted changes** to compare and stage files, unstage them, or commit the staged changes locally. Select a commit and a file to compare its contents before and after that commit. Zhiyuan does not push commits.
+
+Zhiyuan excludes private `.zhiyuan/` snapshots from its Git view and blocks commits that include them. If you use other Git clients, add `.zhiyuan/` to your ignore rules before staging files.
 
 ## Screenshots
 

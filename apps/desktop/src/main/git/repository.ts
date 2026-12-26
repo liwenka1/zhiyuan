@@ -1,0 +1,308 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { constants } from "node:fs";
+import { lstat, open, realpath } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import type { GitAction, GitArea, GitCommit, GitComparison, GitFile, GitLog, GitState } from "@shared/git";
+
+const run = promisify(execFile);
+const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+const pageSize = 40;
+const maxText = 2 * 1024 * 1024;
+const conflicts = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+function validFile(file: string) {
+  return (
+    typeof file === "string" &&
+    !/[\\\0]/.test(file) &&
+    !path.isAbsolute(file) &&
+    file
+      .split("/")
+      .every(
+        (segment) =>
+          segment && segment !== "." && segment !== ".." && ![".git", ".zhiyuan"].includes(segment.toLowerCase())
+      )
+  );
+}
+function entry(file: string, area: GitArea, code: string, previous?: string): GitFile {
+  const mark = code === "?" ? "A" : code[0];
+  if (!"AMDRCUT".includes(mark)) throw new Error("Invalid repository status");
+  return { file, area, code: mark as GitFile["code"], previous };
+}
+function fields(data: Buffer) {
+  const parts = utf8.decode(data).split("\0");
+  if (parts.pop() !== "") throw new Error("Incomplete Git response");
+  return parts;
+}
+
+// In -z status the destination of a rename precedes its original path.
+// The history command uses the reverse order. Paths can contain tabs and newlines.
+function workingFiles(data: Buffer) {
+  const parts = fields(data),
+    files: GitFile[] = [];
+  let blocked = false;
+  for (let i = 0; i < parts.length; i++) {
+    const record = parts[i],
+      status = record.slice(0, 2),
+      file = record.slice(3);
+    const previous = /[RC]/.test(status) ? parts[++i] : undefined;
+    if (!validFile(file) || (previous !== undefined && !validFile(previous))) {
+      if (!" ?".includes(status[0])) blocked = true;
+      continue;
+    }
+    if (conflicts.has(status)) {
+      files.push(entry(file, "working", "U"));
+      blocked = true;
+      continue;
+    }
+    if (!" ?".includes(status[0]))
+      files.push(entry(file, "staged", status[0], /[RC]/.test(status[0]) ? previous : undefined));
+    if (status[1] !== " ") files.push(entry(file, "working", status[1], /[RC]/.test(status[1]) ? previous : undefined));
+  }
+  return { files, blocked };
+}
+
+function changedFiles(data: Buffer) {
+  const parts = fields(data),
+    files: GitFile[] = [];
+  for (let i = 0; i < parts.length; ) {
+    const code = parts[i++],
+      previous = /^[RC]/.test(code) ? parts[i++] : undefined,
+      file = parts[i++];
+    if (validFile(file) && (!previous || validFile(previous))) files.push(entry(file, "commit", code, previous));
+  }
+  return files;
+}
+
+function gitEnv() {
+  // A terminal may have exported another repository's index or working tree.
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.startsWith("GIT_")) delete env[key];
+  return { ...env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" };
+}
+
+export class WorkspaceGit {
+  constructor(
+    private root: string,
+    private valid: () => boolean = () => true
+  ) {}
+  private async git(args: string[], maxBuffer = 16 * 1024 * 1024): Promise<Buffer> {
+    if (!this.valid()) throw new Error("Workspace changed");
+    const result = await run(
+      "git",
+      ["--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "color.ui=false", ...args],
+      {
+        cwd: this.root,
+        encoding: "buffer",
+        windowsHide: true,
+        timeout: 20000,
+        maxBuffer,
+        env: gitEnv()
+      }
+    );
+    if (!this.valid()) throw new Error("Workspace changed");
+    return result.stdout;
+  }
+  private async text(args: string[]) {
+    return (await this.git(args)).toString("utf8").replace(/\r?\n$/, "");
+  }
+
+  private async location() {
+    try {
+      const top = await this.text(["rev-parse", "--show-toplevel"]);
+      return (await realpath(top)) === (await realpath(this.root)) ? ("repository" as const) : ("nested" as const);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return "missing" as const;
+      const stderr = String((e as { stderr?: Buffer }).stderr ?? "");
+      if (stderr.includes("not a git repository")) {
+        const existing = await lstat(path.join(this.root, ".git")).catch((err: NodeJS.ErrnoException) => {
+          if (err.code !== "ENOENT") throw err;
+          return null;
+        });
+        if (!existing) return "uninitialized" as const;
+      }
+      throw e;
+    }
+  }
+  private async requireRoot() {
+    if ((await this.location()) !== "repository") throw new Error("Open the repository root");
+  }
+  private async head() {
+    return this.text(["rev-parse", "--verify", "--quiet", "HEAD"]).catch((e) => {
+      if (e.code === 1) return "";
+      throw e;
+    });
+  }
+  private async page(head: string, offset: number): Promise<GitLog> {
+    if (!head) return { commits: [], more: false };
+    if (!oid.test(head) || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid log position");
+    const records = fields(
+      await this.git([
+        "log",
+        "-z",
+        "--no-show-signature",
+        "--format=%H%x00%an%x00%at%x00%s",
+        "--skip=" + offset,
+        "--max-count=" + (pageSize + 1),
+        head,
+        "--"
+      ])
+    );
+    const commits: GitCommit[] = [];
+    for (let i = 0; i < records.length; i += 4) {
+      commits.push({
+        hash: records[i],
+        author: records[i + 1],
+        time: Number(records[i + 2]) * 1000,
+        subject: records[i + 3]
+      });
+    }
+    return { commits: commits.slice(0, pageSize), more: commits.length > pageSize };
+  }
+  async log(head: string, offset: number) {
+    await this.requireRoot();
+    if (!head || head !== (await this.head())) throw new Error("Branch changed");
+    return this.page(head, offset);
+  }
+  private async changes() {
+    const [ref, status, index] = await Promise.all([
+      this.text(["symbolic-ref", "--short", "-q", "HEAD"]).catch((e) => {
+        if (e.code === 1) return "";
+        throw e;
+      }),
+      this.git([
+        "status",
+        "--porcelain=v1",
+        "--renames",
+        "-z",
+        "--untracked-files=all",
+        "--ignore-submodules=none",
+        "--"
+      ]),
+      this.git(["diff", "--cached", "--raw", "--no-abbrev", "--no-ext-diff", "--no-textconv", "-z", "--"])
+    ]);
+    // Two branches can point to the same commit with the same staged tree.
+    const stagedKey = createHash("sha256").update(ref).update("\0").update(index).digest("hex");
+    return { ...workingFiles(status), ref, stagedKey };
+  }
+  async state(): Promise<GitState> {
+    const kind = await this.location();
+    if (kind !== "repository") return { kind };
+    const head = await this.head();
+    const [{ ref, ...changes }, log] = await Promise.all([this.changes(), this.page(head, 0)]);
+    return { kind, head, branch: ref || head.slice(0, 8), ...changes, ...log };
+  }
+  // Merge commits are compared to their first parent. The root commit has an empty left side.
+  private async revision(hash: string) {
+    if (typeof hash !== "string" || !oid.test(hash)) throw new Error("Invalid revision");
+    await this.git(["merge-base", "--is-ancestor", hash, "HEAD"]);
+    const [, parent] = (await this.text(["rev-list", "--parents", "-n", "1", hash, "--"])).split(" ");
+    const changes = await this.git([
+      "diff-tree",
+      "--no-commit-id",
+      "--no-ext-diff",
+      "--no-textconv",
+      "-r",
+      "-M",
+      "--name-status",
+      "-z",
+      "--root",
+      ...(parent ? [parent] : []),
+      hash,
+      "--"
+    ]);
+    return { parent, files: changedFiles(changes) };
+  }
+  async files(hash: string) {
+    await this.requireRoot();
+    return (await this.revision(hash)).files;
+  }
+  // A preview can outlive a save or replacement made in another editor.
+  private async worktreeKey(row: GitFile) {
+    if (row.code === "D") return "D";
+    const file = await lstat(path.join(this.root, row.file), { bigint: true });
+    return [row.code, file.dev, file.ino, file.mode, file.size, file.mtimeNs, file.ctimeNs].join(":");
+  }
+  private async disk(file: string) {
+    let target = this.root;
+    for (const part of file.split("/")) {
+      target = path.join(target, part);
+      const stat = await lstat(target);
+      if (stat.isSymbolicLink()) throw new Error("Symlink");
+    }
+    const handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile()) throw new Error("Not a file");
+      if (stat.size > maxText) throw new RangeError();
+      return await handle.readFile();
+    } finally {
+      await handle.close();
+    }
+  }
+  async compare(hash: string | null, area: GitArea, file: string): Promise<GitComparison> {
+    if (!validFile(file) || (hash === null ? !["staged", "working"].includes(area) : area !== "commit"))
+      throw new Error("Invalid comparison");
+    await this.requireRoot();
+    const source = hash === null ? { files: (await this.changes()).files, parent: "HEAD" } : await this.revision(hash);
+    const row = source.files.find((r) => r.file === file && r.area === area);
+    if (!row) throw new Error("File list changed");
+    if (row.code === "U") return { kind: "conflict" };
+    const worktreeKey = area === "working" ? await this.worktreeKey(row) : undefined;
+    const blob = (tree: string, name: string) => this.git(["cat-file", "blob", tree + ":" + name], maxText);
+    try {
+      const [a, b] = await Promise.all([
+        row.code === "A" ? null : blob(area === "working" ? "" : source.parent, row.previous ?? file),
+        row.code === "D" ? null : area === "working" ? this.disk(file) : blob(hash ?? "", file)
+      ]);
+      if (a?.includes(0) || b?.includes(0)) return { kind: "binary", worktreeKey };
+      return {
+        kind: "text",
+        worktreeKey,
+        before: a === null ? null : utf8.decode(a),
+        after: b === null ? null : utf8.decode(b)
+      };
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (e instanceof RangeError || code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+        return { kind: "large", worktreeKey };
+      return { kind: e instanceof TypeError ? "binary" : "unsupported", worktreeKey };
+    }
+  }
+  async change(action: GitAction) {
+    if (action.type === "init") {
+      if ((await this.location()) !== "uninitialized") throw new Error("Already a repository");
+      await this.git(["init", "--quiet"]);
+      return;
+    }
+    await this.requireRoot();
+    const [head, { stagedKey, files, blocked }] = await Promise.all([this.head(), this.changes()]);
+    if (action.head !== head || action.stagedKey !== stagedKey) throw new Error("Index changed");
+    if (action.type === "commit") {
+      if (
+        blocked ||
+        !files.some((r) => r.area === "staged") ||
+        typeof action.message !== "string" ||
+        !action.message.trim() ||
+        action.message.length > 5000 ||
+        action.message.includes("\0")
+      )
+        throw new Error("Cannot commit");
+      await this.git(["commit", "-m", action.message.trim()]);
+      return;
+    }
+    if (!["stage", "unstage"].includes(action.type)) throw new Error("Unknown action");
+    const stage = action.type === "stage";
+    const item = files.find((row) => row.file === action.file && row.area === (stage ? "working" : "staged"));
+    if (!item || item.code === "U") throw new Error("File changed");
+    const paths = item.code === "R" && item.previous ? [item.previous, item.file] : [item.file];
+    if (stage) {
+      if (action.worktreeKey !== (await this.worktreeKey(item))) throw new Error("Working file changed");
+      // If a directory replaced the deleted file, don't recursively add its contents.
+      await this.git(["add", ...(item.code === "D" ? ["--update"] : []), "--", ...paths]);
+    } else if (head) await this.git(["restore", "--staged", "--", ...paths]);
+    else await this.git(["rm", "--cached", "--", ...paths]);
+  }
+}
