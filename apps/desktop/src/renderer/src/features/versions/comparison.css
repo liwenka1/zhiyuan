@@ -40,6 +40,14 @@
 .snapshot-diff .snapshot-change {
   box-shadow: inset 2px 0 var(--change);
 }
+.snapshot-diff .snapshot-change[data-highlighted] {
+  box-shadow: inset 3px 0 var(--change);
+  background: color-mix(in srgb, var(--change) 18%, transparent);
+}
+.snapshot-controls button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 .snapshot-controls {
   grid-column: 2;
   width: 28px;

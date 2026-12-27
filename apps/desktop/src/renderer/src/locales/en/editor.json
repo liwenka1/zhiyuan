@@ -2,7 +2,9 @@
   "appName": "ZhiYuan",
   "record": {
     "expand": "Show full description",
-    "collapse": "Collapse description"
+    "collapse": "Collapse description",
+    "expandPath": "Show full path",
+    "collapsePath": "Collapse path"
   },
   "git": {
     "restore": {
@@ -35,7 +37,7 @@
     "nested": "This folder belongs to a parent repository. Open the repository root to view commits.",
     "init": "Initialize repository",
     "blocked": "Resolve conflicts or unstage protected paths in Git before committing.",
-    "placeholder": "Message",
+    "placeholder": "Describe edits",
     "commit": "Commit ({{count}})",
     "staged": "Staged",
     "working": "Unstaged",
@@ -58,7 +60,11 @@
     "unsupported": "Text comparison is unavailable for this file.",
     "loadError": "Could not read the repository. Check for save conflicts, Git installation and workspace permissions, then refresh.",
     "changed": "Repository or file changed. Refresh and try again.",
-    "commitError": "Commit failed. Refresh the staged changes and check your Git name, email and commit rules."
+    "commitError": "Commit failed. Refresh the staged changes and check your Git name, email and commit rules.",
+    "draft": "Message draft",
+    "compose": "Commit",
+    "stageFirst": "Stage first",
+    "messageLabel": "Message"
   },
   "collaboration": {
     "title": "Start collaboration",
@@ -121,7 +127,7 @@
     "newTask": "Start collaboration",
     "currentTask": "Active access",
     "history": "Tasks",
-    "searchHistory": "Search history",
+    "searchHistory": "Search",
     "filterHistory": "Search requests, chats, files or commits",
     "results": "Changed files",
     "noChanges": "No changes yet",
@@ -150,7 +156,7 @@
     "restoreBefore": "Restore original",
     "restoreAfter": "Restore result",
     "restoreChange": "Restore change",
-    "restoreChunk": "Restore this change and keep other edits.",
+    "restoreChunk": "Restore change {{changeNumber}} and keep other edits.",
     "version": {
       "create": "Added",
       "edit": "Modified",
@@ -230,7 +236,14 @@
       "noFallback": "No local snapshot is available. You can check the original chat again.",
       "forkHint": "Branch after this turn. Files stay unchanged.",
       "fallbackHint": "Original unavailable. Check again or use a saved copy."
-    }
+    },
+    "clearSearch": "Clear search",
+    "includingNew": "Track new files",
+    "savingChat": "Save chat locally",
+    "selectedFiles_one": "{{count}} file selected",
+    "selectedFiles": "{{count}} files selected",
+    "selectedNotes_one": "{{count}} note selected",
+    "selectedNotes": "{{count}} notes selected"
   },
   "emptyState": {
     "title": "Select or create a note to start writing"

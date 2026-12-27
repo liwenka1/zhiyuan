@@ -87,6 +87,7 @@ export function CommitComparison({ hash, file, repo, diff, busy, apply, showWork
         left={t("before")}
         right={t(diff.after === null ? "deleted" : "after")}
         pendingChange={confirm?.ordinal}
+        onNavigate={notice?.status === "checking" || confirm?.ordinal ? cancel : undefined}
         onRestore={(chunk, ordinal) => void preview({ side: "before", chunk }, ordinal)}
       />
       <footer

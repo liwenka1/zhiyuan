@@ -361,7 +361,10 @@ export function CollaborationDialog({
           if (!busy) setOpen(value);
         }}
       >
-        <DialogContent data-collaboration-panel className="flex max-h-[88vh] flex-col gap-4 sm:max-w-xl">
+        <DialogContent
+          data-collaboration-panel
+          className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-y-auto p-5 sm:max-w-[40rem]"
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <BookOpenCheck className="text-primary size-5" />
@@ -371,10 +374,25 @@ export function CollaborationDialog({
           </DialogHeader>
           {open && <CodexConnectionPanel onReady={setReady} />}
           {ready && (
-            <div className="min-h-0 space-y-4 overflow-y-auto">
-              <fieldset className="border-border divide-border divide-y rounded-lg border">
+            <div data-collaboration-options className="min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+              <label className="block space-y-1.5">
+                <span className="block font-medium">{t("goal")}</span>
+                <textarea
+                  data-note-goal
+                  className="border-border focus-visible:border-ring bg-background block field-sizing-content max-h-28 min-h-16 w-full resize-none rounded-md border p-2.5 outline-none"
+                  rows={2}
+                  value={goal}
+                  maxLength={3000}
+                  placeholder={t("defaultGoal")}
+                  onChange={(e) => setGoal(e.target.value)}
+                />
+              </label>
+              <fieldset className="border-border divide-border divide-y overflow-hidden rounded-lg border">
                 {choices.map((c) => (
-                  <label key={c.scope} className="hover:bg-muted/50 flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                  <label
+                    key={c.scope}
+                    className="hover:bg-muted/50 has-checked:bg-primary/5 flex cursor-pointer items-center gap-2.5 px-3 py-2"
+                  >
                     <input
                       type="radio"
                       name="scope"
@@ -386,11 +404,11 @@ export function CollaborationDialog({
                         setExcluded(new Set());
                       }}
                     />
-                    <span className="shrink-0">{t(c.scope)}</span>
+                    <span className="shrink-0 font-medium">{t(c.scope)}</span>
                     <span className="text-muted-foreground flex-1 truncate text-right text-xs" dir="auto">
                       {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
                     </span>
-                    <span className="text-muted-foreground text-xs">
+                    <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
                       {t(c.scope === "project" ? "changes" : "count", { count: c.ids.length })}
                     </span>
                   </label>
@@ -404,7 +422,7 @@ export function CollaborationDialog({
                 <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
               )}
               {project && (
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <input
                     type="checkbox"
                     data-include-new
@@ -415,7 +433,7 @@ export function CollaborationDialog({
                   {t("includeNew")}
                 </label>
               )}
-              <label className="flex items-start gap-2 text-sm">
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
                 <input
                   type="checkbox"
                   className="accent-primary mt-1"
@@ -430,34 +448,45 @@ export function CollaborationDialog({
                   </span>
                 </span>
               </label>
-              <label className="block space-y-2">
-                <span className="font-medium">{t("goal")}</span>
-                <textarea
-                  data-note-goal
-                  className="border-border focus-visible:border-ring bg-background block w-full resize-none rounded-md border p-3 outline-none"
-                  rows={3}
-                  value={goal}
-                  maxLength={3000}
-                  placeholder={t("defaultGoal")}
-                  onChange={(e) => setGoal(e.target.value)}
-                />
-              </label>
-              {chosen && (!canStart || total > 2000) && (
-                <p role="alert" className="text-destructive text-xs">
-                  {t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
-                </p>
-              )}
             </div>
           )}
           {ready && (
-            <p className="text-muted-foreground text-xs leading-relaxed">{t(project ? "projectPrivacy" : "privacy")}</p>
+            <p className="border-divider text-muted-foreground shrink-0 border-t pt-2.5 text-xs leading-relaxed">
+              {t(project ? "projectPrivacy" : "privacy")}
+            </p>
           )}
           {error && (
             <p role="alert" className="text-destructive text-xs">
               {error}
             </p>
           )}
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {ready &&
+              chosen &&
+              (!canStart || total > 2000 ? (
+                <p role="alert" className="text-destructive mr-auto text-xs">
+                  {t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
+                </p>
+              ) : (
+                <span
+                  data-scope-summary
+                  role="status"
+                  className="text-muted-foreground mr-auto text-xs leading-5 wrap-anywhere"
+                >
+                  {[
+                    bulk
+                      ? chosen.ids.length
+                        ? t(project ? "selectedFiles" : "selectedNotes", { count: chosen.ids.length })
+                        : null
+                      : t(scope),
+                    chosen.references?.length ? t("readOnlyCount", { count: chosen.references.length }) : null,
+                    project && includeNewFiles && t("includingNew"),
+                    saveConversation && t("savingChat")
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ))}
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(false)}>
               {t("cancel")}
             </Button>

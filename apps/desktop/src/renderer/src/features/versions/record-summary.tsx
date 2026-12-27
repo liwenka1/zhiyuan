@@ -4,10 +4,8 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// Keep the disclosure outside the scroll area so files and collapse stay reachable
-// even for a multi-page task. Measure the preview again after resizing either sidebar.
-export function RecordSummary({ text, detail }: { text: string; detail?: string }) {
-  const { t } = useTranslation("editor", { keyPrefix: "record" });
+// Re-measure each collapsed preview when the pane or its contents change.
+function useDisclosure(text: string, detail?: string) {
   const id = useId();
   const preview = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -18,7 +16,10 @@ export function RecordSummary({ text, detail }: { text: string; detail?: string 
     const measure = () => {
       setClipped(
         Array.from(el.children).some(
-          (row) => row.scrollHeight > row.clientHeight + 1 || row.scrollWidth > row.clientWidth + 1
+          (row) =>
+            row.textContent?.includes("\n") ||
+            row.scrollHeight > row.clientHeight + 1 ||
+            row.scrollWidth > row.clientWidth + 1
         )
       );
     };
@@ -28,6 +29,55 @@ export function RecordSummary({ text, detail }: { text: string; detail?: string 
     observer.observe(el);
     return () => observer.disconnect();
   }, [text, detail, expanded]);
+  return { id, preview, clipped, expanded, toggle: () => setExpanded(!expanded) };
+}
+
+export function ChangeHeading({ file, previous }: { file: string; previous?: string }) {
+  const { t } = useTranslation("editor", { keyPrefix: "record" });
+  const { id, preview, clipped, expanded, toggle } = useDisclosure(file, previous);
+  return (
+    <div className="flex min-w-0 flex-1 items-start gap-1">
+      <div
+        id={id}
+        ref={preview}
+        data-change-path
+        tabIndex={expanded ? 0 : undefined}
+        className={cn(
+          "min-w-0 flex-1 text-left select-text",
+          expanded && "max-h-20 overflow-y-auto overscroll-contain wrap-anywhere"
+        )}
+        dir={expanded ? "auto" : "rtl"}
+      >
+        <h3 className={cn("font-medium", !expanded && "truncate")}>
+          <bdi>{file}</bdi>
+        </h3>
+        {previous && (
+          <p className={cn("text-muted-foreground text-xs", !expanded && "truncate")}>
+            <bdi>{previous}</bdi>
+          </p>
+        )}
+      </div>
+      {(expanded || clipped) && (
+        <IconButton
+          data-path-toggle
+          size="icon-xs"
+          aria-controls={id}
+          aria-expanded={expanded}
+          aria-label={t(expanded ? "collapsePath" : "expandPath")}
+          onClick={toggle}
+        >
+          {expanded ? <ChevronUp /> : <ChevronDown />}
+        </IconButton>
+      )}
+    </div>
+  );
+}
+
+// Keep the disclosure outside the scroll area so files and collapse stay reachable
+// even for a multi-page task.
+export function RecordSummary({ text, detail }: { text: string; detail?: string }) {
+  const { t } = useTranslation("editor", { keyPrefix: "record" });
+  const { id, preview, clipped, expanded, toggle } = useDisclosure(text, detail);
   return (
     <section
       data-record-summary
@@ -39,8 +89,8 @@ export function RecordSummary({ text, detail }: { text: string; detail?: string 
         data-record-text
         tabIndex={expanded ? 0 : undefined}
         className={cn(
-          "min-w-0 flex-1 self-stretch text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap select-text",
-          expanded ? "overflow-y-auto overscroll-contain pr-1" : "overflow-hidden"
+          "min-w-0 flex-1 self-stretch text-[13px] leading-5 wrap-anywhere select-text",
+          expanded ? "overflow-y-auto overscroll-contain pr-1 whitespace-pre-wrap" : "overflow-hidden whitespace-normal"
         )}
       >
         <p dir="auto" className={cn("font-medium", !expanded && "line-clamp-2")}>
@@ -63,7 +113,7 @@ export function RecordSummary({ text, detail }: { text: string; detail?: string 
           aria-controls={id}
           aria-expanded={expanded}
           aria-label={t(expanded ? "collapse" : "expand")}
-          onClick={() => setExpanded(!expanded)}
+          onClick={toggle}
         >
           {expanded ? <ChevronUp /> : <ChevronDown />}
         </IconButton>

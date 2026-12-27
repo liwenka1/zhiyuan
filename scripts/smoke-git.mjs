@@ -1,5 +1,6 @@
 // Exercise actual repository operations only in a throwaway workspace and Electron profile.
 import { app } from "electron";
+import { once } from "node:events";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
@@ -71,6 +72,12 @@ async function test(win) {
         ");el.dispatchEvent(new Event('input',{bubbles:true}))})(" +
         find("[data-git-message]") +
         ")"
+    );
+  };
+  const press = async (selector, key) => {
+    await has(selector);
+    await js(
+      `(el=>{ el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", {key: ${JSON.stringify(key)}, bubbles: true, cancelable: true})); })(${find(selector)})`
     );
   };
   const commit = async (msg) => {
@@ -168,6 +175,15 @@ async function test(win) {
   assert.equal(await text("after"), staged);
   assert.equal(await js(find("[data-git-working]") + ".lastElementChild.textContent"), "2");
   await shot("git-working");
+  const selectedRow = "[data-git-file][aria-current=true]";
+  await press(selectedRow, "ArrowDown");
+  await has("[data-git-group=working] [data-change=M][aria-current=true]");
+  assert.equal(await text("after"), working);
+  await press(selectedRow, "End");
+  await has("[data-git-group=working] [data-change=A][aria-current=true]");
+  await press(selectedRow, "Home");
+  await has("[data-git-group=staged] [data-change=M][aria-current=true]");
+  assert.equal(await text("after"), staged);
   const draft = "调整访谈范围和初稿日期\n\n核对走访计划。\n\n" + "long-unbroken-text".repeat(120) + "\n收尾。";
   const inputHeight = () => js(find("[data-git-message]") + ".clientHeight");
   const initialHeight = await inputHeight();
@@ -182,8 +198,14 @@ async function test(win) {
   })()`),
     true
   );
+  await press("[data-git-message]", "Escape");
+  await checkLayout("git");
+  assert.equal(await js(find("[data-git-message]") + ".value"), draft);
   await click("[data-git-composer-toggle]");
   await has("[data-git-composer][hidden]");
+  await has("[data-git-composer-toggle] [data-git-draft]");
+  await has("[data-git-working][aria-current=true]");
+  await shot("git-collapsed");
   assert.equal(await js(find("[data-git-message]") + ".checkVisibility()"), false);
   await has("[data-git-history]:not([hidden])");
   await click("[data-git-history-toggle]");
@@ -231,7 +253,8 @@ async function test(win) {
   await click("[data-git-commit='" + initial + "']");
   await has("[data-git-group=commit] [data-change=A]");
   assert.equal(await js(find("[data-record-text] p") + ".textContent"), "记录本周写作计划");
-  await click("[data-git-commit='" + second + "']");
+  await press("[data-git-commit][aria-current=true]", "ArrowUp");
+  await has("[data-git-commit='" + second + "'][aria-current=true]");
   await has("[data-git-group=commit] [data-change=M]");
   await has("[data-comparison] [data-diff-side=after]");
   assert.equal(await text("before"), before);
@@ -248,6 +271,8 @@ async function test(win) {
   await has("[data-git-restore-before]");
   await has("[data-git-restore-after]");
   await shot("git-history");
+  assert.equal(await js("document.querySelectorAll('[data-diff-change=\"1\"][data-highlighted]').length"), 2);
+  assert.equal(await js("getComputedStyle(document.querySelector('[data-record-text] p')).whiteSpace"), "normal");
   assert.equal(await js(find("[data-record-text] p") + ".textContent"), draft);
   await click("[data-record-toggle]");
   await has("[data-record-toggle][aria-expanded=true]");
@@ -279,6 +304,12 @@ async function test(win) {
   await has("[data-git-restore-confirm]:enabled");
   await has('[data-comparison] [data-chunk="1"][aria-current=true]');
   assert.match(await js(find("[data-git-restore-state=ready]") + ".textContent"), /2/);
+  await click("[data-previous-change]");
+  await has("[data-git-restore-before]");
+  assert.equal(await js("!!document.querySelector('[data-git-restore-confirm]')"), false);
+  assert.equal(readFileSync(start, "utf8"), latest);
+  await click('[data-comparison] [data-chunk="1"]');
+  await has("[data-git-restore-confirm]:enabled");
   await shot("git-restore-chunk");
   await click("[data-git-restore-confirm]:enabled");
   await has("[data-git-restore-state=restored]");
@@ -384,6 +415,54 @@ async function test(win) {
     ),
     [3, 6]
   );
+  // Keep the distinguishing filename visible even for deeply nested files.
+  const nested = [
+    "2026 年归档",
+    "已完成的工作",
+    "走访纪要、校对和后续事项".repeat(3),
+    "准备交付的原稿",
+    "第一组访谈",
+    "终稿.md"
+  ];
+  mkdirSync(path.join(workspace, ...nested.slice(0, -1)), { recursive: true });
+  writeFileSync(path.join(workspace, ...nested), "# 走访纪要");
+  await click("[data-git-toggle]");
+  await click("[data-git-working]:enabled");
+  await click("[data-git-file='" + nested.join("/") + "']:enabled");
+  await click("[data-path-toggle]");
+  await has("[data-path-toggle][aria-expanded=true]");
+  const pathLabel = find("[data-change-path]");
+  assert.equal(await js(pathLabel + ".textContent"), nested.join("/"));
+  assert.ok(await js(pathLabel + ".scrollWidth <= " + pathLabel + ".clientWidth + 1"));
+  await shot("git-path");
+  await click("[data-path-toggle]");
+  await has("[data-path-toggle][aria-expanded=false]");
+  // The narrowest English sidebar must fit a three-digit count and a collapsed draft.
+  for (let i = 1; i <= 100; i++) writeFileSync(path.join(workspace, "素材", i + ".txt"), "Note " + i);
+  await js('localStorage.setItem("language-storage", JSON.stringify({state:{language:"en"}, version:0}))');
+  const ready = once(web, "did-finish-load");
+  web.reload();
+  await ready;
+  await click("[data-git-toggle]:enabled");
+  await has("[data-git-working]:enabled");
+  await js(`document.querySelector("[data-slot=resizable-handle]").dispatchEvent(
+    new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true,cancelable:true}))`);
+  await wait(() => js("document.querySelector('#workspace-folders').clientWidth <= 101"), "narrow English sidebar");
+  await writeMessage("Check the final draft");
+  await click("[data-git-composer-toggle]");
+  await has("[data-git-draft]");
+  assert.ok(Number(await js(find("[data-git-working]") + ".lastElementChild.textContent")) >= 100);
+  const labelsFit = (selector) =>
+    js(
+      `[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e=>e.checkVisibility()).every(e=>e.scrollWidth<=e.clientWidth+1)`
+    );
+  assert.ok(
+    await labelsFit("[data-git-working] span, [data-git-composer-toggle] span, [data-git-history-toggle] span")
+  );
+  await shot("git-narrow-en");
+  await click("[data-collaboration-toggle]");
+  await has("[data-new-task]");
+  assert.ok(await labelsFit("#workspace-folders h2, [data-chat-tab] span"));
   console.log(
     "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, working/index/history comparisons, protected file and hunk restores, and isolated collaboration."
   );

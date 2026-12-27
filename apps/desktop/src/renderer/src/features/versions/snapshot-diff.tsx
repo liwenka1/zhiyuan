@@ -9,12 +9,13 @@ interface Props {
   right: string;
   chunks: readonly Chunk[];
   restoreLabel: string;
+  activeChange: number;
   pendingChange?: number;
   onRestore?: (position: { fromA: number; fromB: number }, ordinal: number) => void;
 }
 
 // Chunk offsets cover whole lines. The inline change offsets are relative to each chunk.
-function column(text: string, chunks: readonly Chunk[], side: "A" | "B") {
+function column(text: string, chunks: readonly Chunk[], side: "A" | "B", activeChange: number) {
   const from = side === "A" ? "fromA" : "fromB";
   const to = side === "A" ? "toA" : "toB";
   const rows: ReactNode[] = [];
@@ -37,7 +38,11 @@ function column(text: string, chunks: readonly Chunk[], side: "A" | "B") {
     rows.push(
       <Fragment key={index}>
         <div>{text.slice(offset, start)}</div>
-        <div data-diff-change={index} className={end > start ? "snapshot-change" : undefined}>
+        <div
+          data-diff-change={index}
+          data-highlighted={activeChange === index + 1 || undefined}
+          className={end > start ? "snapshot-change" : undefined}
+        >
           {marks}
           {text.slice(cursor, end)}
         </div>
@@ -68,6 +73,7 @@ export const SnapshotDiff = memo(function SnapshotDiff({
   right,
   chunks,
   restoreLabel,
+  activeChange,
   pendingChange,
   onRestore
 }: Props) {
@@ -75,7 +81,7 @@ export const SnapshotDiff = memo(function SnapshotDiff({
   return (
     <div className="snapshot-diff" tabIndex={0}>
       <div data-diff-side="before" role="group" aria-label={left} onCopy={copyText} style={{ gridRow }}>
-        {column(before, chunks, "A")}
+        {column(before, chunks, "A", activeChange)}
       </div>
       {onRestore && (
         <div className="snapshot-controls" style={{ gridRow }}>
@@ -98,7 +104,7 @@ export const SnapshotDiff = memo(function SnapshotDiff({
         </div>
       )}
       <div data-diff-side="after" role="group" aria-label={right} onCopy={copyText} style={{ gridRow }}>
-        {column(after, chunks, "B")}
+        {column(after, chunks, "B", activeChange)}
       </div>
     </div>
   );

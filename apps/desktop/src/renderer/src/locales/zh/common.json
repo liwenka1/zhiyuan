@@ -85,11 +85,12 @@
     "placeholder": "搜索文件、文件夹、路径或正文",
     "folders": "文件夹",
     "files": "文件",
-    "noResults": "没有匹配结果"
+    "noResults": "没有匹配结果",
+    "hint": "搜索文件、文件夹或正文"
   },
   "codex": {
     "title": "AI 协作",
-    "intro": "连接外部工具，让它在授权范围内查阅 Markdown 笔记并提交修改建议。",
+    "intro": "连接 Codex，协作编辑笔记，或在当前项目中追溯文件改动。",
     "checking": "正在检测",
     "missing": "未检测到配置",
     "available": "未连接",
@@ -100,8 +101,8 @@
     "unavailable": "暂不可用",
     "details": {
       "missing": "点击连接将在默认位置安装 Skill 并配置本地 MCP 服务。如果已经安装 Codex，也可以先打开它再重新检测。",
-      "available": "纸鸢将安装笔记协作 Skill，并为 Codex 配置本地 MCP 服务。无需另装运行环境。",
-      "connected": "在笔记或文件夹中打开「Markdown 协作」，复制任务到 Codex 新对话。",
+      "available": "纸鸢将安装协作 Skill 并为 Codex 配置本地 MCP 服务，无需另装运行环境。",
+      "connected": "点击左下角的协作记录图标，再点「＋」选择笔记或项目文件，复制请求到 Codex 新对话。",
       "repair": "适配器位置、版本或 Skill 文件有变动。修复后请在 Codex 新对话中使用。",
       "conflict": "检测到同名服务或自行修改的 Skill。纸鸢不会覆盖它们，请先检查 Codex 配置。",
       "invalid": "无法安全读取或写入配置。请检查 Codex 配置文件格式、目录权限和纸鸢安装文件。",
@@ -120,7 +121,7 @@
     "warning": "断开将移除纸鸢配置并结束所有窗口的协作。待审建议会清空，文件和本地历史保留。",
     "cancel": "取消",
     "confirm": "确认断开",
-    "privacy": "连接不会自动共享笔记。每次创建任务时，你都可以选择范围。使用外部模型时，所选内容可能发送给服务商。"
+    "privacy": "连接不会自动共享文件。发起协作时可选择范围，外部工具的项目访问权限需另行设置。使用外部模型时，所选内容可能发送给服务商。"
   },
   "settings": {
     "collaboration": "AI 协作",

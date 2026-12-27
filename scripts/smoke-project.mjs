@@ -322,6 +322,54 @@ async function exercise(win) {
     )
   );
   await shot("project-en");
+  assert.ok(
+    await js(`(()=>{
+    const search = document.querySelector("[data-titlebar] input");
+    const hint = document.querySelector("[data-titlebar] kbd");
+    return hint.checkVisibility() && search.getBoundingClientRect().right <= hint.getBoundingClientRect().left;
+  })()`),
+    "English hint and shortcut occupy separate space"
+  );
+  const search = el("[data-task-list] input[type=search]");
+  const filter = (value) =>
+    js(`(input=>{
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,${JSON.stringify(value)});
+    input.dispatchEvent(new Event("input", {bubbles:true}));
+  })(${search})`);
+  const clearByEscape = () =>
+    js(search + ".dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
+  await filter("____no_task____");
+  await has("[data-review-empty]");
+  await has("[data-clear-history-search]");
+  await clearByEscape();
+  await has("[data-history-task]");
+  assert.ok(await js(search + ".value === '' && document.activeElement === " + search));
+  await click("[data-chat-tab=true]");
+  await has("[data-snapshot-row]");
+  await filter("____no_chat____");
+  await has("[data-review-empty]");
+  await click("[data-clear-history-search]");
+  await has("[data-snapshot-row]");
+  await has("[data-chat-tab=true][aria-pressed=true]");
+  assert.equal(await js(search + ".value"), "");
+  await click("[data-chat-tab=false]");
+  await filter("修正第二处");
+  await check(
+    () =>
+      js(
+        "document.querySelectorAll('[data-history-task]').length===1 && !!" +
+          el("[data-history-task='" + updated[0].groupId + "']")
+      ),
+    "filter to a single task"
+  );
+  await click("[data-history-task]");
+  await has("[data-revision][aria-current=true]");
+  await js(
+    el("[data-revision][aria-current=true]") +
+      ".dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}))"
+  );
+  await has("[data-revision]:last-child[aria-current=true]");
   console.log(
     "Verified task separation, project restore, archived original, missing original and explicit snapshot continuation"
   );

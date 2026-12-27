@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { WorkspaceSlots } from "@/layouts/workspace-slots";
 import { useViewStore } from "@/stores";
@@ -7,8 +7,37 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 export const rowClass =
-  "hover:bg-muted flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-[13px] aria-current:bg-primary/10 aria-current:text-primary";
+  "hover:bg-muted focus-visible:ring-ring/60 flex w-full outline-none focus-visible:ring-2 focus-visible:ring-inset min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-[13px] aria-current:bg-primary/10 aria-current:text-primary";
 export const activeClass = "text-muted-foreground mb-1 mt-4 px-2 text-xs font-medium first:mt-1";
+
+// Only browse selectable rows. Text fields, disclosures, and actions keep their own key handling.
+function navigateRows(event: KeyboardEvent<HTMLDivElement>) {
+  const { key, target, currentTarget } = event;
+  if (
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.defaultPrevented ||
+    event.nativeEvent.isComposing ||
+    !(target instanceof HTMLButtonElement) ||
+    !target.hasAttribute("data-version-row") ||
+    !["ArrowUp", "ArrowDown", "Home", "End"].includes(key)
+  )
+    return;
+
+  const rows = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>("button[data-version-row]:enabled")).filter(
+    (row) => row.checkVisibility()
+  );
+  const index = rows.indexOf(target);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = key === "Home" ? rows[0] : key === "End" ? rows.at(-1) : rows[index + (key === "ArrowDown" ? 1 : -1)];
+  if (!next || next === target) return;
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: "nearest" });
+  next.click();
+}
 
 export function VersionColumns({
   kind,
@@ -38,12 +67,13 @@ export function VersionColumns({
     <>
       {createPortal(
         <>
-          <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-11 @max-[132px]/left:gap-0 @max-[132px]/left:pr-1 @max-[132px]/left:pl-10">
+          <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-11 @max-[132px]/left:gap-0 @max-[132px]/left:pr-0.5 @max-[132px]/left:pl-10 @max-[112px]/left:[&>button]:size-6">
             <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium @max-[132px]/left:text-xs">{title}</h2>
             {action}
           </header>
           <div
             className="flex min-h-0 flex-1 flex-col"
+            onKeyDown={navigateRows}
             data-task-list={kind === "review" || undefined}
             data-git-timeline={kind === "git" || undefined}
           >
@@ -65,6 +95,7 @@ export function VersionColumns({
           {record}
           <div
             className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+            onKeyDown={navigateRows}
             data-review-list={kind === "review" || undefined}
             data-git-list={kind === "git" || undefined}
           >
@@ -108,7 +139,11 @@ export function ChangeFile({ file, code }: { file: string; code: string }) {
         <span className="block truncate font-medium" dir="auto">
           {name || t("reply")}
         </span>
-        {parts.length > 0 && <span className="text-muted-foreground block truncate text-xs">{parts.join("/")}</span>}
+        {parts.length > 0 && (
+          <span dir="rtl" className="text-muted-foreground block truncate text-left text-xs">
+            <bdi>{parts.join("/")}</bdi>
+          </span>
+        )}
       </span>
     </>
   );

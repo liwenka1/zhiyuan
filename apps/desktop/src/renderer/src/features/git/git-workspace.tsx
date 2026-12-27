@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronRight, GitBranch, Minus, Plus, RefreshCw } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  FileDiff,
+  GitBranch,
+  Minus,
+  PencilLine,
+  Plus,
+  RefreshCw
+} from "lucide-react";
 import type { GitAction, GitCommitDetails, GitComparison, GitFile, GitState } from "@shared/git";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -11,12 +21,14 @@ import { joinWorkspacePath } from "@/lib/workspace-paths";
 import { CommitComparison } from "./commit-comparison";
 import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { Comparison } from "../versions/comparison";
-import { RecordSummary } from "../versions/record-summary";
+import { ChangeHeading, RecordSummary } from "../versions/record-summary";
 import { activeClass, ChangeFile, rowClass, VersionColumns } from "../versions/columns";
 
 const keyOf = (row: GitFile) => row.area + ":" + row.file;
 const emptyClass = "text-muted-foreground px-2 py-3 text-xs leading-relaxed";
 const noFiles: GitFile[] = [];
+const sectionToggle =
+  "hover:bg-muted focus-visible:ring-ring/50 flex h-8 min-w-0 shrink-0 items-center rounded-md pr-2 text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset @max-[124px]/left:pr-1 @max-[124px]/left:text-xs";
 
 export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () => void }) {
   const { t, i18n } = useTranslation("editor", { keyPrefix: "git" });
@@ -191,38 +203,59 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       setBusy(false);
     }
   }
+  const canCommit = !!repo && !busy && !repo.blocked && staged > 0 && !!message.trim();
   const timeline = repo && (
     <>
-      <section className="border-divider shrink-0 border-b p-2 pt-0 @max-[124px]/left:px-1">
-        <div className="hover:bg-muted has-aria-current:bg-primary/10 has-aria-current:text-primary flex items-center rounded-md text-[13px] @max-[124px]/left:text-xs">
-          <button
-            type="button"
-            data-git-composer-toggle
-            aria-expanded={composerOpen}
-            aria-label={t("placeholder")}
-            className="grid h-8 w-6 shrink-0 place-items-center rounded-sm @max-[124px]/left:w-5"
-            onClick={() => setComposerOpen(!composerOpen)}
-          >
+      <section className="border-divider shrink-0 border-b px-2 pb-1 @max-[124px]/left:px-1">
+        <button
+          type="button"
+          data-version-row
+          data-git-working
+          disabled={busy}
+          aria-current={working}
+          aria-label={t("changes") + " (" + count + ")"}
+          className="hover:bg-muted aria-current:bg-selection aria-current:text-primary focus-visible:ring-ring/50 mb-1 flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset @max-[144px]/left:gap-0.5 @max-[144px]/left:px-1 @max-[144px]/left:text-xs"
+          onClick={() => choose(null)}
+        >
+          <FileDiff className="size-3.5 shrink-0 @max-[144px]/left:hidden" />
+          <span className="truncate @max-[190px]/left:hidden">{t("changes")}</span>
+          <span className="hidden truncate @max-[190px]/left:block">{t("shortChanges")}</span>
+          <span className="bg-foreground/5 ml-auto min-w-4 shrink-0 rounded px-1 text-center text-[11px] leading-4 tabular-nums @max-[144px]/left:bg-transparent @max-[144px]/left:px-0">
+            {count}
+          </span>
+        </button>
+        <button
+          type="button"
+          data-git-composer-toggle
+          aria-expanded={composerOpen}
+          aria-controls="git-composer"
+          className={cn(sectionToggle, "w-full")}
+          onClick={() => setComposerOpen(!composerOpen)}
+        >
+          <span className="grid w-6 shrink-0 place-items-center @max-[124px]/left:w-4">
             <ChevronRight className={cn("size-3.5", composerOpen && "rotate-90")} />
-          </button>
-          <button
-            type="button"
-            data-git-working
-            disabled={busy}
-            aria-current={working}
-            aria-label={t("changes") + " (" + count + ")"}
-            className="flex min-h-8 min-w-0 flex-1 items-center justify-between gap-1 rounded-sm pr-2 text-left font-medium @max-[124px]/left:pr-1"
-            onClick={() => choose(null)}
-          >
-            <span className="truncate @max-[184px]/left:hidden">{t("changes")}</span>
-            <span className="hidden truncate @max-[184px]/left:block">{t("shortChanges")}</span>
-            <span className="shrink-0 text-xs tabular-nums">{count}</span>
-          </button>
-        </div>
-        <div hidden={!composerOpen} data-git-composer className="mt-2 flex flex-col gap-2">
+          </span>
+          <span className="truncate">{t("messageLabel")}</span>
+          {!composerOpen && message.trim() && (
+            <PencilLine
+              role="img"
+              aria-hidden={false}
+              aria-label={t("draft")}
+              className="text-primary ml-auto size-3.5 shrink-0 @max-[124px]/left:size-3"
+              data-git-draft
+            />
+          )}
+        </button>
+        <div id="git-composer" hidden={!composerOpen} data-git-composer className="mt-1 mb-1 flex flex-col gap-2">
           {repo.blocked && <p className="text-destructive text-xs wrap-anywhere">{t("blocked")}</p>}
           <textarea
             data-git-message
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.nativeEvent.isComposing || cancelRestore.current) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.blur();
+            }}
             rows={1}
             maxLength={5000}
             className="border-border bg-background focus-visible:border-ring placeholder:text-muted-foreground [field-sizing:content] max-h-[min(24vh,10rem)] min-h-9 w-full resize-none overflow-y-auto rounded-md border px-2 py-1.5 text-[13px] leading-5 wrap-anywhere outline-none"
@@ -230,17 +263,20 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             disabled={busy}
             onChange={(e) => setMessage(e.target.value)}
             placeholder={t("placeholder")}
-            aria-label={t("placeholder")}
+            aria-label={t("messageLabel")}
           />
           <Button
             size="sm"
-            className="min-w-0 @max-[132px]/left:px-1 @max-[132px]/left:text-xs"
+            className="disabled:text-muted-foreground min-w-0 disabled:opacity-100 @max-[132px]/left:px-1 @max-[132px]/left:text-xs"
             data-git-save
-            disabled={!staged || !message.trim() || busy || repo.blocked}
+            variant={canCommit ? "default" : "secondary"}
+            disabled={!canCommit}
             onClick={() => void apply({ type: "commit", message, head: repo.head, stagedKey: repo.stagedKey })}
           >
-            <Check className="@max-[132px]/left:hidden" />
-            <span className="truncate">{t("commit", { count: staged })}</span>
+            {staged > 0 && <Check className="@max-[132px]/left:hidden" />}
+            <span className="truncate">
+              {staged ? t("commit", { count: staged }) : t(count ? "stageFirst" : "compose")}
+            </span>
           </Button>
         </div>
       </section>
@@ -249,16 +285,18 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
         data-git-history-toggle
         aria-expanded={historyOpen}
         aria-label={t("history")}
-        className="hover:bg-muted mx-2 my-1 flex h-8 shrink-0 items-center rounded-md text-left text-[13px] font-medium @max-[124px]/left:mx-1 @max-[124px]/left:text-xs"
+        aria-controls="git-history"
+        className={cn(sectionToggle, "mx-2 my-1 @max-[124px]/left:mx-1")}
         onClick={() => setHistoryOpen(!historyOpen)}
       >
-        <span className="grid w-6 shrink-0 place-items-center @max-[124px]/left:w-5">
+        <span className="grid w-6 shrink-0 place-items-center @max-[124px]/left:w-4">
           <ChevronRight className={cn("size-3.5", historyOpen && "rotate-90")} />
         </span>
         <span className="truncate @max-[152px]/left:hidden">{t("history")}</span>
         <span className="hidden truncate @max-[152px]/left:block">{t("shortHistory")}</span>
       </button>
       <div
+        id="git-history"
         data-git-history
         ref={historyList}
         hidden={!historyOpen}
@@ -271,6 +309,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           <button
             type="button"
             className={rowClass}
+            data-version-row
             data-git-commit={c.hash}
             disabled={busy}
             aria-current={c.hash === hash}
@@ -312,7 +351,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     return (
       <section key={area} className="mb-3" data-git-group={area}>
         {area !== "commit" && (
-          <h3 className={cn(activeClass, "flex items-center justify-between")}>
+          <h3 className={cn(activeClass, "bg-background sticky top-0 z-10 flex items-center justify-between py-1")}>
             <span>{t(area)}</span>
             <span>{rows.length}</span>
           </h3>
@@ -321,11 +360,12 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           <button
             type="button"
             key={keyOf(row)}
+            data-version-row
             data-git-file={row.file}
             data-change={row.code}
             disabled={busy}
             aria-current={selected === row}
-            className={rowClass}
+            className={cn(rowClass, working && "scroll-mt-7")}
             onClick={() => {
               setKey(keyOf(row));
               setError("");
@@ -381,14 +421,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           )}
         </>
       }
-      files={
-        repo && (
-          <>
-            {changed}
-            {!files.length && statusText && <p className={emptyClass}>{t(statusText)}</p>}
-          </>
-        )
-      }
+      files={repo && <>{changed}</>}
     >
       {error && (
         <p role="alert" className="bg-destructive/5 text-destructive px-4 py-2 text-xs">
@@ -400,14 +433,11 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           {selected ? (
             <>
               <header className="border-divider flex min-h-12 shrink-0 items-center gap-2 border-b px-4 py-2">
-                <div className="min-w-0 flex-1">
-                  <h3 className="line-clamp-2 font-medium wrap-anywhere select-text" dir="auto">
-                    {selected.file}
-                  </h3>
-                  {selected.previous && (
-                    <p className="text-muted-foreground truncate text-xs">{t("from", { file: selected.previous })}</p>
-                  )}
-                </div>
+                <ChangeHeading
+                  key={selected.file}
+                  file={selected.file}
+                  previous={selected.previous ? t("from", { file: selected.previous }) : undefined}
+                />
                 {working && selected.code !== "U" && (
                   <Button
                     size="sm"
@@ -461,7 +491,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             </>
           ) : (
             <div className="text-muted-foreground m-auto flex flex-col items-center gap-3 p-6 text-center">
-              <GitBranch className="size-7" />
+              {statusText === "clean" ? <CheckCircle2 className="size-7" /> : <GitBranch className="size-7" />}
               {statusText && t(statusText)}
             </div>
           )}

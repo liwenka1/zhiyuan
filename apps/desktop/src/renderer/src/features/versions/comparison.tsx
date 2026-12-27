@@ -20,6 +20,7 @@ type Props = {
   initial?: string;
   answer?: boolean;
   pendingChange?: number;
+  onNavigate?: () => void;
   onRestore?: (position: { fromA: number; fromB: number }, ordinal: number) => void;
 };
 
@@ -33,6 +34,7 @@ export function Comparison({
   initial,
   answer,
   pendingChange,
+  onNavigate,
   onRestore
 }: Props) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
@@ -107,6 +109,7 @@ export function Comparison({
   function navigate(step: number) {
     if (!count) return;
     const next = position ? (position - 1 + step + count) % count : step > 0 ? 0 : count - 1;
+    if (position !== next + 1) onNavigate?.();
     const view = merge.current;
     if (view) {
       const chunk = view.chunks[next];
@@ -166,7 +169,7 @@ export function Comparison({
           <span className="min-w-0 flex-1 truncate" dir="auto">
             {aLabel}
           </span>
-          <span className="tabular-nums">
+          <span role="status" className="shrink-0 tabular-nums">
             {position ? position + " / " : ""}
             {t("changeCount", { count })}
           </span>
@@ -212,6 +215,7 @@ export function Comparison({
             right={right}
             chunks={chunks}
             restoreLabel={t("restoreChange")}
+            activeChange={position}
             pendingChange={pendingChange}
             onRestore={
               onRestore &&

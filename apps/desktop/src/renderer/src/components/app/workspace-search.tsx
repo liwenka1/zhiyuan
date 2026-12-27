@@ -187,16 +187,16 @@ function WorkspaceSearchInput({
         if (!nextOpen) close();
       }}
     >
-      <div className="@container/search relative w-full min-w-0" style={NO_DRAG}>
-        <Search
-          aria-hidden="true"
-          className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
-        />
+      <label
+        className="group border-border bg-muted/50 focus-within:border-ring @container/search flex h-7 w-full min-w-0 cursor-text items-center gap-2 rounded-md border pr-2 pl-2.5 transition-colors"
+        style={NO_DRAG}
+      >
+        <Search aria-hidden="true" className="text-muted-foreground pointer-events-none size-3.5 shrink-0" />
         <Autocomplete.Input
           ref={inputRef}
           aria-label={t("workspaceSearch.placeholder")}
-          placeholder={t("workspaceSearch.placeholder")}
-          className="border-border bg-muted/50 text-foreground placeholder:text-muted-foreground focus-visible:border-ring h-7 w-full min-w-0 rounded-md border py-1 pr-2.5 pl-8 text-sm transition-colors outline-none disabled:opacity-50"
+          placeholder={t("workspaceSearch.hint")}
+          className="text-foreground placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm text-ellipsis outline-none disabled:opacity-50"
           onFocus={(event) => {
             setShowRecent(true);
             previousFocusRef.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
@@ -210,11 +210,11 @@ function WorkspaceSearchInput({
           onKeyDownCapture={handleKeyDown}
         />
         {!query && (
-          <kbd className="text-muted-foreground bg-muted pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded px-1.5 py-0.5 font-sans text-[10px] leading-snug select-none @min-[23rem]/search:block">
+          <kbd className="text-muted-foreground bg-muted pointer-events-none hidden max-w-[40%] shrink-0 truncate rounded px-1.5 py-0.5 font-sans text-[10px] leading-snug select-none group-focus-within:hidden @min-[20rem]/search:block">
             {shortcutLabel}
           </kbd>
         )}
-      </div>
+      </label>
 
       <Autocomplete.Portal>
         <Autocomplete.Positioner
@@ -333,8 +333,8 @@ function WorkspaceSearchInput({
                               <Highlight text={result.name} query={term} />
                             </span>
                             {result.kind === "content" && result.id.includes("/") && (
-                              <span className="text-muted-foreground truncate text-xs">
-                                {result.id.split("/").slice(0, -1).join(" / ")}
+                              <span dir="rtl" className="text-muted-foreground truncate text-left text-xs">
+                                <bdi>{result.id.split("/").slice(0, -1).join(" / ")}</bdi>
                               </span>
                             )}
                             {result.kind === "content" && (
@@ -344,8 +344,10 @@ function WorkspaceSearchInput({
                             )}
                           </span>
                           {result.kind !== "content" && result.id !== result.name && (
-                            <span className="text-muted-foreground block truncate text-xs">
-                              <Highlight text={result.id} query={term} />
+                            <span dir="rtl" className="text-muted-foreground block truncate text-left text-xs">
+                              <bdi>
+                                <Highlight text={result.id} query={term} />
+                              </bdi>
                             </span>
                           )}
                           {result.kind === "content" && (

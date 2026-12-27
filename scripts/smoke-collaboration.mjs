@@ -322,6 +322,15 @@ async function exercise(win) {
   await click("[data-connect]");
   console.log("Checked local tool startup, repair, disconnect and first-use connection.");
   await has("[data-scope=folder]:checked");
+  const goalInView = () =>
+    js(`(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const body = rect("[data-collaboration-options]");
+    const goal = rect("[data-note-goal]");
+    return goal.top >= body.top - 1 && goal.bottom <= body.bottom+1 &&
+      rect("[data-start-task]").bottom < window.innerHeight;
+  })()`);
+  await wait(goalInView, "initial request visible without scrolling in a narrow window");
   await click("[data-check-scope]");
   await click('[data-shared-note="调研/个人.md"]');
   await shot("notes");
@@ -331,6 +340,7 @@ async function exercise(win) {
       "这是隔离笔记的集成测试。请使用已安装的纸鸢 MCP 工具查目录、搜索笔记、读取两份材料、核对链接；据此提交一篇名为调研结论.md 的短文草稿，引用两份原文（正文要有两条相对链接，提交的 sources 也要包含这两份资料的真实行引用），并提议把主张笔记中的先观察两天。改为先试用两天。最后核对审阅状态。不要执行终端命令或其他工具。";
     await setGoal(goal);
   }
+  assert.match(await js(find("[data-scope-summary]") + ".textContent"), /2 篇/);
   await shot("scope");
   const task = await create();
   const call = (method, args) => client(task, method, args);
@@ -353,7 +363,7 @@ async function exercise(win) {
     const edit = result.proposals.find((p) => p.file === "调研/主张.md");
     assert.ok(article && edit);
     await selectResult(article.id);
-    await has("article summary");
+    await has("[data-review-sources] summary");
     const receipt = await js(
       "window.api.collaboration.get().then(({value})=>value.proposals.map(s=>({id:s.id, sources:s.citations.map(c=>c.file)})))"
     );
@@ -419,7 +429,7 @@ async function exercise(win) {
   assert.equal(unauthorized.ok, false);
   assert.ok(!existsSync(draft));
   console.log("Second window cannot inspect or accept another window's proposals.");
-  await click("article summary");
+  await click("[data-review-sources] summary");
   await shot("review");
   await selectResult(2);
   await has("[data-comparison] .cm-mergeView");
@@ -485,6 +495,7 @@ async function exercise(win) {
   await click("[data-file-more-trigger]");
   await click("[data-note-collaboration]");
   await has("[data-scope=selection]:checked");
+  await wait(goalInView, "request visible with a selection and all other scopes");
   await click("[data-check-scope]");
   await click('[data-shared-note="调研/访谈/一.markdown"]');
   await shot("selection");
@@ -517,7 +528,7 @@ async function exercise(win) {
     assert.equal(result.length, 1);
     assert.equal(result[0].file, selectedCatalog.activeFile);
     assert.ok(result[0].citations.some((c) => c.file === evidence.file && c.line === 5));
-    await click("article summary");
+    await click("[data-review-sources] summary");
     await shot("edit");
   } else
     await client(excerpt, "edit", {
@@ -679,11 +690,44 @@ async function exercise(win) {
       const button = panel.querySelector('button[data-chunk="${index}"]').getBoundingClientRect();
       const sides = panel.querySelectorAll('[data-diff-change="${index}"]');
       return button.top >= rect.top && button.bottom <= rect.bottom && button.width >= 24 &&
-        sides.length === 2 && [...sides].every(side => Math.abs(side.getBoundingClientRect().top - button.top)<1) &&
+        sides.length === 2 && [...sides].every(side => side.hasAttribute('data-highlighted') && Math.abs(side.getBoundingClientRect().top - button.top)<1) &&
         panel.scrollWidth <= panel.clientWidth;
     })()`),
       "both columns and restore control aligned at hunk " + index
     );
+    if (index === 2) {
+      await click('[data-history-detail] button[data-chunk="2"]');
+      await has('[data-history-detail] button[data-chunk="2"][aria-current=true]');
+      assert.match(await js(find("[data-restore-description]") + ".textContent"), /3/);
+      // Keep the diff and its restore action usable when a tall terminal leaves little vertical space.
+      await js(`document.querySelector("[data-history-detail]").parentElement.style.height="222px"`);
+      const diffHeight = () => js(find("[data-history-detail] .snapshot-diff") + ".clientHeight");
+      const initial = await diffHeight();
+      await click("[data-review-sources] summary");
+      await has("[data-review-sources][open]");
+      assert.equal(await diffHeight(), initial);
+      assert.ok(initial >= 48);
+      assert.ok(
+        await js(`(()=>{
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const pane = rect("[data-history-detail]");
+        const diff = rect("[data-history-detail] .snapshot-diff");
+        const action = rect("[data-confirm-restore]");
+        return action.bottom<=pane.bottom && diff.bottom<=action.top && rect("[data-review-list]").height > 60;
+      })()`)
+      );
+      await js(`document.querySelector("[data-history-detail]").parentElement.style.removeProperty("height")`);
+      await shot("history-restore");
+      await click("[data-review-sources] summary");
+      await click("[data-next-change]");
+      await has("[data-restore-before]");
+      assert.equal(await js("!!document.querySelector('[data-confirm-restore]')"), false);
+      await click('[data-history-detail] button[data-chunk="2"]');
+      await has("[data-confirm-restore]");
+      await js("window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable:true}))");
+      await has("[data-restore-before]");
+      assert.equal(await js("!!document.querySelector('[data-chunk][aria-current]')"), false);
+    }
   }
   if (process.env.ZHIYUAN_SHOTS) {
     win.setSize(1000, 650);

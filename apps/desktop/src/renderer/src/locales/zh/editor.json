@@ -2,7 +2,9 @@
   "appName": "纸鸢",
   "record": {
     "expand": "展开完整说明",
-    "collapse": "收起说明"
+    "collapse": "收起说明",
+    "expandPath": "展开完整路径",
+    "collapsePath": "收起完整路径"
   },
   "git": {
     "restore": {
@@ -23,7 +25,7 @@
       "unavailable": "无法安全恢复此文件，请刷新并检查路径和冲突。",
       "restored": "已恢复到工作区，暂存区不变。"
     },
-    "shortChanges": "更改",
+    "shortChanges": "未提交",
     "shortHistory": "历史",
     "refresh": "刷新仓库",
     "changes": "未提交的更改",
@@ -35,7 +37,7 @@
     "nested": "这个文件夹位于另一个仓库内。请打开仓库根目录查看提交。",
     "init": "初始化仓库",
     "blocked": "有未解决的冲突或暂存了受保护的路径。请先在仓库中处理。",
-    "placeholder": "提交说明",
+    "placeholder": "概括改动",
     "commit": "提交 ({{count}})",
     "staged": "已暂存",
     "working": "未暂存",
@@ -58,7 +60,11 @@
     "unsupported": "无法读取此文件的文本差异。",
     "loadError": "无法读取仓库。请检查保存冲突、Git 安装和工作区权限，然后刷新。",
     "changed": "仓库状态已变化或文件不可用，请刷新后重试。",
-    "commitError": "提交未完成。请刷新确认暂存内容，并检查 Git 用户名、邮箱和提交规则。"
+    "commitError": "提交未完成。请刷新确认暂存内容，并检查 Git 用户名、邮箱和提交规则。",
+    "draft": "有未提交的草稿",
+    "compose": "提交",
+    "stageFirst": "请先暂存",
+    "messageLabel": "提交说明"
   },
   "collaboration": {
     "title": "发起协作",
@@ -121,7 +127,7 @@
     "newTask": "发起协作",
     "currentTask": "当前协作",
     "history": "任务",
-    "searchHistory": "搜索协作记录",
+    "searchHistory": "搜索记录",
     "filterHistory": "搜索需求、原文、文件或提交",
     "results": "变更文件",
     "noChanges": "暂无变更",
@@ -148,7 +154,7 @@
     "restoreBefore": "恢复修改前全文",
     "restoreAfter": "恢复修改后全文",
     "restoreChange": "恢复此处",
-    "restoreChunk": "仅恢复这处差异，保留其他修改。",
+    "restoreChunk": "仅恢复第 {{changeNumber}} 处差异，保留其他修改。",
     "version": {
       "create": "新建",
       "edit": "修改",
@@ -227,7 +233,12 @@
       "noFallback": "没有可用的本地快照，可以重新检查原对话。",
       "forkHint": "从本轮结束处分叉，保留前文，不回滚文件。",
       "fallbackHint": "原对话暂不可用。可重新检查，已有文件不会改变。"
-    }
+    },
+    "clearSearch": "清空搜索",
+    "includingNew": "跟踪新文件",
+    "savingChat": "本机留档",
+    "selectedFiles": "已选 {{count}} 个文件",
+    "selectedNotes": "已选 {{count}} 篇笔记"
   },
   "emptyState": {
     "title": "选择或创建一篇笔记开始写作"

@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { SnapshotDiff } from "@/features/versions/snapshot-diff";
 import { textChanges } from "@shared/text-changes";
 
-function compare(before: string, after: string, restore = false) {
+function compare(before: string, after: string, restore = false, activeChange = 0) {
   const chunks = textChanges(before, after);
   const panel = document.createElement("div");
   panel.innerHTML = renderToStaticMarkup(
@@ -13,6 +13,7 @@ function compare(before: string, after: string, restore = false) {
       before,
       after,
       chunks,
+      activeChange,
       left: "原文",
       right: "写入后",
       restoreLabel: "恢复",
@@ -40,6 +41,14 @@ it.each([
   expect(panel.querySelector("[data-diff-side=after]")?.textContent).toBe(after);
   expect(panel.querySelectorAll("button,b")).toHaveLength(0);
   for (const index of chunks.keys()) expect(panel.querySelectorAll(`[data-diff-change="${index}"]`)).toHaveLength(2);
+});
+
+it("marks only the navigated change in both columns without selecting a restore action", () => {
+  const middle = "同一段落。".repeat(30) + "\n";
+  const { panel } = compare("开头\n" + middle + "结尾", "第一段\n" + middle + "最后一段", true, 2);
+  expect(panel.querySelectorAll("[data-highlighted]")).toHaveLength(2);
+  expect(panel.querySelectorAll('[data-diff-change="1"][data-highlighted]')).toHaveLength(2);
+  expect(panel.querySelector("button[aria-current]")).toBeNull();
 });
 
 it("keeps a control aligned to each change including a one-sided insertion and deletion", () => {

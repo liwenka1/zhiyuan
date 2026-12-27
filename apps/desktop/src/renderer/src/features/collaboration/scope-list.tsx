@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -27,8 +28,12 @@ export function ScopeList({ ids, changes, references = false, project = false, o
     onChange(next);
   }
   return (
-    <details className="text-xs">
-      <summary data-check-scope className="text-muted-foreground hover:text-foreground cursor-pointer">
+    <details className="group text-xs">
+      <summary
+        data-check-scope
+        className="text-foreground hover:text-primary flex min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm font-medium"
+      >
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 group-open:rotate-90" />
         {t(references ? "addSources" : project ? "projectScope" : "checkScope", { count, total: ids.length })}
       </summary>
       <div className="border-border mt-2 rounded-md border p-2">
@@ -50,7 +55,7 @@ export function ScopeList({ ids, changes, references = false, project = false, o
             {t("exclude")}
           </Button>
         </div>
-        <div className="mt-2 max-h-36 overflow-auto">
+        <div key={query} className="mt-2 max-h-36 overflow-auto">
           {visible.slice(0, limit).map((file) => (
             <label key={file} className="hover:bg-muted flex cursor-pointer items-start gap-2 rounded px-1.5 py-1.5">
               <input
