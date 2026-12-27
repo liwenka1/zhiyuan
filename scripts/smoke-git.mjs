@@ -77,7 +77,8 @@ async function test(win) {
     await writeMessage(msg);
     await click("[data-git-save]:enabled");
     await wait(
-      () => js(find("[data-git-commit]:enabled") + "?.textContent.includes(" + JSON.stringify(msg) + ")"),
+      () =>
+        js(find("[data-git-commit]:enabled") + "?.textContent.includes(" + JSON.stringify(msg.split("\n")[0]) + ")"),
       "saved commit"
     );
     return git("rev-parse", "HEAD").trim();
@@ -167,7 +168,28 @@ async function test(win) {
   assert.equal(await text("after"), staged);
   assert.equal(await js(find("[data-git-working]") + ".lastElementChild.textContent"), "2");
   await shot("git-working");
-  await writeMessage("未完成的提交说明");
+  const draft = "调整访谈范围和初稿日期\n\n核对走访计划。\n\n" + "long-unbroken-text".repeat(120) + "\n收尾。";
+  const inputHeight = () => js(find("[data-git-message]") + ".clientHeight");
+  const initialHeight = await inputHeight();
+  await writeMessage(draft);
+  await wait(async () => (await inputHeight()) > initialHeight, "composer grows");
+  assert.ok((await inputHeight()) < (await js(find("[data-git-message]") + ".scrollHeight")));
+  assert.equal(
+    await js(`(() => {
+    const controls = ["refresh", "message", "save", "history-toggle", "history"];
+    const tops = controls.map(name => document.querySelector("[data-git-" + name + "]").getBoundingClientRect().top);
+    return tops.every((y, i) => !i || y > tops[i - 1]);
+  })()`),
+    true
+  );
+  await click("[data-git-composer-toggle]");
+  await has("[data-git-composer][hidden]");
+  assert.equal(await js(find("[data-git-message]") + ".checkVisibility()"), false);
+  await has("[data-git-history]:not([hidden])");
+  await click("[data-git-history-toggle]");
+  await has("[data-git-history][hidden]");
+  await click("[data-git-refresh]:enabled");
+  await has("[data-git-refresh]:enabled");
   await js("window.navSearch = document.querySelector('[data-titlebar] input');void 0");
   await click("[data-collaboration-toggle]");
   await has("[data-new-task]");
@@ -177,14 +199,19 @@ async function test(win) {
   await click("[data-git-toggle]");
   await checkLayout("git");
   await has("[data-git-stage=staged]:enabled");
-  assert.equal(await js(find("[data-git-message]") + ".value"), "未完成的提交说明");
+  await has("[data-git-composer-toggle][aria-expanded=false]");
+  await has("[data-git-history-toggle][aria-expanded=false]");
+  await click("[data-git-composer-toggle]");
+  await click("[data-git-history-toggle]");
+  await has("[data-git-history]:not([hidden])");
+  assert.equal(await js(find("[data-git-message]") + ".value"), draft);
   assert.equal(await js("window.navSearch.isConnected"), true);
   await click("[data-settings-toggle]");
   await has("[data-settings-page]");
   await click("[data-git-toggle]");
   await wait(() => js("!document.querySelector('[data-settings-page]')"), "back to selected changes");
   await checkLayout("git");
-  assert.equal(await js(find("[data-git-message]") + ".value"), "未完成的提交说明");
+  assert.equal(await js(find("[data-git-message]") + ".value"), draft);
   await click("[data-git-group=working] [data-change=M]");
   await has("[data-git-stage=working]:enabled");
   assert.equal(await text("before"), staged);
@@ -197,11 +224,13 @@ async function test(win) {
   await click("[data-git-refresh]:enabled");
   await has("[data-git-stage=working]:enabled");
   assert.equal(await text("after"), latest);
-  const second = await commit("调整访谈范围和初稿日期");
+  const second = await commit(draft);
+  assert.equal(await inputHeight(), initialHeight);
   assert.equal(git("show", "HEAD:" + file), staged);
   assert.equal(readFileSync(start, "utf8"), latest);
   await click("[data-git-commit='" + initial + "']");
   await has("[data-git-group=commit] [data-change=A]");
+  assert.equal(await js(find("[data-record-text] p") + ".textContent"), "记录本周写作计划");
   await click("[data-git-commit='" + second + "']");
   await has("[data-git-group=commit] [data-change=M]");
   await has("[data-comparison] [data-diff-side=after]");
@@ -217,6 +246,22 @@ async function test(win) {
   );
   assert.equal(await js("document.querySelectorAll('[data-comparison] [data-chunk]').length"), 0);
   await shot("git-history");
+  assert.equal(await js(find("[data-record-text] p") + ".textContent"), draft);
+  await click("[data-record-toggle]");
+  await has("[data-record-toggle][aria-expanded=true]");
+  assert.equal(
+    await js(`(() => {
+    const e = document.querySelector("[data-record-text]");
+    e.scrollTop = e.scrollHeight;
+    return e.scrollTop > 0 && e.scrollWidth <= e.clientWidth + 1 &&
+      document.querySelector("[data-git-list]").clientHeight > e.clientHeight;
+  })()`),
+    true
+  );
+  await click("[data-record-toggle]");
+  await has("[data-record-toggle][aria-expanded=false]");
+  assert.equal(await js(find("[data-record-text]") + ".scrollTop"), 0);
+  assert.equal(await text("after"), staged);
   await checkLayout("git");
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
   await checkLayout("files");

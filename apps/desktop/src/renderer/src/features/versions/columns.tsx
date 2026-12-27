@@ -16,6 +16,7 @@ export function VersionColumns({
   action,
   timeline,
   filesTitle,
+  record,
   filesFooter,
   files,
   children
@@ -25,6 +26,7 @@ export function VersionColumns({
   action?: ReactNode;
   timeline: ReactNode;
   filesTitle: ReactNode;
+  record?: ReactNode;
   filesFooter?: ReactNode;
   files: ReactNode;
   children: ReactNode;
@@ -60,6 +62,7 @@ export function VersionColumns({
           >
             {filesTitle}
           </h2>
+          {record}
           <div
             className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
             data-review-list={kind === "review" || undefined}

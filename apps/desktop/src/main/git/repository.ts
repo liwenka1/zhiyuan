@@ -4,7 +4,16 @@ import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { GitAction, GitArea, GitCommit, GitComparison, GitFile, GitLog, GitState } from "@shared/git";
+import type {
+  GitAction,
+  GitArea,
+  GitCommit,
+  GitCommitDetails,
+  GitComparison,
+  GitFile,
+  GitLog,
+  GitState
+} from "@shared/git";
 
 const run = promisify(execFile);
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
@@ -215,9 +224,20 @@ export class WorkspaceGit {
     ]);
     return { parent, files: changedFiles(changes) };
   }
-  async files(hash: string) {
+  // Keep log pages lightweight. Read the original multiline message only for a selected commit.
+  async commitDetails(hash: string): Promise<GitCommitDetails> {
     await this.requireRoot();
-    return (await this.revision(hash)).files;
+    const { files } = await this.revision(hash);
+    const message = await this.text([
+      "log",
+      "-1",
+      "--no-show-signature",
+      "--no-notes",
+      "--format=format:%B",
+      hash,
+      "--"
+    ]);
+    return { hash, files, message };
   }
   // A preview can outlive a save or replacement made in another editor.
   private async worktreeKey(row: GitFile) {

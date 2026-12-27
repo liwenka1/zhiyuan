@@ -27,8 +27,8 @@ export function registerGitHandlers() {
     wrapIpcHandlerWithEvent(async (event, head: string, offset: number) => (await repo(event)).git.log(head, offset))
   );
   handleAppIpc(
-    "git:files",
-    wrapIpcHandlerWithEvent(async (event, hash: string) => (await repo(event)).git.files(hash))
+    "git:commit-details",
+    wrapIpcHandlerWithEvent(async (event, hash: string) => (await repo(event)).git.commitDetails(hash))
   );
   handleAppIpc(
     "git:compare",

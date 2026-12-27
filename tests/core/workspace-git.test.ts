@@ -51,7 +51,7 @@ describe("Local repository", () => {
     expect(readFileSync(path.join(root, file), "utf8")).toBe("草稿");
     await update("stage", file);
     const first = await commit("添加随笔");
-    expect(await repo.files(first)).toMatchObject([{ file, code: "A" }]);
+    expect((await repo.commitDetails(first)).files).toMatchObject([{ file, code: "A" }]);
     expect(await repo.compare(first, "commit", file)).toMatchObject({ before: null, after: "草稿" });
     write(file, "第二稿");
     await update("stage", file);
@@ -64,6 +64,28 @@ describe("Local repository", () => {
     expect((await repo.log(next, 1)).commits[0].hash).toBe(first);
     expect(git("show", "HEAD:" + file)).toBe("第二稿");
   });
+  it("keeps paged titles short and reads the full message of the selected revision", async () => {
+    const title = "重新整理旧码头的活动安排和沿河路线，保留所有访谈中的关键细节";
+    const message = title + "\n\n调整到场时间。\n\n" + "场地与路线".repeat(500) + "\n结束。";
+    write("活动.md", "摘要");
+    await update("stage", "活动.md");
+    const hash = await commit(message);
+    const [entry] = (await status()).commits;
+    expect(entry.subject).toBe(title);
+    expect(entry).not.toHaveProperty("message");
+    expect(await repo.commitDetails(hash)).toEqual({
+      hash,
+      message,
+      files: [{ file: "活动.md", area: "commit", code: "A" }]
+    });
+    git("commit", "--allow-empty", "-m", "只记录决定", "-m", "地点维持不变。");
+    expect(await repo.commitDetails((await status()).head)).toMatchObject({
+      message: "只记录决定\n\n地点维持不变。",
+      files: []
+    });
+    expect((await repo.commitDetails(hash)).message).toBe(message);
+  });
+
   it("treats file arguments literally, handles renames and never deletes the working copy when unstaging", async () => {
     const file = "-a [1].md",
       other = "-a 1.md";
@@ -74,7 +96,9 @@ describe("Local repository", () => {
     await commit("add");
     git("mv", "--", file, "移动.markdown");
     const rename = await commit("rename");
-    expect(await repo.files(rename)).toMatchObject([{ file: "移动.markdown", previous: file, code: "R" }]);
+    expect((await repo.commitDetails(rename)).files).toMatchObject([
+      { file: "移动.markdown", previous: file, code: "R" }
+    ]);
     expect(await repo.compare(rename, "commit", "移动.markdown")).toMatchObject({ before: "a", after: "a" });
     rmSync(path.join(root, "移动.markdown"));
     await update("stage", "移动.markdown");
@@ -97,7 +121,7 @@ describe("Local repository", () => {
     );
     await expect(commit("do not commit")).rejects.toThrow();
     await expect(repo.compare(null, "working", "../file")).rejects.toThrow();
-    await expect(repo.files("--help")).rejects.toThrow();
+    await expect(repo.commitDetails("--help")).rejects.toThrow();
     mkdirSync(path.join(root, "notes"));
     const child = new WorkspaceGit(path.join(root, "notes"));
     expect((await child.state()).kind).toBe("nested");
@@ -136,7 +160,7 @@ describe("Local repository", () => {
     git("commit", "-qm", "own");
     git("merge", "--no-ff", "-m", "join", "other");
     const { head } = await status();
-    expect(await repo.files(head)).toMatchObject([{ file, code: "M" }]);
+    expect((await repo.commitDetails(head)).files).toMatchObject([{ file, code: "M" }]);
     expect(await repo.compare(head, "commit", file)).toMatchObject({ before: "one", after: "two" });
     write(file, "three");
     git("commit", "-qam", "ours");

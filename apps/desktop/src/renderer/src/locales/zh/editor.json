@@ -1,6 +1,12 @@
 {
   "appName": "纸鸢",
+  "record": {
+    "expand": "展开完整说明",
+    "collapse": "收起说明"
+  },
   "git": {
+    "shortChanges": "更改",
+    "shortHistory": "历史",
     "refresh": "刷新仓库",
     "changes": "未提交的更改",
     "history": "提交历史",

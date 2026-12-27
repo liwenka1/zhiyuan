@@ -1,8 +1,14 @@
 {
   "appName": "ZhiYuan",
+  "record": {
+    "expand": "Show full description",
+    "collapse": "Collapse description"
+  },
   "git": {
+    "shortChanges": "Changes",
+    "shortHistory": "History",
     "refresh": "Refresh repository",
-    "changes": "Uncommitted changes",
+    "changes": "Local changes",
     "history": "Commit history",
     "noHistory": "No commits yet",
     "more": "Show more",
@@ -11,7 +17,7 @@
     "nested": "This folder belongs to a parent repository. Open the repository root to view commits.",
     "init": "Initialize repository",
     "blocked": "Resolve conflicts or unstage protected paths in Git before committing.",
-    "placeholder": "Commit message",
+    "placeholder": "Message",
     "commit": "Commit ({{count}})",
     "staged": "Staged",
     "working": "Unstaged",

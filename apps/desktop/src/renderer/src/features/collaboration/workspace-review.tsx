@@ -16,6 +16,7 @@ import { unwrapIpcResult } from "@/lib/ipc-utils";
 import { exportIpc } from "@/ipc";
 import { cn } from "@/lib/utils";
 import { Comparison } from "../versions/comparison";
+import { RecordSummary } from "../versions/record-summary";
 import { rowClass, activeClass, ChangeFile, VersionColumns } from "../versions/columns";
 
 type Props = {
@@ -225,6 +226,15 @@ export function ReviewWorkspace(props: Props) {
         : item?.state === "rejected" || item?.state === "undone"
           ? t(item.state)
           : t("saved");
+  function taskTitle(row: RevisionInfo) {
+    return (
+      row.goal ||
+      (row.action === "undo" || row.action === "restore"
+        ? t("version." + row.action) + " · " + row.file
+        : row.reason || row.file || t("reply"))
+    );
+  }
+  const liveTitle = props.description || session?.target || t("title");
   const changeVersion = (id: number) => {
     select(itemId);
     setCurrent(id);
@@ -248,6 +258,15 @@ export function ReviewWorkspace(props: Props) {
         )
       }
       filesTitle={t("results")}
+      record={
+        (selected || session) && (
+          <RecordSummary
+            key={selected?.id ?? activeId}
+            text={selected ? taskTitle(selected) : liveTitle}
+            detail={selected?.reason || item?.reason}
+          />
+        )
+      }
       filesFooter={
         session &&
         !selectedGroup && (
@@ -263,9 +282,7 @@ export function ReviewWorkspace(props: Props) {
               <h3 className={activeClass}>{t("currentTask")}</h3>
               <button type="button" className={rowClass} aria-current={!selected} onClick={() => returnToTask(0)}>
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-3 font-medium break-words">
-                    {props.description || session.target || t("title")}
-                  </span>
+                  <span className="line-clamp-2 font-medium wrap-anywhere">{liveTitle}</span>
                   <span className="text-muted-foreground mt-1 block text-xs">
                     {t("active", {
                       scope: t(session.scope),
@@ -317,12 +334,7 @@ export function ReviewWorkspace(props: Props) {
                 onClick={() => changeVersion(group.id)}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 font-medium break-words">
-                    {group.goal ||
-                      (group.action === "undo" || group.action === "restore"
-                        ? t("version." + group.action) + " · " + group.file
-                        : group.reason || group.file || t("reply"))}
-                  </span>
+                  <span className="line-clamp-2 font-medium wrap-anywhere">{taskTitle(group)}</span>
                   <span className="text-muted-foreground mt-0.5 flex items-center gap-1 text-xs">
                     <span className="truncate">
                       {new Date(group.created).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
@@ -386,9 +398,6 @@ export function ReviewWorkspace(props: Props) {
                 <h3 className="line-clamp-2 font-medium wrap-anywhere select-text" dir="auto">
                   {file || t("reply")}
                 </h3>
-                <p className="text-muted-foreground truncate text-xs">
-                  {item?.reason || version?.reason || version?.goal}
-                </p>
               </div>
               {item && view?.conflict && <span className="text-destructive text-xs">{t("overlap")}</span>}
               {item && <span className="text-muted-foreground text-xs">{t(item.state)}</span>}

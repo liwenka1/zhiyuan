@@ -11,6 +11,11 @@ export interface GitCommit {
   subject: string;
   time: number;
 }
+export interface GitCommitDetails {
+  hash: string;
+  message: string;
+  files: GitFile[];
+}
 export interface GitLog {
   commits: GitCommit[];
   more: boolean;

@@ -228,6 +228,15 @@ async function exercise(win) {
     const image = await web.capturePage();
     writeFileSync(path.join(process.env.ZHIYUAN_SHOTS, name + ".png"), image.toPNG());
   };
+  const setGoal = async (goal) => {
+    await js(
+      "(el=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el," +
+        JSON.stringify(goal) +
+        ");el.dispatchEvent(new Event('input',{bubbles:true}))})(" +
+        find("[data-note-goal]") +
+        ")"
+    );
+  };
   const create = async () => {
     handoff = "";
     await click("[data-start-task]");
@@ -320,13 +329,7 @@ async function exercise(win) {
   if (live) {
     const goal =
       "这是隔离笔记的集成测试。请使用已安装的纸鸢 MCP 工具查目录、搜索笔记、读取两份材料、核对链接；据此提交一篇名为调研结论.md 的短文草稿，引用两份原文（正文要有两条相对链接，提交的 sources 也要包含这两份资料的真实行引用），并提议把主张笔记中的先观察两天。改为先试用两天。最后核对审阅状态。不要执行终端命令或其他工具。";
-    await js(
-      "(el=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el," +
-        JSON.stringify(goal) +
-        ");el.dispatchEvent(new Event('input',{bubbles:true}))})(" +
-        find("[data-note-goal]") +
-        ")"
-    );
+    await setGoal(goal);
   }
   await shot("scope");
   const task = await create();
@@ -570,6 +573,9 @@ async function exercise(win) {
   await has("[data-workspace-mode=history]");
   await click("[data-new-task]");
   await click("[data-scope=workspace]");
+  const description = "整理访谈纪要。\n\n" + "记录时间、地点和下次的计划。".repeat(60) + "\n核对后保留原有结构。";
+  const explanation = "核对来源及下次走访时间。\n\n" + "相应更新文中的行程。".repeat(18) + "已核对。";
+  await setGoal(description);
   const ticket = await create();
   const catalog2 = await client(ticket, "catalog");
   assert.ok(catalog2.items.every((row) => !row.file.includes(".zhiyuan")));
@@ -579,9 +585,11 @@ async function exercise(win) {
     ref: focus.ref,
     version: focus.version,
     text: written,
-    reason: "核对来源及下次走访时间"
+    reason: explanation
   });
   await selectResult(1);
+  await has("[data-record-detail]");
+  assert.equal(await js(find("[data-record-detail]") + ".textContent"), explanation);
   // The navigation button resumes historical browsing. Opening the live task from
   // the current note should instead reveal the new suggestion.
   await click("[data-history-task='" + creation.groupId + "']");
@@ -621,6 +629,23 @@ async function exercise(win) {
   };
   const revertFirst = '[data-history-detail] button[data-chunk="0"]';
   await has(revertFirst);
+  assert.equal(await js(find("[data-record-text] p") + ".textContent"), description);
+  assert.equal(await js(find("[data-record-detail]") + ".textContent"), explanation);
+  await js("window.reviewDiff = document.querySelector('[data-history-detail] .snapshot-diff'); void 0");
+  await click("[data-record-toggle]");
+  await has("[data-record-toggle][aria-expanded=true]");
+  assert.equal(
+    await js(`(() => {
+    const el = document.querySelector("[data-record-text]");
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop > 0 && el.scrollWidth <= el.clientWidth + 1 &&
+      document.querySelector("[data-review-list]").clientHeight > el.clientHeight;
+  })()`),
+    true
+  );
+  await click("[data-record-toggle]");
+  await has("[data-record-toggle][aria-expanded=false]");
+  assert.equal(await js("window.reviewDiff.isConnected"), true);
   await shot("history");
   await click("[data-restore-before]");
   await has("[data-confirm-restore]");
