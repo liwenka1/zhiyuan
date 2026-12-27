@@ -99,7 +99,8 @@ export class NoteReview {
     private notify: () => void,
     private createFile?: (file: string, content: string, reason: string, origin?: string) => Promise<void>,
     private recordReply?: (text: string, reason: string, origin?: string) => void,
-    readonly groupId: string = randomUUID()
+    readonly groupId: string = randomUUID(),
+    private readonly projectName?: string
   ) {}
   add(file: string, raw: string) {
     this.bytes += Buffer.byteLength(raw);
@@ -153,6 +154,7 @@ export class NoteReview {
       if (method === "catalog")
         return {
           scope: "project",
+          projectName: this.projectName,
           count: this.share.ids.length,
           includeNewFiles: this.share.includeNewFiles === true,
           items: this.share.ids.slice(offset, offset + 50).map((file) => ({ file })),

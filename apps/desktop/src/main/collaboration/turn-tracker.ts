@@ -3,7 +3,16 @@ import { realpath } from "node:fs/promises";
 import type { ShareNotes, ReviewSession, ConversationLine, Conversation } from "@shared/collaboration";
 import { NoteHistory, activity, recording, type Activity } from "./history";
 import { ProjectEvidence } from "./project-evidence";
-import { lookup, snapshot, withClient, isInvocation, redact, type Invocation, type Item } from "./codex-client";
+import {
+  lookup,
+  snapshot,
+  withClient,
+  isInvocation,
+  redact,
+  userText,
+  type Invocation,
+  type Item
+} from "./codex-client";
 import { requireInput } from "./notebook";
 import type { NoteReview } from "./review";
 import { Conversations } from "./conversations";
@@ -18,6 +27,7 @@ interface Watching {
   attempts: number;
   failures: number;
   done: boolean;
+  pending: number;
 }
 
 async function commitReceipts(items: Item[], root: string, files: string[], valid: () => boolean) {
@@ -26,7 +36,7 @@ async function commitReceipts(items: Item[], root: string, files: string[], vali
     if (
       item.type !== "commandExecution" ||
       item.status !== "completed" ||
-      !/(?:^|[;&|\n]\s*)git\s+commit(?:\s|$)/m.test(item.command)
+      !/(?:^|[;&|\n]\s*|(?:^|\s)-[a-z]*c\s+['"])git\s+commit(?:\s|$)/m.test(item.command)
     )
       continue;
     for (const hit of (item.aggregatedOutput ?? "").matchAll(/^\[[^\]\n]+ ([a-f0-9]{7,64})\] /gm)) hashes.add(hit[1]);
@@ -48,6 +58,7 @@ export class TurnTracker {
   private readonly history: NoteHistory;
   private readonly tasks = new Map<string, Activity>();
   private closed = false;
+  private readonly additions = new Set<string>();
   constructor(
     private root: string,
     private share: ShareNotes,
@@ -83,18 +94,29 @@ export class TurnTracker {
       requireInput(this.turns.size < 200 && [...this.turns.values()].filter((w) => !w.done).length < 8);
       const task: Activity = { ...activity(this.share), origin: "unverified", recording: true };
       if (this.share.scope === "project") task.sources = [];
-      watch = { ref: origin, task, calls: new Map(), attempts: 0, failures: 0, done: false };
+      watch = { ref: origin, task, calls: new Map(), attempts: 0, failures: 0, done: false, pending: 0 };
       this.turns.set(key, watch);
       this.tasks.set(task.groupId, task);
       recording.add(task.groupId);
     }
     requireInput(!watch.done);
-    const result = await this.review.call(method, args, watch.task.groupId);
-    watch.calls.set(origin.callId, "zhiyuan_" + method);
+    watch.pending++;
+    let result: unknown;
+    try {
+      result = await this.review.call(method, args, watch.task.groupId);
+      watch.calls.set(origin.callId, "zhiyuan_" + method);
+    } finally {
+      watch.pending--;
+      if (!watch.pending && !watch.calls.size) {
+        this.finish(watch);
+        this.turns.delete(key);
+        this.tasks.delete(watch.task.groupId);
+      }
+    }
     if (this.share.scope === "project") {
       watch.baseline ??= ProjectEvidence.capture(
         this.root,
-        this.share.ids,
+        [...this.share.ids, ...this.additions],
         this.share.includeNewFiles === true,
         this.valid
       ).catch(() => null);
@@ -183,10 +205,12 @@ export class TurnTracker {
       if (this.closed || !this.valid()) return;
       const prompt = turn.items.find((item) => item.type === "userMessage");
       const title = redact(
-        prompt?.content
-          .filter((c) => c.type === "text")
-          .map((c) => c.text)
-          .join(" ") ?? ""
+        userText(
+          prompt?.content
+            .filter((c) => c.type === "text")
+            .map((c) => c.text)
+            .join(" ") ?? ""
+        )
       ).trim();
       const requested = title.includes("$zhiyuan-notes") ? this.share.goal : title;
       // Keep a reusable title for review without copying conversation text into the project.
@@ -195,16 +219,19 @@ export class TurnTracker {
       task.commits = commits;
       task.omitted = omitted;
       const stored = await this.store
-        .save({
-          groupId: task.groupId,
-          threadId: watch.ref.threadId,
-          turnId: watch.ref.turnId,
-          title: (this.share.saveConversation ? requested || task.goal : task.goal).slice(0, 3000),
-          starred: false,
-          created: Date.now(),
-          messages,
-          snapshot: state
-        })
+        .save(
+          {
+            groupId: task.groupId,
+            threadId: watch.ref.threadId,
+            turnId: watch.ref.turnId,
+            title: (this.share.saveConversation ? requested || task.goal : task.goal).slice(0, 3000),
+            starred: false,
+            created: Date.now(),
+            messages,
+            snapshot: state
+          },
+          () => !this.closed && this.valid()
+        )
         .then(
           () => true,
           () => false
@@ -213,6 +240,12 @@ export class TurnTracker {
       if (!stored) task.origin = "unverified";
       this.finish(watch);
       const written = this.history.finish(task, changes);
+      if (this.share.includeNewFiles) {
+        for (const change of changes) {
+          if (change.after === null) this.additions.delete(change.file);
+          else if (change.before === null && !this.share.ids.includes(change.file)) this.additions.add(change.file);
+        }
+      }
       this.signal(
         !stored || state === "missing" ? "incomplete" : omitted ? "uncertain" : written ? "complete" : "unchanged"
       );

@@ -50,8 +50,14 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     }
     return archive;
   }
-  function local(workspace: string) {
-    return new Conversations(app.getPath("userData"), workspace);
+  const conversations = new WeakMap<NoteHistory, Conversations>();
+  function local(history: NoteHistory) {
+    let store = conversations.get(history);
+    if (!store) {
+      store = new Conversations(app.getPath("userData"), history.workspace);
+      conversations.set(history, store);
+    }
+    return store;
   }
   async function saveVersion(
     event: Electron.IpcMainInvokeEvent,
@@ -111,15 +117,25 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     "collaboration:history",
     wrapIpcHandlerWithEvent(async (event, before?: number, query?: string) => {
       const history = browse(event);
-      const matched = query?.trim() ? await local(history.workspace).list(query) : [];
-      return history.list(before, query, new Set(matched.map((row) => row.groupId)));
+      const store = local(history);
+      const matched = query?.trim() ? await store.list(query) : [];
+      const page = history.list(before, query, new Set(matched.map((row) => row.groupId)));
+      const ids = new Set(page.items.filter((row) => row.origin === "codex").map((row) => row.groupId));
+      if (ids.size) {
+        const titles = new Map((await store.list("", ids)).map((row) => [row.groupId, row.title]));
+        for (const row of page.items) row.goal = titles.get(row.groupId) || row.goal;
+      }
+      requireInput(browse(event) === history);
+      return page;
     })
   );
   handleAppIpc(
     "collaboration:conversations",
     wrapIpcHandlerWithEvent(async (event, query: string) => {
-      const { workspacePath } = getCallerWorkspaceScope(event);
-      return local(workspacePath).list(query);
+      const history = browse(event);
+      const entries = await local(history).list(query);
+      requireInput(browse(event) === history);
+      return entries;
     })
   );
   handleAppIpc(
@@ -130,7 +146,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         const scope = getCallerWorkspaceScope(event);
         return scope.workspacePath === workspacePath && scope.workspaceRevision === workspaceRevision;
       };
-      return local(workspacePath).act(
+      return local(browse(event)).act(
         groupId,
         action,
         async (id) => {
@@ -248,6 +264,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
           }),
         (text, reason, origin) => {
           requireInput(valid());
+          // Project replies stay in the live inbox. Free text must not create portable project history.
+          if (request.scope === "project") return;
           const history = new NoteHistory(workspacePath);
           history
             .begin(origin ? tracker.group(origin) : group, {
@@ -259,9 +277,10 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
             })
             .commit(null);
         },
-        group.groupId
+        group.groupId,
+        path.basename(workspacePath)
       );
-      const tracker = new TurnTracker(workspacePath, request, review, local(workspacePath), valid, () =>
+      const tracker = new TurnTracker(workspacePath, request, review, local(browse(event)), valid, () =>
         sender.send("collaboration:changed")
       );
       let disconnect: (() => void) | undefined;

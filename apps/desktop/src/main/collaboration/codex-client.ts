@@ -63,11 +63,15 @@ function executable() {
 // Short lived, local stdio only. No login, account, model or turn/start calls.
 // Do not run commands from the workspace, user settings or saved conversations.
 export async function withClient<T>(fn: (request: Request) => Promise<T>, deleted?: (id: string) => void) {
-  const child = spawn(executable(), ["app-server", "--stdio"], {
-    cwd: homedir(),
-    stdio: ["pipe", "pipe", "ignore"],
-    windowsHide: true
-  });
+  const child = spawn(
+    executable(),
+    ["app-server", "--stdio", "-c", "analytics.enabled=false", "-c", "check_for_update_on_startup=false"],
+    {
+      cwd: homedir(),
+      stdio: ["pipe", "pipe", "ignore"],
+      windowsHide: true
+    }
+  );
   const lines = createInterface({ input: child.stdout });
   let index = 0;
   let pending: { id: number; resolve: (v: unknown) => void; reject: (e: Error) => void } | undefined;
@@ -150,7 +154,16 @@ export function redact(text: string) {
   return text
     .replace(/\b[a-f0-9]{48}\b/gi, "[redacted]")
     .replace(/\b(?:sk-|ghp_|github_pat_|xox[baprs]-)[\w-]{16,}/g, "[redacted]")
-    .replace(/(\b(?:bearer|password|api[_-]?key|access[_-]?token)\s*[:=]?\s+)\S+/gi, "$1[redacted]");
+    .replace(
+      /(\b(?:bearer|password|api[_-]?key|access[_-]?token)(?:\s*[:=]\s*|\s+))(?:"[^"\n]*"|'[^'\n]*'|\S+)/gi,
+      "$1[redacted]"
+    );
+}
+
+// The desktop-generated envelope contains a temporary key and routing instructions,
+// neither of which belongs in the user's archived request or in a new chat.
+export function userText(text: string) {
+  return text.replace(/^\$zhiyuan-notes (?:纸鸢协作任务|Zhiyuan task) [a-f0-9]{48}\r?\n[^\n]*\r?\n\r?\n/, "");
 }
 
 // Iterate only towards earlier messages. Never record commands, tool output, hidden
@@ -168,10 +181,12 @@ export async function snapshot(request: Request, found: NonNullable<Awaited<Retu
         if (item.type === "userMessage" && item.content.some((c) => c.type !== "text")) partial = true;
         const raw =
           item.type === "userMessage"
-            ? item.content
-                .filter((c) => c.type === "text")
-                .map((c) => c.text)
-                .join("\n")
+            ? userText(
+                item.content
+                  .filter((c) => c.type === "text")
+                  .map((c) => c.text)
+                  .join("\n")
+              )
             : item.text;
         if (!raw) continue;
         const text = redact(raw);
@@ -216,6 +231,14 @@ export async function fork(request: Request, key: TurnKey, workspace: string) {
     excludeTurns: true
   });
   requireInput(validId(thread.id) && thread.id !== key.threadId);
+  // Never open a branch with later context if the client ignored the boundary.
+  const branch = await request<Page>("thread/turns/list", {
+    threadId: thread.id,
+    sortDirection: "desc",
+    itemsView: "full",
+    limit: 1
+  });
+  requireInput(branch.data[0]?.id === key.turnId && branch.data[0].status === "completed");
   return thread.id;
 }
 export async function fromSnapshot(request: Request, messages: ConversationLine[], workspace: string) {

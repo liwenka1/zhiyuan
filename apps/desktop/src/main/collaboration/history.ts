@@ -88,7 +88,9 @@ function readTask(directory: string, groupId: string): Task {
         typeof entry.file === "string" &&
         typeof entry.reason === "string" &&
         ["create", "edit", "undo", "restore", "reply"].includes(entry.action) &&
-        [entry.before, entry.after].every((name) => name === null || objectName.test(name))
+        [entry.before, entry.after].every(
+          (name) => name === null || (typeof name === "string" && objectName.test(name))
+        )
     );
   }
   return data;
