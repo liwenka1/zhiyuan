@@ -198,9 +198,33 @@ async function test(win) {
   await click("[data-git-toggle]");
   await wait(draft + "?.checkVisibility()");
   assert.ok(await js(draft + ".value==='未提交的草稿'"));
-  await click(".terminal-panel__list-item:last-child");
+  await click("[data-terminal-tab]:last-child .terminal-panel__list-item");
   await wait(focused + " && document.activeElement!==window.firstShell");
   await shot("git");
+  assert.equal(await js("document.querySelectorAll('#workspace-terminal button button').length"), 0);
+  const second = "[data-terminal-tab]:last-child ";
+  await click(second + "[data-terminal-rename]");
+  await wait("document.activeElement?.matches('[role=dialog] input')");
+  await js("document.activeElement.select()");
+  const name = "测试环境运行检查与构建".repeat(4);
+  await send("Input.insertText", { text: name });
+  await press("Enter", "Enter", 13);
+  await wait(q("[data-terminal-name]") + ".textContent === " + JSON.stringify(name));
+  await shot("terminal-long-name");
+  const overflowing =
+    await js(`[...document.querySelectorAll("#workspace-terminal, .terminal-panel__list [data-slot=scroll-area-viewport], [data-terminal-tab]")]
+    .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>[e.id || e.dataset.slot || 'tab', e.clientWidth, e.scrollWidth])`);
+  assert.deepEqual(overflowing, []);
+  await click(".terminal-panel__list-item");
+  await wait("document.activeElement===window.firstShell");
+  await click(second + "[data-terminal-close]");
+  await wait("!" + q("[data-terminal-tab]"));
+  assert.ok(
+    await js(
+      "window.firstShell.isConnected && " + q("[data-terminal-name]") + ".textContent !== " + JSON.stringify(name)
+    )
+  );
+  await js("window.firstShell.focus()");
   await drag((await js(term + ".clientHeight")) - 12);
   await closed();
   await click("[data-files-toggle]");

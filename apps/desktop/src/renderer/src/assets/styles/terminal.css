@@ -18,6 +18,8 @@
 }
 
 .terminal-panel__list-inner {
+  /* Size the list to its pane, even when a session name has no break points. */
+  contain: inline-size;
   display: flex;
   flex-direction: column;
   gap: 4px;

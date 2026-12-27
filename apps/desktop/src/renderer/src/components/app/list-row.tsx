@@ -44,7 +44,7 @@ const ListRow = React.forwardRef<HTMLButtonElement, ListRowProps>(function ListR
       ref={ref}
       type={type}
       className={cn(
-        "group relative flex w-full min-w-0 cursor-pointer appearance-none justify-start gap-2 overflow-hidden rounded-md px-3 py-2 text-left text-sm transition-colors outline-none",
+        "group focus-visible:ring-ring/60 relative flex w-full min-w-0 cursor-pointer appearance-none justify-start gap-2 overflow-hidden rounded-md px-3 py-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset",
         align === "start" ? "items-start" : "items-center",
         selected ? "text-foreground" : muted ? "text-muted-foreground" : "text-foreground",
         className

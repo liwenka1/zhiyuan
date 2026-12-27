@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, X } from "lucide-react";
+import { Pencil, Plus, SquareTerminal, X } from "lucide-react";
 import { ListRow } from "@/components/app/list-row";
 import { InputDialog } from "@/components/input-dialog";
 import { IconButton } from "@/components/ui/button";
@@ -22,10 +22,7 @@ export function TerminalPanel({ open }: { open: boolean }) {
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
   const hasSessionList = sessions.length >= 2;
 
-  const activeSessionIdSafe = useMemo(() => {
-    if (sessions.length === 0) return "";
-    return sessions.some((session) => session.id === activeSessionId) ? activeSessionId : (sessions[0]?.id ?? "");
-  }, [activeSessionId, sessions]);
+  const activeSession = sessions.find((session) => session.id === activeSessionId) ?? sessions[0];
   const renamingSession = useMemo(
     () => sessions.find((session) => session.id === renamingSessionId) ?? null,
     [renamingSessionId, sessions]
@@ -82,8 +79,12 @@ export function TerminalPanel({ open }: { open: boolean }) {
         if (event.key === "Escape") event.stopPropagation();
       }}
     >
-      <div className="bg-background text-muted-foreground flex items-center justify-between px-3 py-1 text-xs">
-        <div className="flex flex-1 items-center justify-end gap-1">
+      <div className="bg-background text-muted-foreground flex items-center gap-2 px-2 py-1 text-xs">
+        <SquareTerminal aria-hidden className="size-3.5 shrink-0" />
+        <span data-terminal-name className="mr-auto truncate font-sans font-medium">
+          {sessionName(activeSession)}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
           <IconButton data-terminal-new aria-label={t("terminal.new")} size="icon-compact" onClick={handleAddTerminal}>
             <Plus className="size-3.5" />
           </IconButton>
@@ -105,7 +106,7 @@ export function TerminalPanel({ open }: { open: boolean }) {
                 <TerminalSessionView
                   key={session.id}
                   sessionId={session.id}
-                  isActive={open && session.id === activeSessionIdSafe}
+                  isActive={open && session === activeSession}
                 />
               ))}
             </div>
@@ -122,7 +123,7 @@ export function TerminalPanel({ open }: { open: boolean }) {
           <ResizablePanel
             id="terminal-list"
             defaultSize={hasSessionList ? "22%" : "0%"}
-            minSize={hasSessionList ? "14%" : "0%"}
+            minSize={hasSessionList ? "112px" : "0%"}
             maxSize="40%"
             collapsible={!hasSessionList}
             collapsedSize="0%"
@@ -131,48 +132,38 @@ export function TerminalPanel({ open }: { open: boolean }) {
               <ScrollArea className="terminal-panel__list h-full">
                 <div className="terminal-panel__list-inner">
                   {sessions.map((session) => (
-                    <ListRow
-                      key={session.id}
-                      selected={session.id === activeSessionIdSafe}
-                      muted={session.id !== activeSessionIdSafe}
-                      className={cn(
-                        "terminal-panel__list-item h-8 px-2 py-1.5",
-                        session.id === activeSessionIdSafe && "is-active"
-                      )}
-                      onClick={() => handleActivateSession(session.id)}
-                      label={sessionName(session)}
-                      labelClassName="text-xs font-medium"
-                      trailing={
-                        <div className="flex items-center gap-0.5">
-                          <IconButton
-                            aria-label={t("terminal.renameSession", { name: sessionName(session) })}
-                            size="icon-compact"
-                            className={cn(
-                              "text-muted-foreground hover:text-foreground h-5 w-5 bg-transparent opacity-0 transition-opacity group-hover:opacity-100 hover:bg-transparent focus-visible:opacity-100 aria-expanded:bg-transparent dark:hover:bg-transparent"
-                            )}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setRenamingSessionId(session.id);
-                            }}
-                          >
-                            <Pencil className="size-3" />
-                          </IconButton>
-                          <IconButton
-                            aria-label={t("terminal.closeSession", { name: sessionName(session) })}
-                            size="icon-compact"
-                            className={cn(
-                              "text-muted-foreground hover:text-foreground h-5 w-5 bg-transparent opacity-0 transition-opacity group-hover:opacity-100 hover:bg-transparent focus-visible:opacity-100 aria-expanded:bg-transparent dark:hover:bg-transparent"
-                            )}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleRemoveSession(session.id);
-                            }}
-                          >
-                            <X className="size-3" />
-                          </IconButton>
-                        </div>
-                      }
-                    />
+                    <div key={session.id} data-terminal-tab className="group/session relative min-w-0">
+                      <ListRow
+                        selected={session === activeSession}
+                        aria-pressed={session === activeSession}
+                        className={cn(
+                          "terminal-panel__list-item h-8 px-2 py-1.5 group-focus-within/session:pr-14 group-hover/session:pr-14",
+                          session === activeSession && "is-active"
+                        )}
+                        onClick={() => handleActivateSession(session.id)}
+                        label={sessionName(session)}
+                        labelClassName="text-xs font-medium"
+                      />
+                      <div className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 group-focus-within/session:pointer-events-auto group-focus-within/session:opacity-100 group-hover/session:pointer-events-auto group-hover/session:opacity-100">
+                        <IconButton
+                          data-terminal-rename
+                          aria-label={t("terminal.renameSession", { name: sessionName(session) })}
+                          size="icon-xs"
+                          onClick={() => setRenamingSessionId(session.id)}
+                        >
+                          <Pencil />
+                        </IconButton>
+                        <IconButton
+                          data-terminal-close
+                          aria-label={t("terminal.closeSession", { name: sessionName(session) })}
+                          size="icon-xs"
+                          className="hover:text-destructive"
+                          onClick={() => handleRemoveSession(session.id)}
+                        >
+                          <X />
+                        </IconButton>
+                      </div>
+                    </div>
                   ))}
                 </div>
               </ScrollArea>
