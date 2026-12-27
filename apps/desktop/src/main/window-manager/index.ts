@@ -136,8 +136,9 @@ class WindowManager {
 
     // 等待 renderer flush 完待保存内容；无响应时解除关闭拦截，避免未保存内容被强制销毁。
     win.on("close", (event) => {
-      // 未绑定工作区没有笔记需要落盘；renderer 启动失败或欢迎页也必须能够关闭。
-      if (!this.windows.get(win.id)?.workspacePath) return;
+      // 恢复路径在创建窗口时就有，首次扫描成功后才可能有可编辑的笔记。
+      // 提前发送保存请求会丢失在页面加载阶段，导致退出一直等不到确认。
+      if (!this.windows.get(win.id)?.scannedWorkspacePath) return;
       if (this.closeAttempts.isPending(win.id)) {
         event.preventDefault();
         return;
@@ -170,6 +171,10 @@ class WindowManager {
     });
 
     win.webContents.on("will-navigate", (event) => {
+      // Vite may need to reload its exact entry after re-optimizing dependencies.
+      // Once an editor can hold changes, keep blocking page-initiated navigation.
+      const entry = this.windows.get(win.id);
+      if (devRendererUrl && entry && !entry.scannedWorkspacePath && event.url === entry.rendererUrl) return;
       event.preventDefault();
     });
 
@@ -234,7 +239,7 @@ class WindowManager {
 
   deferQuit(event: Pick<Electron.Event, "preventDefault">): void {
     const entries = this.getAllEntries();
-    if (!entries.some((entry) => entry.workspacePath)) return;
+    if (!entries.some((entry) => entry.scannedWorkspacePath)) return;
     // Electron forgets a native quit if a window cancels its close event for the async save handshake.
     event.preventDefault();
     this.quitRequested = true;

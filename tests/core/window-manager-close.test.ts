@@ -29,7 +29,13 @@ vi.mock("electron", async () => {
     screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1280, height: 800 } }) }
   };
 });
-vi.mock("@electron-toolkit/utils", () => ({ is: { dev: false } }));
+vi.mock("@electron-toolkit/utils", () => ({
+  is: {
+    get dev() {
+      return false;
+    }
+  }
+}));
 vi.mock("../../apps/desktop/src/main/theme", () => ({
   themeManager: { getSnapshot: () => ({ theme: "light", surface: { preset: "neutral" } }) }
 }));
@@ -37,15 +43,24 @@ vi.mock("../../apps/desktop/src/main/config", () => ({ configManager: { addRecen
 vi.mock("../../apps/desktop/src/main/file-watcher", () => ({ fileWatcherManager: { stopWatching: vi.fn() } }));
 vi.mock("../../apps/desktop/src/main/diagnostics", () => ({ recordDiagnostic: vi.fn() }));
 
+import { is } from "@electron-toolkit/utils";
 import { windowManager } from "../../apps/desktop/src/main/window-manager";
 import { findOpenTargetWindow } from "../../apps/desktop/src/main/external-open";
 import { resolveMarkdownOpenTarget } from "../../apps/desktop/src/main/workspace/open-target";
+
+function createScannedWindow(workspace: string) {
+  const win = windowManager.createWindow(workspace);
+  windowManager.setWorkspacePath(win.id, workspace);
+  return win;
+}
 
 describe("managed windows", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     for (const entry of windowManager.getAllEntries()) entry.window.emit("closed");
     windowManager.takeQuitRequest();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     vi.clearAllTimers();
     vi.useRealTimers();
   });
@@ -132,8 +147,51 @@ describe("managed windows", () => {
     expect(win.webContents.send).not.toHaveBeenCalled();
   });
 
+  it("closes a restored workspace before the first scan without waiting for an absent editor", () => {
+    const win = windowManager.createWindow("/restoring");
+    const event = { preventDefault: vi.fn() };
+    windowManager.deferQuit(event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    win.close();
+    expect(win.webContents.send).not.toHaveBeenCalled();
+    expect(win.destroy).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not make an active editor wait for a second window that is still starting", () => {
+    const active = createScannedWindow("/editing");
+    const loading = windowManager.createWindow("/loading");
+    windowManager.deferQuit({ preventDefault: vi.fn() });
+    expect(loading.destroy).toHaveBeenCalledOnce();
+    expect(loading.webContents.send).not.toHaveBeenCalled();
+    expect(active.destroy).not.toHaveBeenCalled();
+    expect(active.webContents.send).toHaveBeenCalledWith("window:prepare-close", 1);
+    windowManager.allowClose(active.id, 1);
+    expect(windowManager.getWindowCount()).toBe(0);
+    expect(windowManager.takeQuitRequest()).toBe(true);
+  });
+
+  it("allows only an exact development entry reload while starting up", () => {
+    const url = "http://localhost:5173/";
+    vi.stubEnv("ELECTRON_RENDERER_URL", url);
+    const dev = vi.spyOn(is, "dev", "get").mockReturnValue(true);
+    const win = windowManager.createWindow("/restoring");
+    const guard = (target: string) => {
+      const event = { url: target, preventDefault: vi.fn() };
+      win.webContents.emit("will-navigate", event);
+      return event.preventDefault;
+    };
+    expect(guard(url)).not.toHaveBeenCalled();
+    for (const target of [url + "arbitrary.html", url + "?other", "http://localhost:9999/", "https://example.org/"]) {
+      expect(guard(target)).toHaveBeenCalledOnce();
+    }
+    windowManager.setWorkspacePath(win.id, "/restoring");
+    expect(guard(url)).toHaveBeenCalledOnce();
+    dev.mockRestore();
+  });
+
   it("still intercepts workspace close while waiting for note saves", () => {
-    const win = windowManager.createWindow("/workspace");
+    const win = createScannedWindow("/workspace");
     const event = { preventDefault: vi.fn() };
     win.emit("close", event);
     expect(event.preventDefault).toHaveBeenCalledOnce();
@@ -141,8 +199,8 @@ describe("managed windows", () => {
   });
 
   it("retains an explicit quit across all renderer save handshakes", () => {
-    const first = windowManager.createWindow("/workspace-first");
-    const second = windowManager.createWindow("/workspace-second");
+    const first = createScannedWindow("/workspace-first");
+    const second = createScannedWindow("/workspace-second");
     const welcome = windowManager.createWindow();
     const event = { preventDefault: vi.fn() };
 
@@ -161,7 +219,7 @@ describe("managed windows", () => {
   });
 
   it("cancels the quit request when a renderer does not acknowledge the save", () => {
-    const win = windowManager.createWindow("/workspace");
+    const win = createScannedWindow("/workspace");
     windowManager.deferQuit({ preventDefault: vi.fn() });
 
     vi.runAllTimers();
@@ -172,11 +230,11 @@ describe("managed windows", () => {
   });
 
   it("includes a workspace opened during shutdown in the next quit request", () => {
-    const original = windowManager.createWindow("/workspace-original");
+    const original = createScannedWindow("/workspace-original");
     const event = { preventDefault: vi.fn() };
     windowManager.deferQuit(event);
 
-    const added = windowManager.createWindow("/workspace-new");
+    const added = createScannedWindow("/workspace-new");
     windowManager.deferQuit(event);
 
     expect(event.preventDefault).toHaveBeenCalledTimes(2);

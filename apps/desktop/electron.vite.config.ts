@@ -41,8 +41,20 @@ export default defineConfig({
   },
   renderer: {
     worker: { format: "es" },
-    // Discover worker-only imports up front so opening a workbook doesn't trigger a dev reload.
-    optimizeDeps: { include: ["papaparse", "@e965/xlsx", "fflate", "officeparser/slim", "office-oxide-wasm/web"] },
+    // Pre-bundle shared editor modules and worker-only imports before the first renderer request.
+    // Discovering them during startup otherwise invalidates the module graph mid-load.
+    optimizeDeps: {
+      include: [
+        "react/compiler-runtime",
+        "@codemirror/commands",
+        "@codemirror/merge",
+        "papaparse",
+        "@e965/xlsx",
+        "fflate",
+        "officeparser/slim",
+        "office-oxide-wasm/web"
+      ]
+    },
     build: {
       // Keep fonts as separate files so they can load under the renderer's CSP.
       assetsInlineLimit: (filePath) => (/\.(woff2?|ttf)$/i.test(filePath) ? false : undefined)

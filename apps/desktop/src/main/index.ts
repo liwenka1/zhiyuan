@@ -250,7 +250,9 @@ app.whenReady().then(() => {
 app.on("before-quit", (event) => windowManager.deferQuit(event));
 app.on("window-all-closed", () => {
   const quitRequested = windowManager.takeQuitRequest();
-  if (process.platform !== "darwin" || quitRequested) {
+  // In development the last window owns the local server and the single-instance lock.
+  const development = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL;
+  if (process.platform !== "darwin" || quitRequested || development) {
     app.quit();
   }
 });
