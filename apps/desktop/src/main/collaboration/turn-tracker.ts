@@ -194,6 +194,13 @@ export class TurnTracker {
         correctProject && project
           ? await project.verify(patches, this.valid)
           : { changes: [], omitted: this.share.scope === "project" ? patches.length : 0 };
+      // A read-only project turn has no future review target. Without opt-in, do
+      // not retain even a hidden mapping to its conversation on this device.
+      if (this.share.scope === "project" && !changes.length && !this.share.saveConversation) {
+        this.finish(watch);
+        this.signal(!correctProject ? "unavailable" : omitted ? "uncertain" : "unchanged");
+        return;
+      }
       const commits = changes.length
         ? await commitReceipts(
             turn.items,
@@ -246,9 +253,10 @@ export class TurnTracker {
           else if (change.before === null && !this.share.ids.includes(change.file)) this.additions.add(change.file);
         }
       }
-      this.signal(
-        !stored || state === "missing" ? "incomplete" : omitted ? "uncertain" : written ? "complete" : "unchanged"
-      );
+      if (!stored || state === "missing") this.signal("incomplete");
+      else if (this.share.scope === "project" && !correctProject) this.signal("unavailable");
+      else if (omitted) this.signal("uncertain");
+      else this.signal(written ? "complete" : "unchanged");
     } catch {
       if (this.closed) return;
       if (!watch.done && ++watch.failures < 4) {

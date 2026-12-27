@@ -403,3 +403,17 @@ it("refuses to open a fork if the new thread also contains a later turn", async 
   await expect(store.act(id, "fork", open, yes, incompatible)).rejects.toThrow();
   expect(open).not.toHaveBeenCalled();
 });
+it("does not leave even a private conversation link for read-only project turns without opt-in", async () => {
+  const key = ref(),
+    options = { ...share, saveConversation: false };
+  const review = new NoteReview(options, vi.fn());
+  const { client } = mockClient(key, [turn(key.turnId, [user("question"), call(review.task), message("answer")])]);
+  const tracker = new TurnTracker(root, options, review, store, yes, vi.fn(), client);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await tracker.dispatch("catalog", {}, key);
+  await vi.advanceTimersByTimeAsync(1050);
+  await vi.waitFor(() => expect(review.tracking).toBe("unchanged"));
+  expect(existsSync(path.join(dir, "local"))).toBe(false);
+  expect(existsSync(path.join(root, ".zhiyuan"))).toBe(false);
+  tracker.close();
+});
