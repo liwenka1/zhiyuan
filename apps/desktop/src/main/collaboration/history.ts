@@ -10,6 +10,10 @@ export interface Activity {
   groupId: string;
   goal: string;
   sources: string[];
+  origin?: RevisionInfo["origin"];
+  commits?: string[];
+  omitted?: number;
+  recording?: boolean;
 }
 
 // The authorization key is never copied into task metadata. Changed files have full local snapshots.
@@ -23,7 +27,7 @@ export function fileIdentity(file: string) {
   return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
 }
 
-type Entry = Pick<RevisionInfo, "file" | "reason" | "action"> & Pick<Revision, "before" | "after">;
+export type Entry = Pick<RevisionInfo, "file" | "reason" | "action"> & Pick<Revision, "before" | "after">;
 interface Change extends Entry {
   id: number;
   created: number;
@@ -40,6 +44,7 @@ const objectName = /^[a-f0-9]{64}$/;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const limit = 8 * 1024 * 1024;
 let lastId = 0;
+export const recording = new Set<string>();
 
 function ensureDirectory(root: string, segments: string[], create = false) {
   let directory = root;
@@ -70,6 +75,9 @@ function readTask(directory: string, groupId: string): Task {
       typeof data.goal === "string" &&
       Array.isArray(data.sources) &&
       data.sources.every((s) => typeof s === "string") &&
+      (!data.commits ||
+        (Array.isArray(data.commits) &&
+          data.commits.every((c) => typeof c === "string" && /^[a-f0-9]{40,64}$/.test(c)))) &&
       Array.isArray(data.changes)
   );
   for (const entry of data.changes) {
@@ -151,15 +159,19 @@ export class NoteHistory {
       groupId: task.groupId,
       goal: task.goal,
       sourceCount: task.sources.length,
+      origin: task.origin,
+      commits: task.commits,
+      omitted: task.omitted,
       added: change.before === null,
       removed: change.after === null
     };
   }
-  list(beforeId = Number.MAX_SAFE_INTEGER, query = "") {
+  list(beforeId = Number.MAX_SAFE_INTEGER, query = "", matches = new Set<string>()) {
     requireInput(Number.isSafeInteger(beforeId) && beforeId > 0 && typeof query === "string" && query.length <= 3000);
     // Group before paging. A task may span multiple writes interleaved with another window.
     const groups = new Map<string, RevisionInfo[]>();
     for (const { task, change } of this.entries()) {
+      if ((task.recording && recording.has(task.groupId)) || change.before === change.after) continue;
       let rows = groups.get(task.groupId);
       if (!rows) {
         rows = [];
@@ -171,7 +183,10 @@ export class NoteHistory {
     const tasks = Array.from(groups.values()).filter(
       (rows) =>
         rows[0].id < beforeId &&
+        rows.some((row) => !!row.file) &&
         (!needle ||
+          matches.has(rows[0].groupId) ||
+          rows[0].commits?.some((c) => c.includes(needle)) ||
           rows.some((row) => [row.file, row.goal, row.reason].some((value) => value.toLowerCase().includes(needle))))
     );
     const page = tasks.slice(0, 50);
@@ -196,6 +211,41 @@ export class NoteHistory {
               .join("\n\n")
           : this.read(change.after)
     };
+  }
+  // Publish a whole verified turn at once. A no-op turn never creates a task.
+  finish(
+    task: Activity,
+    changes: { file: string; before: string | null; after: string | null; identity: string | null }[] = []
+  ) {
+    requireInput(taskName.test(task.groupId));
+    const dir = this.directory("tasks", changes.length > 0);
+    if (!dir) return false;
+    const target = path.join(dir, task.groupId + ".json");
+    const exists = !!lstatSync(target, { throwIfNoEntry: false });
+    if (!exists && !changes.length) return false;
+    const rows = exists ? readTask(dir, task.groupId).changes : [];
+    const created = Date.now();
+    for (const { file, before, after, identity } of changes) {
+      if (before === after) continue;
+      lastId = Math.max(lastId + 1, created * 1000);
+      rows.push({
+        file,
+        identity,
+        action: before === null ? "create" : "edit",
+        reason: "",
+        id: lastId,
+        created,
+        before: this.put(before),
+        after: this.put(after)
+      });
+    }
+    const data = JSON.stringify({ ...task, recording: false, format: 1, changes: rows });
+    requireInput(Buffer.byteLength(data) < limit);
+    const tmp = path.join(dir, "." + randomUUID() + ".pending");
+    writeFileSync(tmp, data, { mode: 0o600, flag: "wx" });
+    renameSync(tmp, target);
+    this.cached = undefined;
+    return rows.some((row) => !!row.file);
   }
   // Prepare a complete manifest before the workspace write, then publish it with a single rename.
   begin(task: Activity, entry: Entry) {
@@ -233,6 +283,17 @@ export class NoteHistory {
           change.identity = identity;
           const ready = path.join(dir, "." + randomUUID() + ".ready");
           writeFileSync(ready, JSON.stringify(records), { flag: "wx", mode: 0o600 });
+          renameSync(ready, temp);
+        }
+        // A concurrent publication must not be lost while a guarded write awaited I/O.
+        if (lstatSync(file, { throwIfNoEntry: false })) {
+          const latest = readTask(dir, groupId);
+          latest.changes.push(change);
+          const ready = path.join(dir, "." + randomUUID() + ".ready");
+          writeFileSync(ready, JSON.stringify({ ...latest, ...task, changes: latest.changes }), {
+            flag: "wx",
+            mode: 0o600
+          });
           renameSync(ready, temp);
         }
         renameSync(temp, file);

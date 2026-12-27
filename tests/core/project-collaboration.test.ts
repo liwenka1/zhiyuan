@@ -1,0 +1,244 @@
+import { randomUUID } from "node:crypto";
+import {
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+  realpathSync,
+  unlinkSync,
+  mkdirSync,
+  existsSync
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import type { ShareNotes } from "@shared/collaboration";
+import {
+  ProjectEvidence,
+  reversePatch,
+  eligible,
+  type Patch
+} from "../../apps/desktop/src/main/collaboration/project-evidence";
+import { NoteHistory } from "../../apps/desktop/src/main/collaboration/history";
+import { NoteReview, validateScope } from "../../apps/desktop/src/main/collaboration/review";
+import { Conversations } from "../../apps/desktop/src/main/collaboration/conversations";
+import { TurnTracker } from "../../apps/desktop/src/main/collaboration/turn-tracker";
+import {
+  type Request,
+  type Turn,
+  type TurnKey,
+  type Item,
+  type withClient,
+  redact
+} from "../../apps/desktop/src/main/collaboration/codex-client";
+
+let dir: string, root: string, store: Conversations, history: NoteHistory;
+const file = "源 码.ts";
+const share: ShareNotes = { scope: "project", folder: "", ids: [file], includeNewFiles: true, saveConversation: true };
+const patch: Patch = { path: file, kind: { type: "update" }, diff: "@@ -1,2 +1,2 @@\n start\n-one\n+two\n" };
+const put = (name: string, text: string) => writeFileSync(path.join(root, name), text);
+const original = "start\none\nmid\nend\n";
+const next = original.replace("one", "two");
+const yes = () => true;
+const capture = () => ProjectEvidence.capture(root, share.ids, true, yes);
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(path.join(tmpdir(), "project-flow-")));
+  root = path.join(dir, "repo");
+  mkdirSync(root);
+  put(file, original);
+  store = new Conversations(path.join(dir, "local"), root);
+  history = new NoteHistory(root);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  rmSync(dir, { recursive: true, force: true });
+});
+it("accepts an empty project with new text files enabled but no arbitrary paths or Markdown write permissions", () => {
+  expect(() => validateScope({ ...share, ids: [] })).not.toThrow();
+  for (const id of [
+    "../a.ts",
+    "/a.ts",
+    ".env.ts",
+    "hello/.git/a.ts",
+    "a.js/x/../c.ts",
+    "a.png",
+    "assets/node_modules/a.ts",
+    "test\\a.ts"
+  ])
+    expect(eligible(id)).toBe(false);
+  const review = new NoteReview(share, vi.fn());
+  expect(review.call("catalog", {})).toMatchObject({ scope: "project", items: [{ file }] });
+  for (const op of ["edit", "create", "read"]) expect(() => review.call(op, {})).toThrow();
+});
+it("verifies multiple hunks and preserves line endings without fuzzy matching", () => {
+  expect(reversePatch("x\nb\nc\nz\n", "@@ -1 +1 @@\n-a\n+x\n@@ -4 +4 @@\n-d\n+z\n")).toBe("a\nb\nc\nd\n");
+  expect(reversePatch("A\r\n", "@@ -1 +1 @@\n-a\r\n+A\r\n")).toBe("a\r\n");
+  expect(reversePatch("B", "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+B\n\\ No newline at end of file\n")).toBe(
+    "a"
+  );
+  expect(reversePatch("x\n", "@@ -0,0 +1 @@\n+x\n")).toBe("");
+  expect(() => reversePatch(next, patch.diff.replace("+two", "+bad"))).toThrow();
+  expect(() => reversePatch(next, patch.diff.replace("1,2", "1,4"))).toThrow();
+});
+it("rejects mixed human edits, concurrent turns, symlinks, ambiguous moves and unauthorised files", async () => {
+  const first = await capture(),
+    second = await capture();
+  put(file, next);
+  expect((await first.verify([patch], yes)).changes[0]).toMatchObject({ file, before: original, after: next });
+  put(file, next + "outside\n");
+  expect((await second.verify([patch], yes)).omitted).toBe(1);
+  expect(
+    (
+      await first.verify(
+        [
+          { ...patch, kind: { type: "update", move_path: "x.ts" } },
+          { ...patch, path: "../leak.ts" }
+        ],
+        yes
+      )
+    ).omitted
+  ).toBe(2);
+  const safe = await ProjectEvidence.capture(root, [], false, yes);
+  expect((await safe.verify([patch], yes)).changes).toEqual([]);
+  unlinkSync(path.join(root, file));
+  symlinkSync(path.join(dir, "other.ts"), path.join(root, file));
+  expect((await second.verify([patch], yes)).omitted).toBe(1);
+});
+it("proves additions and removals and skips net zero changes", async () => {
+  const evidence = await capture();
+  await new Promise((r) => setTimeout(r, 8));
+  put("new.ts", "new\n");
+  unlinkSync(path.join(root, file));
+  const result = await evidence.verify(
+    [
+      { path: file, kind: { type: "delete" }, diff: original },
+      { path: "new.ts", kind: { type: "add" }, diff: "new\n" }
+    ],
+    yes
+  );
+  expect(result.changes).toMatchObject([
+    { file, before: original, after: null },
+    { file: "new.ts", before: null, after: "new\n" }
+  ]);
+  put(file, original);
+  const undo = { ...patch, diff: patch.diff.replace("-one\n+two", "-two\n+one") };
+  expect(await evidence.verify([patch, undo], yes)).toEqual({ changes: [], omitted: 0 });
+});
+function mockClient(ref: TurnKey, turns: Turn[]) {
+  const log: { method: string; params: Record<string, unknown> }[] = [];
+  const invoke = async (method: string, params: Record<string, unknown>) => {
+    log.push({ method, params });
+    if (method === "thread/turns/list") return { data: turns };
+    if (method === "thread/read") return { thread: { id: ref.threadId, cwd: root } };
+    return { thread: { id: randomUUID() } };
+  };
+  return { log, client: (async (fn) => fn(invoke as Request)) as typeof withClient };
+}
+function turn(id: string, items: Item[]): Turn {
+  return { id, items, status: "completed", completedAt: 1 };
+}
+const user = (text: string): Item => ({ type: "userMessage", content: [{ type: "text", text }] });
+const message = (text: string): Item => ({ type: "agentMessage", text });
+const call = (task: string): Item => ({
+  type: "mcpToolCall",
+  status: "completed",
+  id: "call",
+  server: "zhiyuan_notes",
+  tool: "zhiyuan_catalog",
+  arguments: { task }
+});
+const changed: Item = { type: "fileChange", status: "completed", changes: [patch] };
+const ref = () => ({ threadId: randomUUID(), turnId: randomUUID(), callId: "call" });
+function setup() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const key = ref(),
+    review = new NoteReview(share, vi.fn());
+  const turns = [
+    turn(randomUUID(), [message("later")]),
+    turn(key.turnId, [user("work"), call(review.task), changed, message("done")]),
+    turn(randomUUID(), [user("previous " + review.task)])
+  ];
+  const { log, client } = mockClient(key, turns);
+  const tracker = new TurnTracker(root, share, review, store, yes, vi.fn(), client);
+  return { key, review, tracker, turns, log, client };
+}
+const flush = async () => {
+  await vi.advanceTimersByTimeAsync(1050);
+  await vi.waitFor(() => expect(history.list().items.length).toBe(1));
+};
+it("binds repeated calls to a single completed turn, saves only its prefix, and does not touch credentials", async () => {
+  const { tracker, key, review, client, log } = setup();
+  await tracker.dispatch("catalog", {}, key);
+  await tracker.dispatch("catalog", {}, key);
+  put(file, next);
+  await flush();
+  const row = history.list().items[0];
+  expect(row.origin).toBe("codex");
+  expect(history.get(row.id)).toMatchObject({ before: original, after: next });
+  expect(JSON.stringify(await store.read(row.groupId))).not.toContain(review.task);
+  expect(await store.list("previous")).toHaveLength(1);
+  expect(await store.list("later")).toHaveLength(0);
+  expect(readFileSync(path.join(root, ".zhiyuan/tasks", row.groupId + ".json"), "utf8")).not.toContain("previous");
+  const open = vi.fn(async () => {});
+  await store.act(row.groupId, "fork", open, yes, client);
+  expect(log.at(-1)).toMatchObject({ method: "thread/fork", params: { lastTurnId: key.turnId } });
+  await store.act(row.groupId, "snapshot", open, yes, client);
+  expect(log.at(-1)).toMatchObject({ method: "thread/inject_items" });
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(log.some((c) => c.method === "turn/start")).toBe(false);
+  expect((await store.act(row.groupId, "star", open, yes, client)).starred).toBe(true);
+  await store.act(row.groupId, "forget", open, yes, client);
+  expect(await store.list("")).toEqual([]);
+  await expect(store.act(row.groupId, "snapshot", open, yes, client)).rejects.toThrow();
+  expect(readFileSync(path.join(root, file), "utf8")).toBe(next);
+  tracker.close();
+});
+it("keeps a discussion searchable only in local snapshots and makes no workspace task", async () => {
+  const { tracker, key, review, turns } = setup();
+  turns[1].items = [user("why"), call(review.task), message("response")];
+  await tracker.dispatch("catalog", {}, key);
+  await vi.advanceTimersByTimeAsync(1050);
+  await vi.waitFor(() => expect(review.tracking).toBe("unchanged"));
+  expect(history.list().items).toHaveLength(0);
+  expect(await store.list("why")).toHaveLength(1);
+  expect(existsSync(path.join(root, ".zhiyuan"))).toBe(false);
+  tracker.close();
+});
+it("ignores calls from another authorization and abandons pending reads on revocation", async () => {
+  const { tracker, key, turns } = setup();
+  turns[1].items = [call("wrong"), changed];
+  await tracker.dispatch("catalog", {}, key);
+  put(file, next);
+  await vi.advanceTimersByTimeAsync(1100);
+  tracker.close();
+  expect(history.list().items).toHaveLength(0);
+  expect(await store.list("")).toHaveLength(0);
+});
+it("distinguishes a missing thread from confirmed deletion and retains the saved context", async () => {
+  const id = randomUUID(),
+    key = ref();
+  await store.save({
+    ...key,
+    groupId: id,
+    snapshot: "saved",
+    title: "a",
+    starred: false,
+    created: 1,
+    messages: [{ role: "user", text: "hello", target: true }]
+  });
+  const missing: typeof withClient = async () => {
+    throw Error("missing");
+  };
+  const deleted: typeof withClient = async (_, notify) => {
+    notify?.(key.threadId);
+    throw Error("missing");
+  };
+  expect((await store.act(id, "check", vi.fn(), yes, missing)).status).toBe("unknown");
+  expect(await store.act(id, "check", vi.fn(), yes, deleted)).toMatchObject({
+    status: "deleted",
+    messages: [{ text: "hello" }]
+  });
+  await expect(store.act("../outside", "open", vi.fn(), yes, missing)).rejects.toThrow();
+  expect(redact("sk-123456789012345678")).not.toContain("123456");
+});

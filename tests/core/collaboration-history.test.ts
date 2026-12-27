@@ -86,13 +86,15 @@ describe("Workspace task history", () => {
     expect(history.list(undefined, "最后.md").items.map((row) => row.file)).toEqual(["最后.md", first]);
     expect(history.list(undefined, "0.md").items.length).toBeGreaterThan(1);
   });
-  it("keeps all text results together when a session ends", () => {
+  it("does not count a text-only conversation as a file change", () => {
     const task = activity(share);
     for (const text of ["开头", "结论"])
       history.begin(task, { file: "", before: null, after: text, reason: "", action: "reply" }).commit(null);
     const { items } = history.list();
-    expect(items).toHaveLength(1);
-    expect(history.get(items[0].id).after).toBe("开头\n\n结论");
+    expect(items).toHaveLength(0);
+    add(task, first, oldText, newText);
+    const answer = history.list().items.find((row) => row.action === "reply")!;
+    expect(history.get(answer.id).after).toBe("开头\n\n结论");
   });
   it("does not remove newer work when undoing an earlier file creation", () => {
     add(activity(share), first, null, "初稿");

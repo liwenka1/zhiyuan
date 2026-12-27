@@ -228,6 +228,15 @@ export class WorkspaceGit {
     ]);
     return { parent, files: changedFiles(changes) };
   }
+  // Link only an explicit commit receipt from this turn that belongs to this
+  // checkout and touches at least one independently verified file.
+  async relatedCommit(short: string, files: Set<string>) {
+    if (!/^[a-f0-9]{7,64}$/.test(short)) return;
+    await this.requireRoot();
+    const full = await this.text(["rev-parse", "--verify", short + "^{commit}"]);
+    const revision = await this.revision(full);
+    return revision.files.some((change) => files.has(change.file)) ? full : undefined;
+  }
   // Keep log pages lightweight. Read the original multiline message only for a selected commit.
   async commitDetails(hash: string): Promise<GitCommitDetails> {
     await this.requireRoot();

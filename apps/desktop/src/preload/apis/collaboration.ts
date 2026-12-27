@@ -9,6 +9,9 @@ import type {
   CodexConnection,
   Revision,
   RevisionInfo,
+  ConversationAction,
+  Conversation,
+  ConversationSummary,
   RevisionRequest
 } from "@shared/collaboration";
 
@@ -30,6 +33,10 @@ export const collaborationApi = {
     ipcRenderer.invoke("collaboration:preview", task, id),
   history: (before?: number, query?: string): Promise<IpcResultDTO<{ items: RevisionInfo[]; next: number | null }>> =>
     ipcRenderer.invoke("collaboration:history", before, query),
+  conversations: (query: string): Promise<IpcResultDTO<ConversationSummary[]>> =>
+    ipcRenderer.invoke("collaboration:conversations", query),
+  conversation: (groupId: string, action: ConversationAction): Promise<IpcResultDTO<Conversation>> =>
+    ipcRenderer.invoke("collaboration:conversation", groupId, action),
   revision: (id: number): Promise<IpcResultDTO<Revision>> => ipcRenderer.invoke("collaboration:revision", id),
   restore: (request: RevisionRequest): Promise<IpcResultDTO<{ file: string; removed: boolean }>> =>
     ipcRenderer.invoke("collaboration:restore", request),

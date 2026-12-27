@@ -4,11 +4,25 @@ import type { ReviewAction, ReviewPreview, ReviewSession, ShareNotes, Suggestion
 import { isValidWorkspaceEntryName } from "@shared/file-name";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { MAX_WORKSPACE_DEPTH, isIgnoredWorkspaceDirectory } from "@shared/workspace-policy";
+import { eligible } from "./project-evidence";
 import { Notebook, numberArg, RequestError, requireInput, lf, rawIndex } from "./notebook";
 
 export function validateScope(share: ShareNotes) {
   const { scope, ids, folder, selection, references = [] } = share;
   if (share.goal !== undefined) safeText(share.goal, 3000, true);
+  requireInput(share.saveConversation === undefined || typeof share.saveConversation === "boolean");
+  if (scope === "project") {
+    requireInput(folder === "" && !selection && Array.isArray(references) && !references.length);
+    requireInput(share.includeNewFiles === undefined || typeof share.includeNewFiles === "boolean");
+    requireInput(
+      Array.isArray(ids) &&
+        (ids.length > 0 || share.includeNewFiles) &&
+        ids.length <= 2000 &&
+        new Set(ids).size === ids.length &&
+        ids.every(eligible)
+    );
+    return;
+  }
   requireInput(["note", "selection", "folder", "workspace"].includes(scope) && typeof folder === "string");
   requireInput(
     Array.isArray(ids) && Array.isArray(references) && ids.length > 0 && ids.length + references.length <= 2000
@@ -69,6 +83,7 @@ function safeText(value: unknown, max: number, empty = false): asserts value is 
 export class NoteReview {
   readonly task = randomBytes(24).toString("hex");
   readonly expires = Date.now() + 60 * 60 * 1000;
+  tracking?: ReviewSession["tracking"];
   private initial = new Map<string, string>();
   private index = new Notebook();
   private files = new Map<string, Snapshot>();
@@ -82,8 +97,8 @@ export class NoteReview {
   constructor(
     private share: ShareNotes,
     private notify: () => void,
-    private createFile?: (file: string, content: string, reason: string) => Promise<void>,
-    private recordReply?: (text: string, reason: string) => void,
+    private createFile?: (file: string, content: string, reason: string, origin?: string) => Promise<void>,
+    private recordReply?: (text: string, reason: string, origin?: string) => void,
     readonly groupId: string = randomUUID()
   ) {}
   add(file: string, raw: string) {
@@ -118,6 +133,7 @@ export class NoteReview {
     return {
       task: this.task,
       groupId: this.groupId,
+      tracking: this.tracking,
       expires: this.expires,
       scope: this.share.scope,
       folder: this.share.folder,
@@ -128,11 +144,25 @@ export class NoteReview {
     };
   }
   // Explicit allow-list: callers cannot reflect into methods or pass a path to read.
-  call(method: unknown, args: Record<string, unknown>): unknown {
+  call(method: unknown, args: Record<string, unknown>, origin?: string): unknown {
     requireInput(!this.closed && Date.now() < this.expires, "Task closed");
     requireInput(!this.busy, "Review in progress, retry later");
     requireInput(args && typeof args === "object" && !Array.isArray(args));
     const offset = numberArg(args.offset, 0, 0);
+    if (this.share.scope === "project") {
+      if (method === "catalog")
+        return {
+          scope: "project",
+          count: this.share.ids.length,
+          includeNewFiles: this.share.includeNewFiles === true,
+          items: this.share.ids.slice(offset, offset + 50).map((file) => ({ file })),
+          next: offset + 50 < this.share.ids.length ? offset + 50 : null
+        };
+      requireInput(
+        method === "status" || method === "reply",
+        "Project access only provides a catalog, status and replies"
+      );
+    }
     switch (method) {
       case "catalog":
         return {
@@ -157,12 +187,12 @@ export class NoteReview {
       case "reply":
       case "draft":
       case "edit":
-        return this.submit(method, args);
+        return this.submit(method, args, origin);
       default:
         throw new RequestError("Unknown tool");
     }
   }
-  private submit(kind: Suggestion["kind"], args: Record<string, unknown>) {
+  private submit(kind: Suggestion["kind"], args: Record<string, unknown>, origin?: string) {
     requireInput(this.proposals.length < 100, "Proposal limit reached");
     const reason = args.reason ?? "";
     safeText(reason, 500, true);
@@ -228,6 +258,10 @@ export class NoteReview {
         );
       }
     }
+    requireInput(
+      !this.proposals.some((p) => p.state === "pending" && p.file === file && p.origin !== origin),
+      "Review the previous turn for this file first"
+    );
     const sources = args.sources ?? [];
     requireInput(Array.isArray(sources) && sources.length <= 40, "Invalid citations");
     const citations = sources.map((source) => {
@@ -242,6 +276,7 @@ export class NoteReview {
     const item: Suggestion = {
       id: this.proposals.length + 1,
       kind,
+      origin,
       source,
       file,
       original,
@@ -260,11 +295,14 @@ export class NoteReview {
       this.notify();
       return { id: item.id, file, state: item.state };
     };
-    if (kind === "reply") this.recordReply?.(replacement, reason);
+    if (kind === "reply") {
+      if (origin) this.recordReply?.(replacement, reason, origin);
+      else this.recordReply?.(replacement, reason);
+    }
     if (kind !== "create") return publish();
     requireInput(this.createFile, "Creation unavailable");
     this.busy = true;
-    return this.createFile(file, replacement, reason)
+    return (origin ? this.createFile(file, replacement, reason, origin) : this.createFile(file, replacement, reason))
       .then(() => {
         requireInput(!this.closed, "Task closed");
         this.files.set(file, { raw: replacement, from: 0, end: replacement.length });

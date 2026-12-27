@@ -48,7 +48,7 @@ function tool(method, description, properties = {}, required = []) {
 const tools = [
   tool(
     "catalog",
-    "List authorized Markdown snapshots and the output folder. activeFile is context. Use next as offset.",
+    "List authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
     { offset }
   ),
   tool(
@@ -96,7 +96,13 @@ const tools = [
   tool("status", "Check delivered results, filenames and review decisions. Pending results are awaiting review.")
 ];
 
-async function request(method, args) {
+// Only the client supplies provenance. Never accept identifiers from model arguments.
+function invocation(meta) {
+  const turn = meta?.["x-codex-turn-metadata"];
+  if (!turn?.thread_id || !turn.turn_id || !meta.callId) return;
+  return { threadId: turn.thread_id, turnId: turn.turn_id, callId: meta.callId };
+}
+async function request(method, args, origin) {
   const { task: key, ...params } = args;
   if (
     !tools.some((t) => t.name === "zhiyuan_" + method) ||
@@ -106,7 +112,7 @@ async function request(method, args) {
     throw new Error("Invalid tool or task key");
   const id = "zhiyuan-" + createHash("sha256").update(key).digest("hex").slice(0, 40);
   const path = process.platform === "win32" ? "\\\\.\\pipe\\" + id : "/tmp/" + id + ".sock";
-  const payload = JSON.stringify({ method, task: key, args: params }) + "\n";
+  const payload = JSON.stringify({ method, task: key, args: params, origin }) + "\n";
   if (Buffer.byteLength(payload) > 1024 * 1024) throw new Error("Request too large");
   const socket = createConnection(path);
   socket.setTimeout(10000, () => socket.destroy());
@@ -162,7 +168,7 @@ async function serve() {
       try {
         const item = tools.find((t) => t.name === params?.name);
         if (!item || !params.arguments) throw new Error("Unknown tool or missing arguments");
-        const reply = await request(item.name.slice("zhiyuan_".length), params.arguments);
+        const reply = await request(item.name.slice("zhiyuan_".length), params.arguments, invocation(params._meta));
         send({
           content: [{ type: "text", text: reply.error ?? JSON.stringify(reply.result) }],
           isError: !!reply.error

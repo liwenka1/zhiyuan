@@ -6,7 +6,7 @@ export interface CodexConnection {
   tested?: boolean;
 }
 
-export type NoteScope = "selection" | "note" | "folder" | "workspace";
+export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project";
 
 export interface ShareNotes {
   scope: NoteScope;
@@ -14,6 +14,8 @@ export interface ShareNotes {
   ids: string[];
   references?: string[];
   goal?: string;
+  saveConversation?: boolean;
+  includeNewFiles?: boolean;
   selection?: { from: number; text: string };
 }
 
@@ -30,6 +32,7 @@ export interface Suggestion {
   citations: { file: string; version: number; line: number; excerpt: string }[];
   state: "pending" | "accepted" | "rejected" | "undone" | "received";
   canUndo: boolean;
+  origin?: string;
 }
 
 export interface ReviewSession {
@@ -41,6 +44,7 @@ export interface ReviewSession {
   referenceCount: number;
   target: string;
   expires: number;
+  tracking?: "watching" | "complete" | "unavailable" | "uncertain" | "unchanged" | "incomplete";
   proposals: Suggestion[];
 }
 
@@ -68,6 +72,9 @@ export interface RevisionInfo {
   action: "create" | "edit" | "undo" | "restore" | "reply";
   goal: string;
   sourceCount: number;
+  origin?: "codex" | "unverified";
+  commits?: string[];
+  omitted?: number;
   removed: boolean;
   added: boolean;
 }
@@ -79,6 +86,24 @@ export interface Revision extends RevisionInfo {
   after: string | null;
 }
 
+export interface ConversationLine {
+  role: "user" | "assistant";
+  text: string;
+  target: boolean;
+}
+export interface Conversation {
+  status: "available" | "archived" | "deleted" | "unknown";
+  snapshot: "saved" | "partial" | "disabled" | "missing";
+  messages: ConversationLine[];
+  starred: boolean;
+}
+export interface ConversationSummary {
+  groupId: string;
+  created: number;
+  title: string;
+  starred: boolean;
+}
+export type ConversationAction = "check" | "open" | "fork" | "snapshot" | "star" | "forget";
 export type RevisionRequest = {
   id: number;
   side: "before" | "after";

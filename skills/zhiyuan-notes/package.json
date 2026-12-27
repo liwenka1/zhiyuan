@@ -1,7 +1,7 @@
 {
   "name": "@zhiyuan/notes",
-  "version": "1.1.0",
-  "description": "Local Markdown collaboration tools and skill for Zhiyuan",
+  "version": "1.2.0",
+  "description": "Local project and Markdown collaboration tools and skill for Zhiyuan",
   "type": "module",
   "license": "MIT",
   "bin": {

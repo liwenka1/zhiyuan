@@ -1,5 +1,11 @@
 import path from "node:path";
-import { app } from "electron";
+import { app, shell } from "electron";
+import { Conversations } from "./conversations";
+import { TurnTracker } from "./turn-tracker";
+import { eligible } from "./project-evidence";
+import { inspectTarget } from "../git/restore";
+import { validId } from "./codex-client";
+import type { ConversationAction } from "@shared/collaboration";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { manageConnection } from "./connection";
@@ -24,6 +30,7 @@ type ResolvePath = (event: Electron.IpcMainInvokeEvent, file: string, operation:
 interface ActiveTask {
   review: NoteReview;
   activity: Activity;
+  tracker: TurnTracker;
   valid: () => boolean;
   stop: () => void;
 }
@@ -43,6 +50,9 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     }
     return archive;
   }
+  function local(workspace: string) {
+    return new Conversations(app.getPath("userData"), workspace);
+  }
   async function saveVersion(
     event: Electron.IpcMainInvokeEvent,
     workspacePath: string,
@@ -52,7 +62,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     expectedHead?: number
   ) {
     const { file, before: expected, after: next } = entry;
-    validateScope({ scope: "workspace", folder: "", ids: [file] });
+    requireInput(eligible(file));
+    inspectTarget(workspacePath, file);
     const resolve = () => resolvePath(event, path.join(workspacePath, file), "collaboration:decide");
     const target = resolve();
     requireInput(valid() && !writing.has(target), "File busy");
@@ -79,8 +90,13 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         if (expected === null) await writeFile(target, next!, { encoding: "utf8", flag: "wx", mode: 0o600 });
         else if (next === null) {
           history.assertIdentity(file, target);
+          inspectTarget(workspacePath, file);
           await fileSystem.deleteFile(target);
-        } else await writeExistingFile(target, next, expected);
+        } else
+          await writeExistingFile(target, next, expected, () => {
+            requireInput(valid() && target === resolve());
+            inspectTarget(workspacePath, file);
+          });
       } catch (error) {
         transaction.cancel();
         throw error;
@@ -95,7 +111,34 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     "collaboration:history",
     wrapIpcHandlerWithEvent(async (event, before?: number, query?: string) => {
       const history = browse(event);
-      return history.list(before, query);
+      const matched = query?.trim() ? await local(history.workspace).list(query) : [];
+      return history.list(before, query, new Set(matched.map((row) => row.groupId)));
+    })
+  );
+  handleAppIpc(
+    "collaboration:conversations",
+    wrapIpcHandlerWithEvent(async (event, query: string) => {
+      const { workspacePath } = getCallerWorkspaceScope(event);
+      return local(workspacePath).list(query);
+    })
+  );
+  handleAppIpc(
+    "collaboration:conversation",
+    wrapIpcHandlerWithEvent(async (event, groupId: string, action: ConversationAction) => {
+      const { workspacePath, workspaceRevision } = getCallerWorkspaceScope(event);
+      const valid = () => {
+        const scope = getCallerWorkspaceScope(event);
+        return scope.workspacePath === workspacePath && scope.workspaceRevision === workspaceRevision;
+      };
+      return local(workspacePath).act(
+        groupId,
+        action,
+        async (id) => {
+          requireInput(validId(id) && valid());
+          await shell.openExternal("codex://threads/" + id);
+        },
+        valid
+      );
     })
   );
   handleAppIpc(
@@ -117,7 +160,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       let live: string | undefined;
       if (request.chunk) {
         const row = history.get(request.id);
-        validateScope({ scope: "workspace", folder: "", ids: [row.file] });
+        requireInput(eligible(row.file));
+        inspectTarget(workspacePath, row.file);
         requireInput((await hasExactEntryPath(workspacePath, row.file, false)) && valid());
         const pathToNote = resolvePath(event, path.join(workspacePath, row.file), "collaboration:restore");
         requireInput(lstatSync(pathToNote).size <= 4 * 1024 * 1024);
@@ -194,20 +238,31 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       const review = new NoteReview(
         request,
         () => sender.send("collaboration:changed"),
-        (file, content, reason) =>
-          saveVersion(event, workspacePath, valid, group, {
+        (file, content, reason, origin) =>
+          saveVersion(event, workspacePath, valid, origin ? tracker.group(origin) : group, {
             file,
             before: null,
             after: content,
             reason,
             action: "create"
           }),
-        (text, reason) => {
+        (text, reason, origin) => {
           requireInput(valid());
           const history = new NoteHistory(workspacePath);
-          history.begin(group, { file: "", before: null, after: text, reason, action: "reply" }).commit(null);
+          history
+            .begin(origin ? tracker.group(origin) : group, {
+              file: "",
+              before: null,
+              after: text,
+              reason,
+              action: "reply"
+            })
+            .commit(null);
         },
         group.groupId
+      );
+      const tracker = new TurnTracker(workspacePath, request, review, local(workspacePath), valid, () =>
+        sender.send("collaboration:changed")
       );
       let disconnect: (() => void) | undefined;
       function stop() {
@@ -218,9 +273,10 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         sender.removeListener("did-navigate", stop);
         sender.removeListener("render-process-gone", stop);
         disconnect?.();
+        tracker.close();
         review.close();
       }
-      active.set(key, { review, valid, stop, activity: group });
+      active.set(key, { review, valid, stop, activity: group, tracker });
       sender.once("destroyed", stop);
       sender.once("did-navigate", stop);
       sender.once("render-process-gone", stop);
@@ -230,7 +286,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         if (!sender.isDestroyed()) sender.send("collaboration:changed");
       }, 1000);
       try {
-        const files = [...request.ids, ...(request.references ?? [])];
+        const files = request.scope === "project" ? [] : [...request.ids, ...(request.references ?? [])];
         for (let pos = 0; pos < files.length; pos += 16) {
           const ids = files.slice(pos, pos + 16);
           // Refuse oversized entries before the workspace reader allocates their contents.
@@ -246,7 +302,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
             review.add(ids[i], body);
           });
         }
-        disconnect = await openBridge(review, valid);
+        disconnect = await openBridge(review, valid, (method, args, origin) => tracker.dispatch(method, args, origin));
         if (!valid()) {
           disconnect();
           throw new Error("Task closed");
@@ -297,7 +353,11 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
           event,
           workspacePath,
           session.valid,
-          action.decision === "undo" ? activity({ scope: "workspace", ids: [file], folder: "" }) : session.activity,
+          action.decision === "undo"
+            ? activity({ scope: "workspace", ids: [file], folder: "" })
+            : proposal.origin
+              ? session.tracker.group(proposal.origin)
+              : session.activity,
           {
             file,
             before: expected,
