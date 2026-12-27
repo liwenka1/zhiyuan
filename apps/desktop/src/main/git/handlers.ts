@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { handleAppIpc } from "../security/app-ipc";
 import { getCallerWorkspaceScope } from "../security/window-context";
 import { wrapIpcHandlerWithEvent } from "../ipc/ipc-result";
-import type { GitArea, GitAction } from "@shared/git";
+import type { GitArea, GitAction, GitRestoreRequest } from "@shared/git";
 import { WorkspaceGit } from "./repository";
 
 export function registerGitHandlers() {
@@ -34,6 +34,12 @@ export function registerGitHandlers() {
     "git:compare",
     wrapIpcHandlerWithEvent(async (event, hash: string | null, area: GitArea, file: string) =>
       (await repo(event)).git.compare(hash, area, file)
+    )
+  );
+  handleAppIpc(
+    "git:preview-restore",
+    wrapIpcHandlerWithEvent(async (event, request: GitRestoreRequest) =>
+      (await repo(event)).git.previewRestore(request)
     )
   );
   handleAppIpc(

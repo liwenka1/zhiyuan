@@ -33,7 +33,22 @@ export type GitComparison = { worktreeKey?: string } & (
   | { kind: "text"; before: string | null; after: string | null }
   | { kind: "binary" | "large" | "conflict" | "unsupported" }
 );
+export type GitRestoreSelection =
+  | { side: "before"; chunk?: { fromA: number; fromB: number } }
+  | { side: "after"; chunk?: never };
+export type GitRestoreRequest = {
+  head: string;
+  stagedKey: string;
+  hash: string;
+  file: string;
+} & GitRestoreSelection;
+
+export type GitRestorePreview =
+  | { status: "ready"; key: string; create: boolean }
+  | { status: "same" | "unstaged" | "overlap" | "unavailable" };
+
 export type GitAction =
+  | ({ type: "restore"; key: string } & GitRestoreRequest)
   | { type: "init" }
   | { type: "stage" | "unstage"; file: string; worktreeKey?: string; head: string; stagedKey: string }
   | { type: "commit"; message: string; head: string; stagedKey: string };

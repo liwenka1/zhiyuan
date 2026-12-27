@@ -244,7 +244,9 @@ async function test(win) {
     await js("document.querySelectorAll('[data-comparison] [data-diff-side=before] [data-diff-change]').length"),
     2
   );
-  assert.equal(await js("document.querySelectorAll('[data-comparison] [data-chunk]').length"), 0);
+  assert.equal(await js("document.querySelectorAll('[data-comparison] [data-chunk]').length"), 2);
+  await has("[data-git-restore-before]");
+  await has("[data-git-restore-after]");
   await shot("git-history");
   assert.equal(await js(find("[data-record-text] p") + ".textContent"), draft);
   await click("[data-record-toggle]");
@@ -262,10 +264,59 @@ async function test(win) {
   await has("[data-record-toggle][aria-expanded=false]");
   assert.equal(await js(find("[data-record-text]") + ".scrollTop"), 0);
   assert.equal(await text("after"), staged);
+  // A whole file would clobber the extra paragraph. A disjoint hunk can be restored safely.
+  await click("[data-git-restore-before]");
+  await has("[data-git-restore-state=unstaged]");
+  assert.equal(await js("!!document.querySelector('[data-git-restore-confirm]')"), false);
+  await click("[data-git-restore-cancel]");
+  await click('[data-comparison] [data-chunk="1"]');
+  await has("[data-git-restore-confirm]:enabled");
+  await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}))");
+  await has("[data-git-restore-before]");
+  await checkLayout("git");
+  assert.equal(readFileSync(start, "utf8"), latest);
+  await click('[data-comparison] [data-chunk="1"]');
+  await has("[data-git-restore-confirm]:enabled");
+  await has('[data-comparison] [data-chunk="1"][aria-current=true]');
+  assert.match(await js(find("[data-git-restore-state=ready]") + ".textContent"), /2/);
+  await shot("git-restore-chunk");
+  await click("[data-git-restore-confirm]:enabled");
+  await has("[data-git-restore-state=restored]");
+  const partial = latest.replace("周四", "周五");
+  assert.equal(readFileSync(start, "utf8"), partial);
+  assert.equal(git("show", "HEAD:" + file), staged);
+  assert.equal(git("show", ":" + file), staged);
+  await click("[data-git-show-working]");
+  await has("[data-git-stage=working]:enabled");
+  assert.equal(await text("after"), partial);
+  assert.equal(await js("!!document.querySelector('[data-git-restore], [data-chunk]')"), false);
+  await click("[data-git-stage=working]:enabled");
+  await has("[data-git-stage=staged]:enabled");
+  await click("[data-git-commit='" + second + "']:enabled");
+  await click("[data-git-restore-before]");
+  await has("[data-git-restore-confirm]:enabled");
+  await shot("git-restore-file");
+  await click("[data-git-restore-confirm]:enabled");
+  await has("[data-git-restore-state=restored]");
+  assert.equal(readFileSync(start, "utf8"), before);
+  assert.equal(git("show", ":" + file), partial);
+  assert.equal(git("rev-parse", "HEAD").trim(), second);
+  await click("[data-git-restore-cancel]");
+  await click("[data-git-restore-before]");
+  await has("[data-git-restore-state=same]");
+  await click("[data-git-restore-cancel]");
   await checkLayout("git");
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
   await checkLayout("files");
   await wait(() => js("document.activeElement?.matches('[data-files-toggle]')"), "restore keyboard focus");
+  await wait(
+    () =>
+      js(
+        "document.querySelector('[data-active-note] .cm-content').cmTile.root.view.state.doc.toString() === " +
+          JSON.stringify(before)
+      ),
+    "editor updated by restore"
+  );
   await click("[data-collaboration-toggle]");
   await checkLayout("history");
   assert.equal(await js("document.querySelectorAll('[data-history-task]').length"), 0);
@@ -334,7 +385,7 @@ async function test(win) {
     [3, 6]
   );
   console.log(
-    "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, working/index/history comparisons and isolated collaboration."
+    "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, working/index/history comparisons, protected file and hunk restores, and isolated collaboration."
   );
 }
 function fail(error) {

@@ -12,8 +12,12 @@ import type {
   GitComparison,
   GitFile,
   GitLog,
+  GitRestorePreview,
+  GitRestoreRequest,
   GitState
 } from "@shared/git";
+
+import { applyRestore, inspectTarget, planRestore, type RestorePlan } from "./restore";
 
 const run = promisify(execFile);
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
@@ -269,12 +273,16 @@ export class WorkspaceGit {
     const source = hash === null ? { files: (await this.changes()).files, parent: "HEAD" } : await this.revision(hash);
     const row = source.files.find((r) => r.file === file && r.area === area);
     if (!row) throw new Error("File list changed");
+    return this.readComparison(hash, source.parent, row);
+  }
+  private async readComparison(hash: string | null, parent: string, row: GitFile): Promise<GitComparison> {
+    const { area, file } = row;
     if (row.code === "U") return { kind: "conflict" };
     const worktreeKey = area === "working" ? await this.worktreeKey(row) : undefined;
     const blob = (tree: string, name: string) => this.git(["cat-file", "blob", tree + ":" + name], maxText);
     try {
       const [a, b] = await Promise.all([
-        row.code === "A" ? null : blob(area === "working" ? "" : source.parent, row.previous ?? file),
+        row.code === "A" ? null : blob(area === "working" ? "" : parent, row.previous ?? file),
         row.code === "D" ? null : area === "working" ? this.disk(file) : blob(hash ?? "", file)
       ]);
       if (a?.includes(0) || b?.includes(0)) return { kind: "binary", worktreeKey };
@@ -291,7 +299,78 @@ export class WorkspaceGit {
       return { kind: e instanceof TypeError ? "binary" : "unsupported", worktreeKey };
     }
   }
+  private async restorePlan(request: GitRestoreRequest): Promise<RestorePlan> {
+    const { hash, file, side, chunk } = request;
+    if (
+      !validFile(file) ||
+      (side !== "before" && side !== "after") ||
+      (chunk !== undefined &&
+        (!chunk || side !== "before" || !Number.isSafeInteger(chunk.fromA) || !Number.isSafeInteger(chunk.fromB)))
+    )
+      throw new Error("Invalid restore request");
+    await this.requireRoot();
+    const { files, parent } = await this.revision(hash);
+    const row = files.find((r) => r.file === file);
+    if (!row) throw new Error("Not changed in this commit");
+    if ((side === "before" && row.code === "A") || (side === "after" && row.code === "D"))
+      return { status: "unavailable" };
+    const [view, meta] = await Promise.all([
+      this.readComparison(hash, parent, row),
+      this.text([
+        "ls-tree",
+        "-z",
+        side === "before" ? parent : hash,
+        "--",
+        side === "before" ? (row.previous ?? file) : file
+      ])
+    ]);
+    if (view.kind !== "text" || !/^100(644|755) blob /.test(meta)) return { status: "unavailable" };
+    const target = inspectTarget(this.root, file);
+    const current = target.exists ? utf8.decode(await this.disk(file)) : null;
+    if (current?.includes("\0")) return { status: "unavailable" };
+    const [head, state, index] = await Promise.all([
+      this.head(),
+      this.changes(),
+      this.text(["ls-files", "--stage", "-z", "--", file])
+    ]);
+    if (
+      head !== request.head ||
+      state.stagedKey !== request.stagedKey ||
+      inspectTarget(this.root, file).identity !== target.identity
+    )
+      throw new Error("Repository changed");
+    if (state.files.some((f) => f.file === file && f.code === "U")) return { status: "unavailable" };
+    // Never overwrite a new file that happens to occupy a historical path, even if ignored.
+    if (current !== null && !/^100(644|755) [a-f0-9]+ 0\t/.test(index)) return { status: "unstaged" };
+    let dirty = current !== null && state.files.some((f) => f.area === "working" && f.file === file);
+    if (!dirty && !chunk && current !== null) {
+      // Status alone may hide edits due to an index flag or a clean filter.
+      const baseline = utf8.decode(await this.git(["cat-file", "blob", ":" + file], maxText));
+      dirty = current.replaceAll("\r\n", "\n") !== baseline.replaceAll("\r\n", "\n");
+    }
+    return planRestore(
+      this.root,
+      request,
+      view.before,
+      view.after,
+      current,
+      target.identity,
+      meta.startsWith("100755") ? 0o700 : 0o600,
+      dirty
+    );
+  }
+  async previewRestore(request: GitRestoreRequest): Promise<GitRestorePreview> {
+    const plan = await this.restorePlan(request);
+    if (plan.status !== "ready") return plan;
+    return { status: "ready", key: plan.key, create: plan.current === null };
+  }
   async change(action: GitAction) {
+    if (action.type === "restore") {
+      const plan = await this.restorePlan(action);
+      if (plan.status !== "ready" || action.key !== plan.key) throw new Error("Restore preview changed");
+      await applyRestore(this.root, action.file, plan, this.valid);
+      return;
+    }
     if (action.type === "init") {
       if ((await this.location()) !== "uninitialized") throw new Error("Already a repository");
       await this.git(["init", "--quiet"]);

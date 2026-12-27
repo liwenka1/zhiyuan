@@ -9,7 +9,8 @@ interface Props {
   right: string;
   chunks: readonly Chunk[];
   restoreLabel: string;
-  onRestore?: (position: { fromA: number; fromB: number }) => void;
+  pendingChange?: number;
+  onRestore?: (position: { fromA: number; fromB: number }, ordinal: number) => void;
 }
 
 // Chunk offsets cover whole lines. The inline change offsets are relative to each chunk.
@@ -67,6 +68,7 @@ export const SnapshotDiff = memo(function SnapshotDiff({
   right,
   chunks,
   restoreLabel,
+  pendingChange,
   onRestore
 }: Props) {
   const gridRow = "1 / span " + (2 * chunks.length + 1);
@@ -83,8 +85,12 @@ export const SnapshotDiff = memo(function SnapshotDiff({
               key={index}
               aria-label={`${restoreLabel} ${index + 1} / ${chunks.length}`}
               data-chunk={index}
+              aria-current={pendingChange === index + 1 || undefined}
               style={{ gridRow: index * 2 + 2 }}
-              onClick={() => onRestore({ fromA, fromB })}
+              onClick={(event) => {
+                event.currentTarget.scrollIntoView({ block: "nearest" });
+                onRestore({ fromA, fromB }, index + 1);
+              }}
             >
               <Undo2 size={15} />
             </button>

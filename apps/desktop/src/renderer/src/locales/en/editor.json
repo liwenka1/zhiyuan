@@ -5,6 +5,24 @@
     "collapse": "Collapse description"
   },
   "git": {
+    "restore": {
+      "before": "Restore before commit",
+      "after": "Restore this revision",
+      "confirm": "Restore",
+      "cancel": "Cancel",
+      "done": "Done",
+      "show": "View changes",
+      "checking": "Checking the working file…",
+      "confirmChunk": "Undo change {{changeNumber}} and keep other edits.",
+      "confirmBefore": "Restore the file as it was before this commit? Staged changes stay intact.",
+      "confirmAfter": "Restore the file from this commit? Staged changes stay intact.",
+      "confirmCreate": "Recreate the file at the path above? Staged changes stay intact.",
+      "same": "The file already matches this revision.",
+      "unstaged": "Stage your edits before restoring the whole file.",
+      "overlap": "This change was edited or already restored. The file was left intact.",
+      "unavailable": "Cannot safely restore this file. Refresh and check its path and conflicts.",
+      "restored": "Restored in the working tree. Staged changes are unchanged."
+    },
     "shortChanges": "Changes",
     "shortHistory": "History",
     "refresh": "Refresh repository",

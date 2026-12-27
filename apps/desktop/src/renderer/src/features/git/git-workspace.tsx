@@ -5,7 +5,10 @@ import type { GitAction, GitCommitDetails, GitComparison, GitFile, GitState } fr
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
-import { flushAllDebouncedSaves, useNoteStore } from "@/stores";
+import { flushAllDebouncedSaves, useNoteStore, useWorkspaceStore } from "@/stores";
+import { isEditableFile } from "@shared/workspace-files";
+import { joinWorkspacePath } from "@/lib/workspace-paths";
+import { CommitComparison } from "./commit-comparison";
 import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { Comparison } from "../versions/comparison";
 import { RecordSummary } from "../versions/record-summary";
@@ -23,6 +26,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const [composerOpen, setComposerOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
   const historyList = useRef<HTMLDivElement>(null);
+  const cancelRestore = useRef<HTMLButtonElement>(null);
   const scrollPosition = useRef(0);
   const [key, setKey] = useState("");
   const [comparison, setComparison] = useState<{ file: GitFile; diff: GitComparison }>();
@@ -88,7 +92,9 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   useEffect(() => {
     if (!active) return;
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented && !busy) onBack();
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || busy) return;
+      if (cancelRestore.current) cancelRestore.current.click();
+      else onBack();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
@@ -146,14 +152,27 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     setComparison(undefined);
   }
   async function apply(action: GitAction) {
-    if (busy) return;
-    const release = beginFileOperation();
-    if (!release) return;
+    if (busy) return false;
+    const { workspacePath, revision } = useWorkspaceStore.getState();
+    const target =
+      action.type === "restore" && workspacePath
+        ? { workspacePath, path: joinWorkspacePath(workspacePath, action.file) }
+        : undefined;
+    const release = beginFileOperation(target);
+    if (!release) {
+      setError("changed");
+      return false;
+    }
     setBusy(true);
     setError("");
     try {
       await flushAllDebouncedSaves(useNoteStore.getState);
+      if (useWorkspaceStore.getState().revision !== revision) return false;
       unwrapIpcResult(await window.api.git.change(action));
+      if (useWorkspaceStore.getState().revision !== revision) return false;
+      if (action.type === "restore" && target && isEditableFile(action.file)) {
+        await useNoteStore.getState().handleFileAddedEvent(action.file, target.path);
+      }
       if (action.type === "commit") {
         setMessage("");
         choose(null);
@@ -163,8 +182,10 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       if (action.type === "stage" || action.type === "unstage")
         setKey((action.type === "stage" ? "staged:" : "working:") + action.file);
       await refresh(action.type === "commit");
+      return true;
     } catch {
       setError(action.type === "commit" ? "commitError" : "changed");
+      return false;
     } finally {
       release();
       setBusy(false);
@@ -409,7 +430,22 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
                 )}
                 {hash && <code className="text-muted-foreground text-xs select-text">{hash.slice(0, 8)}</code>}
               </header>
-              {view?.kind === "text" ? (
+              {view?.kind === "text" && hash ? (
+                <CommitComparison
+                  key={hash + keyOf(selected) + repo.head + repo.stagedKey}
+                  hash={hash}
+                  file={selected.file}
+                  repo={repo}
+                  diff={view}
+                  busy={busy}
+                  apply={apply}
+                  cancelRef={cancelRestore}
+                  showWorking={() => {
+                    choose(null);
+                    setKey("working:" + selected.file);
+                  }}
+                />
+              ) : view?.kind === "text" ? (
                 <Comparison
                   key={(hash ?? "") + keyOf(selected) + repo.stagedKey + (view.worktreeKey ?? "")}
                   before={view.before}

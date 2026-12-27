@@ -106,7 +106,11 @@
   display: grid;
   place-items: center;
 }
-.snapshot-controls button:hover,
+.snapshot-controls button[aria-current="true"] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.snapshot-controls button:not([aria-current]):hover,
 .note-compare .cm-merge-revert button:hover {
   color: var(--foreground);
   background: var(--accent);

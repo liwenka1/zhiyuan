@@ -19,10 +19,22 @@ type Props = {
   onChange?: (text: string) => void;
   initial?: string;
   answer?: boolean;
-  onRestore?: (position: { fromA: number; fromB: number }) => void;
+  pendingChange?: number;
+  onRestore?: (position: { fromA: number; fromB: number }, ordinal: number) => void;
 };
 
-export function Comparison({ before, after, left, right, editable, onChange, initial, answer, onRestore }: Props) {
+export function Comparison({
+  before,
+  after,
+  left,
+  right,
+  editable,
+  onChange,
+  initial,
+  answer,
+  pendingChange,
+  onRestore
+}: Props) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
   const host = useRef<HTMLDivElement>(null);
   const arrow = useRef<SVGSVGElement>(null);
@@ -200,7 +212,14 @@ export function Comparison({ before, after, left, right, editable, onChange, ini
             right={right}
             chunks={chunks}
             restoreLabel={t("restoreChange")}
-            onRestore={onRestore}
+            pendingChange={pendingChange}
+            onRestore={
+              onRestore &&
+              ((point, ordinal) => {
+                setPosition(ordinal);
+                onRestore(point, ordinal);
+              })
+            }
           />
         )}
       </div>

@@ -5,6 +5,24 @@
     "collapse": "收起说明"
   },
   "git": {
+    "restore": {
+      "before": "恢复到提交前",
+      "after": "恢复到此提交",
+      "confirm": "确认恢复",
+      "cancel": "取消",
+      "done": "完成",
+      "show": "查看更改",
+      "checking": "正在核对工作区文件…",
+      "confirmChunk": "仅恢复第 {{changeNumber}} 处到提交前，保留其他修改。",
+      "confirmBefore": "将当前文件恢复到提交前，暂存区不变。",
+      "confirmAfter": "将当前文件恢复到此次提交，暂存区不变。",
+      "confirmCreate": "将按上方路径重新创建文件，暂存区不变。",
+      "same": "当前文件已是这个版本。",
+      "unstaged": "当前文件有未暂存的内容，请先暂存再恢复全文。",
+      "overlap": "这处内容后来改过或已恢复，已保留当前文件。",
+      "unavailable": "无法安全恢复此文件，请刷新并检查路径和冲突。",
+      "restored": "已恢复到工作区，暂存区不变。"
+    },
     "shortChanges": "更改",
     "shortHistory": "历史",
     "refresh": "刷新仓库",

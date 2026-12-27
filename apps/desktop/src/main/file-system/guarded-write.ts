@@ -8,7 +8,8 @@ const pendingWrites = new Map<string, Promise<{ mtime: number }>>();
 export async function writeExistingFile(
   filePath: string,
   content: string,
-  expectedContent?: string
+  expectedContent?: string,
+  verifyDestination?: () => void
 ): Promise<{ mtime: number }> {
   const canonicalPath = await fs.realpath(filePath);
   const key = process.platform === "win32" ? canonicalPath.toLowerCase() : canonicalPath;
@@ -21,7 +22,8 @@ export async function writeExistingFile(
       if (!stat.isFile()) throw new Error("Target is not a regular file");
       // Older callers still get a baseline for the duration of this write.
       const baseline = expectedContent ?? (await readText(canonicalPath));
-      return fileSystem.writeFile(canonicalPath, content, baseline);
+      verifyDestination?.();
+      return fileSystem.writeFile(canonicalPath, content, baseline, verifyDestination);
     });
   const tracked = next.finally(() => {
     if (pendingWrites.get(key) === tracked) pendingWrites.delete(key);

@@ -63,8 +63,13 @@ export const fileSystem = {
   /**
    * 写入文件内容
    */
-  async writeFile(filePath: string, content: string, expectedContent?: string): Promise<{ mtime: number }> {
-    await this.writeFileAtomic(filePath, content, expectedContent);
+  async writeFile(
+    filePath: string,
+    content: string,
+    expectedContent?: string,
+    verifyDestination?: () => void
+  ): Promise<{ mtime: number }> {
+    await this.writeFileAtomic(filePath, content, expectedContent, verifyDestination);
     const stats = await fs.promises.stat(filePath);
     return {
       mtime: stats.mtimeMs
@@ -86,7 +91,12 @@ export const fileSystem = {
    * 通过同目录临时文件 + rename 原子提交内容。
    * 同目录保证 rename 在同一文件系统内完成，崩溃时不会留下半个 Markdown 文件。
    */
-  async writeFileAtomic(filePath: string, content: string, expectedContent?: string): Promise<void> {
+  async writeFileAtomic(
+    filePath: string,
+    content: string,
+    expectedContent?: string,
+    verifyDestination?: () => void
+  ): Promise<void> {
     const checkContent = async (): Promise<boolean> => {
       const currentContent = await readText(filePath);
       if (currentContent === content) return true;
@@ -125,6 +135,7 @@ export const fileSystem = {
       if (expectedContent !== undefined && (await checkContent())) return;
       // rename 支持替换已有文件；若被权限或文件锁阻止，保留原文件并向调用方报告失败。
       // 不能先删除目标再重试，否则重试失败时原稿与临时文件会同时丢失。
+      verifyDestination?.();
       await fs.promises.rename(tempPath, filePath);
     } finally {
       if (ownsTempFile) await fs.promises.unlink(tempPath).catch(() => {});
