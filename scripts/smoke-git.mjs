@@ -159,12 +159,12 @@ async function test(win) {
   await click("[data-git-group=staged] [data-change=M]");
   await has("[data-git-stage=staged]:enabled");
   const text = async (col) => {
-    const selector = ".cm-merge-" + col + " .cm-content";
+    const selector = "[data-diff-side=" + col + "]";
     await has(selector);
-    return js(find(selector) + ".cmTile.root.view.state.doc.toString()");
+    return js(find(selector) + ".textContent");
   };
-  assert.equal(await text("a"), before);
-  assert.equal(await text("b"), staged);
+  assert.equal(await text("before"), before);
+  assert.equal(await text("after"), staged);
   assert.equal(await js(find("[data-git-working]") + ".lastElementChild.textContent"), "2");
   await shot("git-working");
   await writeMessage("未完成的提交说明");
@@ -187,8 +187,8 @@ async function test(win) {
   assert.equal(await js(find("[data-git-message]") + ".value"), "未完成的提交说明");
   await click("[data-git-group=working] [data-change=M]");
   await has("[data-git-stage=working]:enabled");
-  assert.equal(await text("a"), staged);
-  assert.equal(await text("b"), working);
+  assert.equal(await text("before"), staged);
+  assert.equal(await text("after"), working);
   const latest = working + "\n继续写作。\n";
   writeFileSync(start, latest);
   await click("[data-git-stage=working]:enabled");
@@ -196,7 +196,7 @@ async function test(win) {
   assert.equal(git("show", ":" + file), staged);
   await click("[data-git-refresh]:enabled");
   await has("[data-git-stage=working]:enabled");
-  assert.equal(await text("b"), latest);
+  assert.equal(await text("after"), latest);
   const second = await commit("调整访谈范围和初稿日期");
   assert.equal(git("show", "HEAD:" + file), staged);
   assert.equal(readFileSync(start, "utf8"), latest);
@@ -204,12 +204,18 @@ async function test(win) {
   await has("[data-git-group=commit] [data-change=A]");
   await click("[data-git-commit='" + second + "']");
   await has("[data-git-group=commit] [data-change=M]");
-  await has("[data-comparison] .cm-merge-b .cm-content");
-  assert.equal(await text("a"), before);
-  assert.equal(await text("b"), staged);
+  await has("[data-comparison] [data-diff-side=after]");
+  assert.equal(await text("before"), before);
+  assert.equal(await text("after"), staged);
   assert.equal(await js("document.querySelectorAll('[data-git-file]').length"), 1);
   assert.equal(await js("document.querySelectorAll('[role=dialog] [data-comparison]').length"), 0);
   await js('window.api.theme.set("light")');
+  await click("[data-previous-change]:enabled");
+  assert.equal(
+    await js("document.querySelectorAll('[data-comparison] [data-diff-side=before] [data-diff-change]').length"),
+    2
+  );
+  assert.equal(await js("document.querySelectorAll('[data-comparison] [data-chunk]').length"), 0);
   await shot("git-history");
   await checkLayout("git");
   await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");

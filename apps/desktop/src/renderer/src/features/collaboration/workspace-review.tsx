@@ -323,9 +323,11 @@ export function ReviewWorkspace(props: Props) {
                         ? t("version." + group.action) + " · " + group.file
                         : group.reason || group.file || t("reply"))}
                   </span>
-                  <span className="text-muted-foreground mt-0.5 block truncate text-xs">
-                    {new Date(group.created).toLocaleDateString(i18n.language, { month: "short", day: "numeric" })} ·{" "}
-                    {t("changes", { count: files })}
+                  <span className="text-muted-foreground mt-0.5 flex items-center gap-1 text-xs">
+                    <span className="truncate">
+                      {new Date(group.created).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
+                    </span>
+                    <span className="shrink-0">· {files ? t("changes", { count: files }) : t("reply")}</span>
                   </span>
                 </span>
               </button>
@@ -381,7 +383,7 @@ export function ReviewWorkspace(props: Props) {
           <>
             <header className="border-divider flex min-h-12 shrink-0 items-center gap-2 border-b px-4 py-2">
               <div className="min-w-0 flex-1">
-                <h3 className="truncate font-medium" dir="auto">
+                <h3 className="line-clamp-2 font-medium wrap-anywhere select-text" dir="auto">
                   {file || t("reply")}
                 </h3>
                 <p className="text-muted-foreground truncate text-xs">

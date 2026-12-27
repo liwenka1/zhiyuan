@@ -1,5 +1,5 @@
-import { Chunk, diff } from "@codemirror/merge";
-import { Text } from "@codemirror/state";
+import { diff } from "@codemirror/merge";
+import { diffOptions, textChanges } from "../../shared/text-changes";
 import type { RevisionRequest } from "@shared/collaboration";
 import { requireInput, lf, rawIndex } from "./notebook";
 
@@ -9,7 +9,7 @@ export function revertHunk(before: string, after: string, live: string, at: NonN
   const left = lf(before),
     right = lf(after),
     current = lf(live);
-  const chunks = Chunk.build(Text.of(left.split("\n")), Text.of(right.split("\n")), { scanLimit: 1000, timeout: 400 });
+  const chunks = textChanges(left, right);
   const chunk = chunks.find((c) => c.fromA === at.fromA && c.fromB === at.fromB);
   requireInput(chunk && chunk.changes.length, "Missing change");
   const first = chunk.changes[0],
@@ -18,7 +18,7 @@ export function revertHunk(before: string, after: string, live: string, at: NonN
     to = chunk.fromB + last.toB;
   const undo = left.slice(chunk.fromA + first.fromA, chunk.fromA + last.toA);
   let shift = 0;
-  for (const update of diff(right, current, { scanLimit: 1000, timeout: 400 })) {
+  for (const update of diff(right, current, diffOptions)) {
     if (update.toA <= from && (update.fromA < from || from !== to)) {
       shift += update.toB - update.fromB - (update.toA - update.fromA);
     } else requireInput(update.fromA >= to && (from !== to || update.fromA > to), "Overlapping newer edit");

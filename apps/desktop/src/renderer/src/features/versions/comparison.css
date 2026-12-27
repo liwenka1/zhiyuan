@@ -4,6 +4,46 @@
   --added: #16a368;
   --change: var(--removed);
 }
+.snapshot-diff {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-content: start;
+  background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--compare-padding) 0 40px;
+  font: 14px/1.85 var(--font-sans, system-ui);
+}
+.snapshot-diff:has(.snapshot-controls) {
+  background: linear-gradient(var(--muted), var(--muted)) center / 28px 100% no-repeat;
+}
+.snapshot-diff > div {
+  display: grid;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+.snapshot-diff [data-diff-side] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.snapshot-diff [data-diff-side="after"] {
+  --change: var(--added);
+  grid-column: 3;
+}
+.snapshot-diff [data-diff-side] > div {
+  align-self: start;
+  padding: 0 20px;
+}
+.snapshot-diff .snapshot-change {
+  box-shadow: inset 2px 0 var(--change);
+}
+.snapshot-controls {
+  grid-column: 2;
+  width: 28px;
+}
 .note-compare .cm-mergeView {
   height: 100%;
   overflow: auto;
@@ -39,9 +79,11 @@
   background: transparent;
   border: none;
 }
+.snapshot-diff .snapshot-change,
 .note-compare .cm-editor .cm-changedLine {
   background: color-mix(in srgb, var(--change) 10%, transparent);
 }
+.snapshot-diff .snapshot-change span,
 .note-compare .cm-editor .cm-line .cm-changedText {
   background: color-mix(in srgb, var(--change) 22%, transparent);
 }
@@ -53,13 +95,18 @@
   width: 28px;
 }
 .note-compare .cm-merge-revert button {
+  margin-top: var(--compare-padding);
+}
+.snapshot-controls button,
+.note-compare .cm-merge-revert button {
+  align-self: start;
   color: var(--muted-foreground);
   cursor: pointer;
-  margin-top: var(--compare-padding);
   height: 26px;
   display: grid;
   place-items: center;
 }
+.snapshot-controls button:hover,
 .note-compare .cm-merge-revert button:hover {
   color: var(--foreground);
   background: var(--accent);

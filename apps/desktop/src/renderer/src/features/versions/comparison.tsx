@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EditorView, keymap } from "@codemirror/view";
 import { history, historyKeymap, defaultKeymap } from "@codemirror/commands";
@@ -6,6 +6,8 @@ import { EditorState } from "@codemirror/state";
 import { MergeView } from "@codemirror/merge";
 import { ChevronDown, ChevronUp, RotateCcw, Undo2 } from "lucide-react";
 import { IconButton, Button } from "@/components/ui/button";
+import { diffOptions, textChanges } from "@shared/text-changes";
+import { SnapshotDiff } from "./snapshot-diff";
 import "./comparison.css";
 
 type Props = {
@@ -20,32 +22,32 @@ type Props = {
   onRestore?: (position: { fromA: number; fromB: number }) => void;
 };
 
-// One outer scroll container. MergeView aligns corresponding lines even when the two columns wrap differently.
 export function Comparison({ before, after, left, right, editable, onChange, initial, answer, onRestore }: Props) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
   const host = useRef<HTMLDivElement>(null);
   const arrow = useRef<SVGSVGElement>(null);
   const merge = useRef<MergeView | null>(null);
   const [position, setPosition] = useState(0);
-  const [count, setCount] = useState(0);
+  const [editableCount, setEditableCount] = useState(0);
   const [seed] = useState(initial ?? after ?? "");
   const [dirty, setDirty] = useState(seed !== after);
   const onUpdate = useRef(onChange);
   useEffect(() => {
     onUpdate.current = onChange;
   }, [onChange]);
-  const restore = useRef(onRestore);
-  useEffect(() => {
-    restore.current = onRestore;
-  }, [onRestore]);
-  const canRestore = !!onRestore;
   const original = before?.replace(/\r\n?/g, "\n") ?? null;
   const revised = after?.replace(/\r\n?/g, "\n") ?? "";
+  const snapshot = !editable && after !== null ? (initial?.replace(/\r\n?/g, "\n") ?? revised) : null;
   const aLabel = left || t("before");
-  const skip = t(canRestore ? "restoreChange" : "excludeChange");
+  const skip = t("excludeChange");
+  const chunks = useMemo(
+    () => (snapshot !== null && original !== null ? textChanges(original, snapshot) : null),
+    [original, snapshot]
+  );
+  const count = chunks?.length ?? editableCount;
   useEffect(() => {
     const icon = arrow.current;
-    if (!host.current || !icon || original === null || after === null) return;
+    if (!editable || !host.current || !icon || original === null || after === null) return;
     const readonly = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
     const editor = (name: string, readOnly: boolean) => [
       EditorView.lineWrapping,
@@ -58,56 +60,51 @@ export function Comparison({ before, after, left, right, editable, onChange, ini
       b: {
         doc: seed,
         extensions: [
-          ...editor(right, !editable),
+          ...editor(right, false),
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return;
             const text = u.state.doc.toString();
             onUpdate.current?.(text);
             setDirty(text !== revised);
-            setCount(view.chunks.length);
+            setEditableCount(view.chunks.length);
             setPosition(0);
           })
         ]
       },
-      diffConfig: { scanLimit: 1000, timeout: 400 },
-      revertControls: editable || canRestore ? "a-to-b" : undefined,
+      diffConfig: diffOptions,
+      revertControls: "a-to-b",
       renderRevertControl: () => {
         const button = document.createElement("button");
         button.type = "button";
         button.append(icon.cloneNode(true));
         button.setAttribute("aria-label", skip);
-        if (canRestore) {
-          button.addEventListener("mousedown", (e) => e.stopPropagation());
-          button.addEventListener("click", () => {
-            const chunk = view.chunks[Number(button.dataset.chunk)];
-            if (chunk) restore.current?.({ fromA: chunk.fromA, fromB: chunk.fromB });
-          });
-        } else
-          button.addEventListener("click", (e) => {
-            if (e.detail === 0) button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-          });
+        button.addEventListener("click", (e) => {
+          if (e.detail === 0) button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        });
         return button;
       }
     });
     merge.current = view;
-    setCount(view.chunks.length);
+    setEditableCount(view.chunks.length);
     return () => {
       merge.current = null;
       view.destroy();
     };
-  }, [original, seed, revised, after, editable, aLabel, right, skip, canRestore]);
+  }, [original, seed, revised, after, editable, aLabel, right, skip]);
 
   function navigate(step: number) {
+    if (!count) return;
+    const next = position ? (position - 1 + step + count) % count : step > 0 ? 0 : count - 1;
     const view = merge.current;
-    if (!view?.chunks.length) return;
-    const next = position
-      ? (position - 1 + step + view.chunks.length) % view.chunks.length
-      : step > 0
-        ? 0
-        : view.chunks.length - 1;
-    const chunk = view.chunks[next];
-    const pos = Math.min(chunk.fromB, view.b.state.doc.length);
-    view.b.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    if (view) {
+      const chunk = view.chunks[next];
+      const pos = Math.min(chunk.fromB, view.b.state.doc.length);
+      view.b.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    } else {
+      const row = host.current?.querySelector<HTMLElement>(`[data-diff-change="${next}"]`);
+      const scroller = row?.closest<HTMLElement>(".snapshot-diff");
+      if (row && scroller) scroller.scrollTop = row.offsetTop - scroller.clientHeight / 2;
+    }
     setPosition(next + 1);
   }
   if (original === null || after === null) {
@@ -161,7 +158,12 @@ export function Comparison({ before, after, left, right, editable, onChange, ini
             {position ? position + " / " : ""}
             {t("changeCount", { count })}
           </span>
-          <IconButton aria-label={t("previousChange")} disabled={!count} onClick={() => navigate(-1)}>
+          <IconButton
+            data-previous-change
+            aria-label={t("previousChange")}
+            disabled={!count}
+            onClick={() => navigate(-1)}
+          >
             <ChevronUp />
           </IconButton>
           <IconButton data-next-change aria-label={t("nextChange")} disabled={!count} onClick={() => navigate(1)}>
@@ -189,7 +191,19 @@ export function Comparison({ before, after, left, right, editable, onChange, ini
       <span hidden>
         <Undo2 aria-hidden ref={arrow} size={15} />
       </span>
-      <div ref={host} className="note-compare min-h-0 flex-1" />
+      <div ref={host} className="note-compare min-h-0 flex-1">
+        {chunks && snapshot !== null && (
+          <SnapshotDiff
+            before={original}
+            after={snapshot}
+            left={aLabel}
+            right={right}
+            chunks={chunks}
+            restoreLabel={t("restoreChange")}
+            onRestore={onRestore}
+          />
+        )}
+      </div>
     </div>
   );
 }

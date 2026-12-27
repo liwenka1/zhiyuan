@@ -540,8 +540,15 @@ async function exercise(win) {
       "如果能从稿件回到对应的原文段落，核对时间会缩短多少？下一次访谈可以请作者带一篇最近完成的稿件，观察他们查找来源的过程。"
     ].join("\n\n") +
     "\n\n";
-  const baseline = "# 访谈纪要\n\n先读材料，整理手稿。" + separator + "下周继续走访。";
-  const written = baseline.replace("整理手稿", "核对来源").replace("下周", "下月");
+  // Keep enough wrapped text between hunks to require several screens of scrolling.
+  const baseline = ["# 访谈纪要\n\n先读材料，整理手稿。", "沿河集合。", "遇到小雨就暂停。", "下周继续走访。"].join(
+    separator.repeat(3)
+  );
+  const written = baseline
+    .replace("整理手稿", "核对来源")
+    .replace("沿河集合。", "在旧码头的长椅旁集合。\n\n如果找不到路，可以从停车场沿着缓坡一路走到桥下。")
+    .replace("遇到小雨就暂停。", "小雨时转移到连廊。")
+    .replace("下周", "下月");
   const fresh = path.join(workspace, "访谈纪要.md");
   const clone = path.join(workspace, "节选副本.md");
   const source = (await client(excerpt, "catalog")).items.find((row) => row.ref === "n1");
@@ -586,7 +593,7 @@ async function exercise(win) {
   await click("[data-file-more-trigger]");
   await click("[data-note-collaboration]");
   await has("[data-result='1']");
-  await has('[data-comparison] .cm-merge-revert button[data-chunk="1"]');
+  await has('[data-comparison] .cm-merge-revert button[data-chunk="0"]');
   await click("[data-next-change]");
   await click('[data-comparison] .cm-merge-revert button[data-chunk="0"]');
   await has("[data-reset-changes]");
@@ -612,7 +619,7 @@ async function exercise(win) {
     await has(activeHistory((await archive())[0].id));
     assert.ok(check());
   };
-  const revertFirst = '[data-history-detail] .cm-merge-revert button[data-chunk="0"]';
+  const revertFirst = '[data-history-detail] button[data-chunk="0"]';
   await has(revertFirst);
   await shot("history");
   await click("[data-restore-before]");
@@ -624,24 +631,42 @@ async function exercise(win) {
   await has("[data-restore-before]");
   assert.equal(await js("!!document.querySelector('[data-confirm-restore]')"), false);
   await has(revertFirst);
-  await wait(
-    () =>
-      js(`(()=>{
-    const el=document.querySelector('[data-history-detail] .cm-merge-revert button[data-chunk="0"]');
-    const line=document.querySelector('[data-history-detail] .cm-merge-a .cm-changedLine');
-    if(!el||!line)return false;
-    const a=el.getBoundingClientRect(),b=line.getBoundingClientRect();
-    return Math.abs(a.y-b.y)<3 && a.width>=24;
-  })()`),
-    "change button aligned to the diff"
-  );
+  assert.equal(await js(find("[data-diff-side=before]") + ".textContent"), baseline);
+  assert.equal(await js(find("[data-diff-side=after]") + ".textContent"), written);
+  const copied = await js(`(()=>{
+    const side = document.querySelector("[data-diff-side=after]");
+    const selection = window.getSelection();
+    selection.selectAllChildren(side);
+    const clipboardData = new DataTransfer();
+    side.dispatchEvent(new ClipboardEvent("copy", {bubbles:true,cancelable:true,clipboardData}));
+    selection.removeAllRanges();
+    return clipboardData.getData("text/plain");
+  })()`);
+  assert.equal(copied, written);
+  assert.equal(await js("document.querySelectorAll('[data-history-detail] button[data-chunk]').length"), 4);
+  for (const index of [0, 1, 2, 3, 0]) {
+    await click("[data-next-change]:enabled");
+    await wait(
+      () =>
+        js(`(()=>{
+      const panel = document.querySelector('[data-history-detail] .snapshot-diff');
+      const rect = panel.getBoundingClientRect();
+      const button = panel.querySelector('button[data-chunk="${index}"]').getBoundingClientRect();
+      const sides = panel.querySelectorAll('[data-diff-change="${index}"]');
+      return button.top >= rect.top && button.bottom <= rect.bottom && button.width >= 24 &&
+        sides.length === 2 && [...sides].every(side => Math.abs(side.getBoundingClientRect().top - button.top)<1) &&
+        panel.scrollWidth <= panel.clientWidth;
+    })()`),
+      "both columns and restore control aligned at hunk " + index
+    );
+  }
   if (process.env.ZHIYUAN_SHOTS) {
     win.setSize(1000, 650);
     await js('window.api.theme.set("light")');
     await shot("history-light");
     assert.ok(await js("document.querySelector('[data-workspace-mode=history]').scrollWidth<=innerWidth"));
   }
-  await restore(revertFirst, () => readFileSync(fresh, "utf8") === baseline.replace("下周", "下月"));
+  await restore(revertFirst, () => readFileSync(fresh, "utf8") === written.replace("核对来源", "整理手稿"));
   await visit(revision);
   await restore("[data-restore-before]", () => readFileSync(fresh, "utf8") === baseline);
   await visit(revision);

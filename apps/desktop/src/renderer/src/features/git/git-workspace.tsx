@@ -318,7 +318,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             <>
               <header className="border-divider flex min-h-12 shrink-0 items-center gap-2 border-b px-4 py-2">
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate font-medium" dir="auto">
+                  <h3 className="line-clamp-2 font-medium wrap-anywhere select-text" dir="auto">
                     {selected.file}
                   </h3>
                   {selected.previous && (
