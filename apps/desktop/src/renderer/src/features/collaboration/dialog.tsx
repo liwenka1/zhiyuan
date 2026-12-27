@@ -11,7 +11,7 @@ import type {
   ShareNotes,
   Suggestion
 } from "@shared/collaboration";
-import { workspaceFileKind } from "@shared/workspace-files";
+import { workspaceFileKind, workspaceFileMode } from "@shared/workspace-files";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useNoteStore, useWorkspaceStore, flushAllDebouncedSaves } from "@/stores";
@@ -46,7 +46,12 @@ function scopeChoices(folder?: string): ShareNotes[] {
     choices.push({ scope: "note", folder: parent, ids: [note.id] });
   }
   if (parent) choices.push({ scope: "folder", folder: parent, ids: ids.filter((id) => id.startsWith(parent + "/")) });
-  choices.push({ scope: "workspace", folder: "", ids });
+  if (ids.length) choices.push({ scope: "workspace", folder: "", ids });
+  choices.push({
+    scope: "project",
+    folder: "",
+    ids: notes.filter((n) => n.filePath && workspaceFileMode(n.id) === "edit").map((n) => n.id)
+  });
   return choices;
 }
 
@@ -70,6 +75,8 @@ export function CollaborationDialog({
   const [drafts, setDrafts] = useState<Record<number, { text: string; batch: string }>>({});
   const [choices, setChoices] = useState<ShareNotes[]>([]);
   const [scope, setScope] = useState<NoteScope>("note");
+  const [saveConversation, setSaveConversation] = useState(false);
+  const [includeNewFiles, setIncludeNewFiles] = useState(true);
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<ReviewSession | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,7 +89,8 @@ export function CollaborationDialog({
   const [references, setReferences] = useState(new Set<string>());
   if (!reviewing && stopping) setStopping(false);
   const source = choices.find((c) => c.scope === scope);
-  const bulk = scope === "folder" || scope === "workspace";
+  const project = scope === "project";
+  const bulk = project || scope === "folder" || scope === "workspace";
   const candidates = bulk
     ? []
     : (choices.find((c) => c.scope === "workspace")?.ids.filter((id) => id !== source?.ids[0]) ?? []);
@@ -92,6 +100,7 @@ export function CollaborationDialog({
       ? { ...source, ids: source.ids.filter((file) => !excluded.has(file)) }
       : { ...source, references: candidates.filter((id) => references.has(id)) });
   const total = chosen ? chosen.ids.length + (chosen.references?.length ?? 0) : 0;
+  const canStart = !!total || (project && includeNewFiles);
   const pending = session?.proposals.filter((p) => p.state === "pending").length ?? 0;
   useEffect(() => {
     useReviewIndicator.setState({
@@ -122,6 +131,8 @@ export function CollaborationDialog({
       setExcluded(new Set());
       setReferences(new Set());
       setScope(options[0].scope);
+      setSaveConversation(false);
+      setIncludeNewFiles(true);
       setReady(false);
       setOpen(true);
       setStopping(false);
@@ -153,12 +164,18 @@ export function CollaborationDialog({
         toast.message(t("expired"), { id: "note-review" });
         return;
       }
-      if (!reviewing) {
+      if (!reviewing && reply.value.tracking !== "watching") {
         useReviewIndicator.setState({ unread: true });
-        toast.message(t("incoming"), {
-          id: "note-review",
-          action: { label: t("review"), onClick: () => window.dispatchEvent(new CustomEvent("app:note-collaboration")) }
-        });
+        toast.message(
+          t(reply.value.tracking && reply.value.scope === "project" ? "tracking." + reply.value.tracking : "incoming"),
+          {
+            id: "note-review",
+            action: {
+              label: t("review"),
+              onClick: () => window.dispatchEvent(new CustomEvent("app:note-collaboration"))
+            }
+          }
+        );
       }
     }
     window.addEventListener("app:note-collaboration", show);
@@ -200,7 +217,8 @@ export function CollaborationDialog({
     }
   }
   async function copy(task: string) {
-    const prompt = "$zhiyuan-notes " + t("handoff", { task }) + "\n" + t("delivery") + "\n\n" + goal;
+    const prompt =
+      "$zhiyuan-notes " + t("handoff", { task }) + "\n" + t(project ? "projectDelivery" : "delivery") + "\n\n" + goal;
     try {
       await exportIpc.copyTextToClipboard(prompt);
       setCopied(true);
@@ -212,7 +230,14 @@ export function CollaborationDialog({
   function start() {
     if (!chosen || !ready) return;
     void run(async () => {
-      const result = unwrapIpcResult(await window.api.collaboration.start({ ...chosen, goal }));
+      const result = unwrapIpcResult(
+        await window.api.collaboration.start({
+          ...chosen,
+          goal,
+          saveConversation,
+          includeNewFiles: project && includeNewFiles
+        })
+      );
       if (!valid()) return;
       setSession(result);
       setOpen(false);
@@ -342,7 +367,7 @@ export function CollaborationDialog({
               <BookOpenCheck className="text-primary size-5" />
               {t("title")}
             </DialogTitle>
-            <DialogDescription>{t(ready ? "intro" : "connectIntro")}</DialogDescription>
+            <DialogDescription>{t(ready ? (project ? "projectIntro" : "intro") : "connectIntro")}</DialogDescription>
           </DialogHeader>
           {open && <CodexConnectionPanel onReady={setReady} />}
           {ready && (
@@ -356,23 +381,55 @@ export function CollaborationDialog({
                       data-scope={c.scope}
                       className="accent-primary"
                       checked={scope === c.scope}
-                      onChange={() => setScope(c.scope)}
+                      onChange={() => {
+                        setScope(c.scope);
+                        setExcluded(new Set());
+                      }}
                     />
                     <span className="shrink-0">{t(c.scope)}</span>
                     <span className="text-muted-foreground flex-1 truncate text-right text-xs" dir="auto">
                       {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
                     </span>
-                    <span className="text-muted-foreground text-xs">{t("count", { count: c.ids.length })}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {t(c.scope === "project" ? "changes" : "count", { count: c.ids.length })}
+                    </span>
                   </label>
                 ))}
               </fieldset>
               {bulk && source && source.ids.length > 0 && (
-                <ScopeList key={scope} ids={source.ids} changes={excluded} onChange={setExcluded} />
+                <ScopeList key={scope} project={project} ids={source.ids} changes={excluded} onChange={setExcluded} />
               )}
 
               {!bulk && candidates.length > 0 && (
                 <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
               )}
+              {project && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    data-include-new
+                    className="accent-primary"
+                    checked={includeNewFiles}
+                    onChange={(e) => setIncludeNewFiles(e.target.checked)}
+                  />
+                  {t("includeNew")}
+                </label>
+              )}
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="accent-primary mt-1"
+                  data-save-conversation
+                  checked={saveConversation}
+                  onChange={(e) => setSaveConversation(e.target.checked)}
+                />
+                <span>
+                  {t("saveConversation")}
+                  <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
+                    {t("snapshotNotice")}
+                  </span>
+                </span>
+              </label>
               <label className="block space-y-2">
                 <span className="font-medium">{t("goal")}</span>
                 <textarea
@@ -385,14 +442,16 @@ export function CollaborationDialog({
                   onChange={(e) => setGoal(e.target.value)}
                 />
               </label>
-              {chosen && (!total || total > 2000) && (
+              {chosen && (!canStart || total > 2000) && (
                 <p role="alert" className="text-destructive text-xs">
-                  {t(chosen.ids.length ? "large" : source?.ids.length ? "selectOne" : "empty")}
+                  {t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
                 </p>
               )}
             </div>
           )}
-          {ready && <p className="text-muted-foreground text-xs leading-relaxed">{t("privacy")}</p>}
+          {ready && (
+            <p className="text-muted-foreground text-xs leading-relaxed">{t(project ? "projectPrivacy" : "privacy")}</p>
+          )}
           {error && (
             <p role="alert" className="text-destructive text-xs">
               {error}
@@ -403,7 +462,7 @@ export function CollaborationDialog({
               {t("cancel")}
             </Button>
             {ready && (
-              <Button data-start-task size="sm" disabled={busy || !total || total > 2000} onClick={start}>
+              <Button data-start-task size="sm" disabled={busy || !canStart || total > 2000} onClick={start}>
                 {t("start")}
               </Button>
             )}

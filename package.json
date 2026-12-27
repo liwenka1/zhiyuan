@@ -21,6 +21,7 @@
     "typecheck": "pnpm --filter \"./apps/*\" typecheck",
     "test:core": "node scripts/test-core.mjs",
     "smoke:git": "electron scripts/smoke-git.mjs",
+    "smoke:project": "electron scripts/smoke-project.mjs",
     "smoke:collaboration": "electron scripts/smoke-collaboration.mjs",
     "test:unit": "vitest run",
     "test:unit:coverage": "vitest run --coverage --maxWorkers=2",

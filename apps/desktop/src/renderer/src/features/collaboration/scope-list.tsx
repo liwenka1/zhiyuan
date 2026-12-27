@@ -7,9 +7,10 @@ interface ScopeListProps {
   ids: string[];
   changes: Set<string>;
   references?: boolean;
+  project?: boolean;
   onChange: (next: Set<string>) => void;
 }
-export function ScopeList({ ids, changes, references = false, onChange }: ScopeListProps) {
+export function ScopeList({ ids, changes, references = false, project = false, onChange }: ScopeListProps) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(50);
@@ -28,7 +29,7 @@ export function ScopeList({ ids, changes, references = false, onChange }: ScopeL
   return (
     <details className="text-xs">
       <summary data-check-scope className="text-muted-foreground hover:text-foreground cursor-pointer">
-        {t(references ? "addSources" : "checkScope", { count, total: ids.length })}
+        {t(references ? "addSources" : project ? "projectScope" : "checkScope", { count, total: ids.length })}
       </summary>
       <div className="border-border mt-2 rounded-md border p-2">
         <div className="flex items-center gap-1">
