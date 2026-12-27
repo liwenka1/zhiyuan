@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Pencil, Plus, X } from "lucide-react";
 import { ListRow } from "@/components/app/list-row";
 import { InputDialog } from "@/components/input-dialog";
@@ -10,7 +11,9 @@ import { cn } from "@/lib/utils";
 import { useTerminal } from "../hooks/use-terminal";
 import "@xterm/xterm/css/xterm.css";
 
-export function TerminalPanel() {
+export function TerminalPanel({ open }: { open: boolean }) {
+  const { t } = useTranslation("common");
+  const sessionName = (session: TerminalSession) => session.label ?? t("terminal.name", { index: session.index });
   const setTerminalOpen = useViewStore((state) => state.setTerminalOpen);
   const splitGroupRef = useGroupRef();
   const nextIndexRef = useRef(2);
@@ -72,13 +75,24 @@ export function TerminalPanel() {
   }, [hasSessionList, splitGroupRef]);
 
   return (
-    <section className="terminal-panel bg-background flex h-full min-h-0 flex-col">
+    <section
+      className="terminal-panel bg-background flex h-full min-h-0 flex-col"
+      onKeyDown={(event) => {
+        // Escape belongs to the shell, not the workspace behind it.
+        if (event.key === "Escape") event.stopPropagation();
+      }}
+    >
       <div className="bg-background text-muted-foreground flex items-center justify-between px-3 py-1 text-xs">
         <div className="flex flex-1 items-center justify-end gap-1">
-          <IconButton aria-label="New terminal" size="icon-compact" onClick={handleAddTerminal}>
+          <IconButton data-terminal-new aria-label={t("terminal.new")} size="icon-compact" onClick={handleAddTerminal}>
             <Plus className="size-3.5" />
           </IconButton>
-          <IconButton aria-label="Hide terminal" size="icon-compact" onClick={() => setTerminalOpen(false)}>
+          <IconButton
+            data-terminal-hide
+            aria-label={t("terminal.hide")}
+            size="icon-compact"
+            onClick={() => setTerminalOpen(false)}
+          >
             <X className="size-3.5" />
           </IconButton>
         </div>
@@ -91,7 +105,7 @@ export function TerminalPanel() {
                 <TerminalSessionView
                   key={session.id}
                   sessionId={session.id}
-                  isActive={session.id === activeSessionIdSafe}
+                  isActive={open && session.id === activeSessionIdSafe}
                 />
               ))}
             </div>
@@ -126,12 +140,12 @@ export function TerminalPanel() {
                         session.id === activeSessionIdSafe && "is-active"
                       )}
                       onClick={() => handleActivateSession(session.id)}
-                      label={session.label}
+                      label={sessionName(session)}
                       labelClassName="text-xs font-medium"
                       trailing={
                         <div className="flex items-center gap-0.5">
                           <IconButton
-                            aria-label={`Rename ${session.label}`}
+                            aria-label={t("terminal.renameSession", { name: sessionName(session) })}
                             size="icon-compact"
                             className={cn(
                               "text-muted-foreground hover:text-foreground h-5 w-5 bg-transparent opacity-0 transition-opacity group-hover:opacity-100 hover:bg-transparent focus-visible:opacity-100 aria-expanded:bg-transparent dark:hover:bg-transparent"
@@ -144,7 +158,7 @@ export function TerminalPanel() {
                             <Pencil className="size-3" />
                           </IconButton>
                           <IconButton
-                            aria-label={`Close ${session.label}`}
+                            aria-label={t("terminal.closeSession", { name: sessionName(session) })}
                             size="icon-compact"
                             className={cn(
                               "text-muted-foreground hover:text-foreground h-5 w-5 bg-transparent opacity-0 transition-opacity group-hover:opacity-100 hover:bg-transparent focus-visible:opacity-100 aria-expanded:bg-transparent dark:hover:bg-transparent"
@@ -171,9 +185,9 @@ export function TerminalPanel() {
         onOpenChange={(open) => {
           if (!open) setRenamingSessionId(null);
         }}
-        title="Rename terminal"
-        placeholder="Terminal name"
-        defaultValue={renamingSession?.label ?? ""}
+        title={t("terminal.rename")}
+        placeholder={t("terminal.namePlaceholder")}
+        defaultValue={renamingSession ? sessionName(renamingSession) : ""}
         onConfirm={(value) => {
           if (!renamingSession) return;
           handleRenameSession(renamingSession.id, value);
@@ -205,10 +219,11 @@ function TerminalSessionView({ sessionId, isActive }: TerminalSessionViewProps) 
 
 interface TerminalSession {
   id: string;
-  label: string;
+  index: number;
+  label?: string;
 }
 
 function createTerminalSession(index: number): TerminalSession {
   const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `terminal-${index}`;
-  return { id, label: `Terminal ${index}` };
+  return { id, index };
 }

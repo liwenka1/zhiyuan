@@ -191,3 +191,78 @@ it("gives configured app shortcuts priority over CodeMirror keymaps only when ap
     }
   }
 }, 15_000);
+
+it("reserves the configured terminal toggle across workspace inputs without stealing text or dialog keys", async () => {
+  const [{ act, createElement }, { createRoot }, , , { useShortcutDispatcher }, { useViewStore, useShortcutsStore }] =
+    editorModules;
+  const { shortcuts } = useShortcutsStore.getState();
+  const { isTerminalOpen } = useViewStore.getState();
+  const context = {
+    openSettings: vi.fn(),
+    openCreateFolderDialog: vi.fn(),
+    openRssImportDialog: vi.fn(),
+    openUrlCreateDialog: vi.fn(),
+    toggleNoteSearch: vi.fn(),
+    formatNote: vi.fn()
+  };
+  function Harness({ enabled, allowedShortcuts }: { enabled: boolean; allowedShortcuts: ReadonlySet<ShortcutId> }) {
+    useShortcutDispatcher({ context, enabled, allowedShortcuts });
+    return createElement("textarea");
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const render = (id: ShortcutId, enabled = true) =>
+    act(() => root.render(createElement(Harness, { enabled, allowedShortcuts: new Set([id]) })));
+  const toggle = (options: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent("keydown", {
+      code: "KeyJ",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+      ...options
+    });
+    host.querySelector("textarea")!.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  try {
+    useViewStore.setState({ isTerminalOpen: false });
+    const binding = { ...shortcuts.toggleTerminal, code: "KeyJ" };
+    useShortcutsStore.setState({ shortcuts: { ...shortcuts, toggleTerminal: binding } });
+    await render("toggleTerminal");
+    expect(toggle({ code: "Backquote" })).toBe(false);
+    expect(toggle({ isComposing: true })).toBe(false);
+    expect(toggle({ keyCode: 229 })).toBe(false);
+    expect(toggle({ ctrlKey: false, metaKey: true })).toBe(false);
+    expect(useViewStore.getState().isTerminalOpen).toBe(false);
+    const keyToShell = vi.fn();
+    host.classList.add("xterm");
+    host.addEventListener("keydown", keyToShell);
+    expect(toggle()).toBe(true);
+    expect(toggle({ repeat: true })).toBe(true);
+    expect(keyToShell).not.toHaveBeenCalled();
+    expect(useViewStore.getState().isTerminalOpen).toBe(true);
+    expect(toggle()).toBe(true);
+    expect(useViewStore.getState().isTerminalOpen).toBe(false);
+    host.classList.remove("xterm");
+    for (const role of ["dialog", "alertdialog", "menu"]) {
+      host.setAttribute("role", role);
+      expect(toggle()).toBe(false);
+    }
+    host.removeAttribute("role");
+    await render("openSettings");
+    expect(toggle()).toBe(false);
+    await render("toggleTerminal", false);
+    expect(toggle()).toBe(false);
+    await render("toggleTerminal");
+    await act(() =>
+      useShortcutsStore.setState({ shortcuts: { ...shortcuts, toggleTerminal: { ...binding, ctrl: false } } })
+    );
+    expect(toggle({ ctrlKey: false })).toBe(false);
+    expect(useViewStore.getState().isTerminalOpen).toBe(false);
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    useViewStore.setState({ isTerminalOpen });
+    useShortcutsStore.setState({ shortcuts });
+  }
+});

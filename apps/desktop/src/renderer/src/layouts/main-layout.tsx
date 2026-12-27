@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { IconButton } from "@/components/ui/button";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, usePanelRef } from "@/components/ui/resizable";
 import type { PanelSize } from "@/components/ui/resizable";
+import { TerminalDock } from "@/features/terminal/components/terminal-dock";
 import { useViewStore } from "@/stores";
 import { WorkspaceSlots, type WorkspaceViews } from "./workspace-slots";
 
@@ -187,22 +188,26 @@ export function MainLayout({
         {/* 分割线 */}
         <ResizableHandle className={handleClassName} onPointerDown={handlePointerDown} />
 
-        {/* 右侧编辑区 - 自动填充剩余空间 */}
+        {/* 右栏视图切换只替换上方内容，终端保留在共享布局。 */}
         <ResizablePanel elementRef={mainPanelElementRef} className="bg-canvas">
-          <main className="allow-select relative isolate h-full min-w-0 overflow-hidden">
-            <div
-              inert={!!mainOverlay || !files}
-              className={files ? "h-full overflow-hidden" : "invisible h-full overflow-hidden"}
-            >
-              {mainContent}
-            </div>
-            <div
-              ref={setDetail}
-              inert={!!mainOverlay}
-              className={files ? "hidden" : "bg-canvas absolute inset-0 flex min-h-0 flex-col overflow-hidden text-sm"}
-            />
-            {mainOverlay && <div className="bg-background absolute inset-0 z-10">{mainOverlay}</div>}
-          </main>
+          <TerminalDock>
+            <main className="allow-select relative isolate h-full min-w-0 overflow-hidden">
+              <div
+                inert={!!mainOverlay || !files}
+                className={files ? "h-full overflow-hidden" : "invisible h-full overflow-hidden"}
+              >
+                {mainContent}
+              </div>
+              <div
+                ref={setDetail}
+                inert={!!mainOverlay}
+                className={
+                  files ? "hidden" : "bg-canvas absolute inset-0 flex min-h-0 flex-col overflow-hidden text-sm"
+                }
+              />
+              {mainOverlay && <div className="bg-background absolute inset-0 z-10">{mainOverlay}</div>}
+            </main>
+          </TerminalDock>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>

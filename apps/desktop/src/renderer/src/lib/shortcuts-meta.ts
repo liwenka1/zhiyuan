@@ -1,6 +1,6 @@
 import type { ShortcutId, ShortcutBinding } from "@shared";
 
-export type ShortcutGroupId = "folder" | "noteList" | "editor";
+export type ShortcutGroupId = "workspace" | "folder" | "noteList" | "editor";
 
 export interface ShortcutMeta {
   id: ShortcutId;
@@ -11,6 +11,7 @@ export interface ShortcutMeta {
 }
 
 export const shortcutGroups: { id: ShortcutGroupId; labelKey: string }[] = [
+  { id: "workspace", labelKey: "settings.shortcutsGroupWorkspace" },
   { id: "folder", labelKey: "settings.shortcutsGroupFolder" },
   { id: "noteList", labelKey: "settings.shortcutsGroupNoteList" },
   { id: "editor", labelKey: "settings.shortcutsGroupEditor" }
@@ -31,13 +32,13 @@ export const shortcutsMeta: ShortcutMeta[] = [
   },
   {
     id: "toggleFolderSidebar",
-    group: "folder",
+    group: "workspace",
     labelKey: "settings.shortcutsToggleFolderSidebar",
     default: { code: "KeyB", ctrl: true, shift: false, alt: false, meta: false }
   },
   {
     id: "openSettings",
-    group: "folder",
+    group: "workspace",
     labelKey: "settings.shortcutsOpenSettings",
     default: { code: "Comma", ctrl: true, shift: false, alt: false, meta: false }
   },
@@ -55,7 +56,7 @@ export const shortcutsMeta: ShortcutMeta[] = [
   },
   {
     id: "toggleNoteSearch",
-    group: "noteList",
+    group: "workspace",
     labelKey: "settings.shortcutsToggleNoteSearch",
     default: { code: "KeyF", ctrl: true, shift: true, alt: false, meta: false }
   },
@@ -91,7 +92,7 @@ export const shortcutsMeta: ShortcutMeta[] = [
   },
   {
     id: "toggleTerminal",
-    group: "editor",
+    group: "workspace",
     labelKey: "settings.shortcutsToggleTerminal",
     default: { code: "Backquote", ctrl: true, shift: false, alt: false, meta: false }
   }

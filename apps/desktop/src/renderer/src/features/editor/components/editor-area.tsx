@@ -18,7 +18,6 @@ import {
   type OpenImportedNote
 } from "@/hooks";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
-import { TerminalPanel } from "@/features/terminal/components/terminal-panel";
 import type { Note } from "@/types";
 import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
 
@@ -60,19 +59,9 @@ export function EditorArea({
   const isPresentationMode = useViewStore((state) => state.isPresentationMode);
   const splitLayout = useViewStore((state) => state.splitLayout);
   const setSplitLayout = useViewStore((state) => state.setSplitLayout);
-  const isTerminalOpen = useViewStore((state) => state.isTerminalOpen);
-  const [hasOpenedTerminal, setHasOpenedTerminal] = useState(isTerminalOpen);
-  if (isTerminalOpen && !hasOpenedTerminal) setHasOpenedTerminal(true);
-  const terminalHeight = useViewStore((state) => state.terminalHeight);
-  const setTerminalHeight = useViewStore((state) => state.setTerminalHeight);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
   const [fileTools, setFileTools] = useState<HTMLDivElement | null>(null);
   const [symbolSlot, setSymbolSlot] = useState<HTMLSpanElement | null>(null);
-  const editorShellRef = useRef<HTMLDivElement>(null);
-  const outerGroupRef = useGroupRef();
-  const isOuterProgrammaticRef = useRef(false);
-  const outerMainPanelId = "editor-area-main";
-  const outerTerminalPanelId = "editor-area-terminal";
   const {
     setNodeRef: setEditorDropNodeRef,
     isOver: isEditorDropOver,
@@ -118,55 +107,6 @@ export function EditorArea({
     () => openNotes.filter((note) => note.id === noteId || playingNoteIds.includes(note.id)),
     [openNotes, noteId, playingNoteIds]
   );
-
-  const applyOuterLayout = useCallback(() => {
-    if (!outerGroupRef.current || !editorShellRef.current) return;
-    const containerHeight = editorShellRef.current.clientHeight;
-    if (containerHeight <= 0) return;
-
-    const terminalPercent = isTerminalOpen ? Math.max(12, Math.min(60, (terminalHeight / containerHeight) * 100)) : 0;
-    const mainPercent = 100 - terminalPercent;
-
-    isOuterProgrammaticRef.current = true;
-    outerGroupRef.current.setLayout({
-      [outerMainPanelId]: mainPercent,
-      [outerTerminalPanelId]: terminalPercent
-    });
-    isOuterProgrammaticRef.current = false;
-  }, [isTerminalOpen, outerGroupRef, terminalHeight]);
-
-  useEffect(() => {
-    applyOuterLayout();
-  }, [applyOuterLayout]);
-
-  useEffect(() => {
-    if (!editorShellRef.current) return;
-    const observer = new ResizeObserver(() => applyOuterLayout());
-    observer.observe(editorShellRef.current);
-    return () => observer.disconnect();
-  }, [applyOuterLayout]);
-
-  const handleOuterLayoutChanged = useCallback(
-    (layout: { [panelId: string]: number }) => {
-      if (isOuterProgrammaticRef.current || !isTerminalOpen || !editorShellRef.current) return;
-      const terminalPercent = layout[outerTerminalPanelId];
-      if (typeof terminalPercent !== "number") return;
-      const nextHeight = (editorShellRef.current.clientHeight * terminalPercent) / 100;
-      setTerminalHeight(nextHeight);
-    },
-    [isTerminalOpen, setTerminalHeight]
-  );
-
-  useEffect(() => {
-    const handleTerminal = (event: Event) => {
-      if (!(event instanceof CustomEvent)) return;
-      const open = event.detail?.open;
-      if (typeof open !== "boolean") return;
-      useViewStore.getState().setTerminalOpen(open);
-    };
-    window.addEventListener("app:set-terminal-open", handleTerminal as EventListener);
-    return () => window.removeEventListener("app:set-terminal-open", handleTerminal as EventListener);
-  }, []);
 
   const activeFile = openNotes.find((note) => note.id === noteId);
   const attachment = activeFile && isAttachment(activeFile.id) ? activeFile : undefined;
@@ -224,32 +164,7 @@ export function EditorArea({
           <EditorToolbar content={content} covered={covered} {...fileActions} />
         )}
       </div>
-      <div ref={editorShellRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <ResizablePanelGroup
-          orientation="vertical"
-          disabled={!isTerminalOpen}
-          className="h-full"
-          groupRef={outerGroupRef}
-          onLayoutChanged={handleOuterLayoutChanged}
-        >
-          <ResizablePanel id={outerMainPanelId} defaultSize="100%" minSize="40%">
-            <div className="h-full min-h-0 overflow-hidden">{editorMainContent}</div>
-          </ResizablePanel>
-
-          {isTerminalOpen && <ResizableHandle className="bg-border hover:bg-primary h-px transition-colors" />}
-
-          <ResizablePanel
-            id={outerTerminalPanelId}
-            defaultSize="0%"
-            minSize="12%"
-            maxSize="60%"
-            collapsible
-            collapsedSize="0%"
-          >
-            <div className="h-full overflow-hidden">{hasOpenedTerminal && <TerminalPanel />}</div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">{editorMainContent}</div>
     </div>
   );
 }

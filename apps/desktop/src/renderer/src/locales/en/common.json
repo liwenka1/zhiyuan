@@ -45,6 +45,15 @@
     "current": "English (Click to switch)",
     "switch": "Switch to 中文"
   },
+  "terminal": {
+    "name": "Terminal {{index}}",
+    "new": "New terminal",
+    "hide": "Hide terminal",
+    "rename": "Rename terminal",
+    "renameSession": "Rename {{name}}",
+    "closeSession": "Close {{name}}",
+    "namePlaceholder": "Terminal name"
+  },
   "workspace": {
     "loading": "Opening workspace…",
     "showSidebar": "Show sidebar",
@@ -193,6 +202,7 @@
       "quote": "Quote"
     },
     "shortcutsSectionTitle": "Shortcuts",
+    "shortcutsGroupWorkspace": "Workspace",
     "shortcutsGroupFolder": "Folders",
     "shortcutsGroupNoteList": "Notes",
     "shortcutsGroupEditor": "Editor",

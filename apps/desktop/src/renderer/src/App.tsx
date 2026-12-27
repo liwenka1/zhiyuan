@@ -31,12 +31,18 @@ import { parentFolderId } from "@/lib/workspace-paths";
 import { requestWorkspaceMatch } from "@/features/editor/hooks/use-workspace-match";
 import { useReviewIndicator } from "@/features/collaboration/entry";
 import { CollaborationDialog } from "@/features/collaboration/dialog";
+import { TerminalToggle } from "@/features/terminal/components/terminal-toggle";
 import { WorkspaceSearch } from "@/components/app/workspace-search";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
 import type { ShortcutId } from "@shared";
 
 const WELCOME_SHORTCUTS: ReadonlySet<ShortcutId> = new Set(["openSettings"]);
-const SHARED_SHORTCUTS: ReadonlySet<ShortcutId> = new Set(["openSettings", "toggleNoteSearch", "toggleFolderSidebar"]);
+const SHARED_SHORTCUTS: ReadonlySet<ShortcutId> = new Set([
+  "openSettings",
+  "toggleNoteSearch",
+  "toggleFolderSidebar",
+  "toggleTerminal"
+]);
 
 interface SettingsSession {
   returnFocusTo: HTMLElement | null;
@@ -380,7 +386,10 @@ function App(): React.JSX.Element | null {
         inert={isPresentationMode}
         className="bg-background flex h-screen min-h-0 w-full flex-col"
       >
-        <TitleBar disabled={isOperationPending}>
+        <TitleBar
+          disabled={isOperationPending}
+          actions={workspacePath && <TerminalToggle disabled={isWorkspaceLoading || isPresentationMode} />}
+        >
           {workspacePath && (
             <WorkspaceSearch
               focusRequest={searchFocusRequest}

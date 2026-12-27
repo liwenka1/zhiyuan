@@ -20,6 +20,7 @@
     "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,json,css,md}\"",
     "typecheck": "pnpm --filter \"./apps/*\" typecheck",
     "test:core": "node scripts/test-core.mjs",
+    "smoke:terminal": "electron scripts/smoke-terminal.mjs",
     "smoke:git": "electron scripts/smoke-git.mjs",
     "smoke:project": "electron scripts/smoke-project.mjs",
     "smoke:collaboration": "electron scripts/smoke-collaboration.mjs",

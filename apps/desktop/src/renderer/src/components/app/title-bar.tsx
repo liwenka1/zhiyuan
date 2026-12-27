@@ -9,14 +9,15 @@ interface ElectronCSSProperties extends CSSProperties {
 
 interface TitleBarProps {
   children?: ReactNode;
+  actions?: ReactNode;
   disabled?: boolean;
 }
 
 const interactiveStyle: ElectronCSSProperties = { WebkitAppRegion: "no-drag" };
 
-export function TitleBar({ children, disabled }: TitleBarProps) {
+export function TitleBar({ children, actions, disabled }: TitleBarProps) {
   const { isMac, isWindows } = usePlatform();
-  if (!isMac && !isWindows && !children) return null;
+  if (!isMac && !isWindows && !children && !actions) return null;
 
   const style: ElectronCSSProperties = {
     minHeight: (isWindows ? WINDOWS_TITLE_BAR_HEIGHT : DEFAULT_TITLE_BAR_HEIGHT) + 1,
@@ -38,6 +39,11 @@ export function TitleBar({ children, disabled }: TitleBarProps) {
       {children && (
         <div className="col-start-2 row-start-1 my-2 min-w-0" style={interactiveStyle}>
           {children}
+        </div>
+      )}
+      {actions && (
+        <div className="col-start-3 row-start-1 ml-2 flex w-fit items-center" style={interactiveStyle}>
+          {actions}
         </div>
       )}
     </header>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useNoteStore, useShortcutsStore } from "@/stores";
 import { isAttachment } from "@shared/workspace-files";
-import { normalizeShortcutBinding, type ShortcutId, type ShortcutConfig } from "@shared";
+import { normalizeShortcutBinding, type ShortcutId, type ShortcutBinding, type ShortcutConfig } from "@shared";
 import { createShortcutActions, type ShortcutActionContext } from "@/actions/shortcut-actions";
 
 interface ShortcutDispatcherOptions {
@@ -39,6 +39,16 @@ export function isMenuOrDialogTarget(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]');
 }
 
+function matchesBinding(event: KeyboardEvent, binding: ShortcutBinding) {
+  return (
+    event.code === binding.code &&
+    event.ctrlKey === binding.ctrl &&
+    event.shiftKey === binding.shift &&
+    event.altKey === binding.alt &&
+    event.metaKey === binding.meta
+  );
+}
+
 function shouldIgnoreEvent(target: EventTarget | null, event: KeyboardEvent) {
   if (!(target instanceof HTMLElement)) return false;
   if (target.closest?.(".xterm")) return false;
@@ -58,6 +68,31 @@ export function useShortcutDispatcher({ context, enabled = true, allowedShortcut
   useEffect(() => {
     if (!enabled) return;
 
+    // Capture the terminal toggle before an editor, text field or the shell consumes it.
+    const handleTerminalShortcut = (event: KeyboardEvent) => {
+      if (allowedShortcuts && !allowedShortcuts.has("toggleTerminal")) return;
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        !matchesBinding(event, shortcuts.toggleTerminal) ||
+        isMenuOrDialogTarget(event.target)
+      )
+        return;
+      if (
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable || event.target.matches("input, textarea, select")) &&
+        !/^F\d+$/.test(event.code)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) actions.toggleTerminal();
+    };
+
     const handleKeyDown = (event: KeyboardEvent): boolean => {
       if (event.defaultPrevented || event.isComposing || shouldIgnoreEvent(event.target, event)) {
         return false;
@@ -67,15 +102,9 @@ export function useShortcutDispatcher({ context, enabled = true, allowedShortcut
       const entries = Object.entries(shortcuts) as [ShortcutId, ShortcutConfig[ShortcutId]][];
       const isMac = navigator.userAgent.toLowerCase().includes("mac");
       for (const [id, binding] of entries) {
-        if (allowedShortcuts && !allowedShortcuts.has(id)) continue;
+        if (id === "toggleTerminal" || (allowedShortcuts && !allowedShortcuts.has(id))) continue;
         const normalized = isMac ? normalizeShortcutBinding(binding, id, "mac") : binding;
-        if (
-          event.code === normalized.code &&
-          event.ctrlKey === normalized.ctrl &&
-          event.shiftKey === normalized.shift &&
-          event.altKey === normalized.alt &&
-          event.metaKey === normalized.meta
-        ) {
+        if (matchesBinding(event, normalized)) {
           if (MARKDOWN_SHORTCUTS.has(id) && isAttachment(useNoteStore.getState().selectedNoteId ?? "")) return false;
           event.preventDefault();
           if (!event.repeat) actions[id]?.();
@@ -86,9 +115,11 @@ export function useShortcutDispatcher({ context, enabled = true, allowedShortcut
     };
 
     editorShortcutHandlers.set(window, handleKeyDown);
+    window.addEventListener("keydown", handleTerminalShortcut, true);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       editorShortcutHandlers.delete(window);
+      window.removeEventListener("keydown", handleTerminalShortcut, true);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [actions, allowedShortcuts, enabled, shortcuts]);

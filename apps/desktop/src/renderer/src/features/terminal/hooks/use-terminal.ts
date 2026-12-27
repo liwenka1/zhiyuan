@@ -25,6 +25,7 @@ function createTerminalTheme(): ITheme {
 }
 
 export function useTerminal({ containerRef, isActive }: UseTerminalOptions) {
+  const terminalRef = useRef<Terminal | null>(null);
   const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isActiveRef = useRef(isActive);
   const applyResizeRef = useRef<(() => void) | null>(null);
@@ -58,6 +59,7 @@ export function useTerminal({ containerRef, isActive }: UseTerminalOptions) {
 
     terminal.loadAddon(fitAddon);
     terminal.open(containerRef.current);
+    terminalRef.current = terminal;
 
     // Allow quick fallback for machines where GPU renderer causes visual artifacts.
     const enableWebgl = window.localStorage.getItem("terminal.webgl") !== "off";
@@ -170,6 +172,7 @@ export function useTerminal({ containerRef, isActive }: UseTerminalOptions) {
       resizeObserver.disconnect();
       themeObserver.disconnect();
       if (created && terminalId) void terminalIpc.dispose(terminalId).catch(() => {});
+      terminalRef.current = null;
       terminal.dispose();
     };
   }, [containerRef]);
@@ -177,13 +180,11 @@ export function useTerminal({ containerRef, isActive }: UseTerminalOptions) {
   useEffect(() => {
     isActiveRef.current = isActive;
     if (!isActive) return;
-    const applyResize = applyResizeRef.current;
-    if (!applyResize) return;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        applyResize();
-      });
+    const frame = requestAnimationFrame(() => {
+      applyResizeRef.current?.();
+      terminalRef.current?.focus();
     });
+    return () => cancelAnimationFrame(frame);
   }, [isActive]);
 
   return undefined;

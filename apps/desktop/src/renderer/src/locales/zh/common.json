@@ -45,6 +45,15 @@
     "current": "中文（点击切换）",
     "switch": "切换到 English"
   },
+  "terminal": {
+    "name": "终端 {{index}}",
+    "new": "新建终端",
+    "hide": "收起终端",
+    "rename": "重命名终端",
+    "renameSession": "重命名{{name}}",
+    "closeSession": "关闭{{name}}",
+    "namePlaceholder": "终端名称"
+  },
   "workspace": {
     "loading": "正在打开工作区…",
     "showSidebar": "展开侧栏",
@@ -193,6 +202,7 @@
       "quote": "引用"
     },
     "shortcutsSectionTitle": "快捷键",
+    "shortcutsGroupWorkspace": "工作区",
     "shortcutsGroupFolder": "文件夹列表",
     "shortcutsGroupNoteList": "笔记列表",
     "shortcutsGroupEditor": "编辑区域",
