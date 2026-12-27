@@ -1,4 +1,7 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { WorkspaceSlots } from "@/layouts/workspace-slots";
+import { useViewStore } from "@/stores";
 import { TextQuote } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -9,33 +12,67 @@ export const activeClass = "text-muted-foreground mb-1 mt-4 px-2 text-xs font-me
 
 export function VersionColumns({
   kind,
+  title,
+  action,
   timeline,
+  filesTitle,
+  filesFooter,
   files,
   children
 }: {
   kind: "git" | "review";
+  title: string;
+  action?: ReactNode;
   timeline: ReactNode;
+  filesTitle: ReactNode;
+  filesFooter?: ReactNode;
   files: ReactNode;
   children: ReactNode;
 }) {
+  const slots = useContext(WorkspaceSlots);
+  const sidebar = useViewStore((state) => state.showFolderSidebar);
+  if (!slots?.left || !slots.middle || !slots.detail) return null;
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside
-        className="bg-sidebar border-divider flex w-[clamp(154px,16vw,244px)] shrink-0 flex-col border-r"
-        data-task-list={kind === "review" || undefined}
-        data-git-timeline={kind === "git" || undefined}
-      >
-        {timeline}
-      </aside>
-      <aside
-        className="border-divider bg-background flex w-[clamp(162px,17vw,264px)] shrink-0 flex-col overflow-y-auto border-r p-2"
-        data-review-list={kind === "review" || undefined}
-        data-git-list={kind === "git" || undefined}
-      >
-        {files}
-      </aside>
-      {children}
-    </div>
+    <>
+      {createPortal(
+        <>
+          <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-11 @max-[132px]/left:gap-0 @max-[132px]/left:pr-1 @max-[132px]/left:pl-10">
+            <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium @max-[132px]/left:text-xs">{title}</h2>
+            {action}
+          </header>
+          <div
+            className="flex min-h-0 flex-1 flex-col"
+            data-task-list={kind === "review" || undefined}
+            data-git-timeline={kind === "git" || undefined}
+          >
+            {timeline}
+          </div>
+        </>,
+        slots.left
+      )}
+      {createPortal(
+        <>
+          <h2
+            className={cn(
+              "flex h-12 shrink-0 items-center gap-2 truncate px-4 text-[13px] font-medium",
+              !sidebar && "pl-12"
+            )}
+          >
+            {filesTitle}
+          </h2>
+          <div
+            className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+            data-review-list={kind === "review" || undefined}
+            data-git-list={kind === "git" || undefined}
+          >
+            {files}
+          </div>
+          {filesFooter}
+        </>,
+        slots.middle
+      )}
+      {createPortal(children, slots.detail)}
+    </>
   );
 }
 

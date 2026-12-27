@@ -18,6 +18,7 @@ import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onlyMarkdown, type FileMetadata } from "@/lib/file-filter";
 import { MainLayout } from "@/layouts/main-layout";
+import type { WorkspaceViews } from "@/layouts/workspace-slots";
 import { useOperationStore } from "@/stores/note-store/operation-guard";
 import { moveNotesInWorkspace } from "../lib/move-notes";
 import { ListRow } from "@/components/app/list-row";
@@ -48,12 +49,13 @@ export function NoteWorkspace({
   mainOverlay,
   onOpenNote,
   onOpenImportedNote,
-  settingsButton
-}: {
+  mode,
+  navigation,
+  views
+}: WorkspaceViews & {
   mainOverlay?: ReactNode;
   onOpenNote: (id: string) => boolean | void;
   onOpenImportedNote?: OpenImportedNote;
-  settingsButton: ReactNode;
 }) {
   // 初始化工作区和文件监听
   useWorkspaceInit();
@@ -227,7 +229,7 @@ export function NoteWorkspace({
     if (currentDraggingIds.some((id) => !currentVisibleIds.current.has(id))) return;
 
     if (overId === EDITOR_DROP_OPEN_ID) {
-      if (mainOverlay) return;
+      if (mainOverlay || mode !== "files") return;
       if (currentDraggingIds.every(isAttachment) && insertDraggedAttachments(currentDraggingIds, event)) return;
       onOpenNote(noteId);
       return;
@@ -414,6 +416,9 @@ export function NoteWorkspace({
       }}
     >
       <MainLayout
+        mode={mode}
+        navigation={navigation}
+        views={views}
         inert={isOperationPending}
         mainOverlay={mainOverlay}
         leftSidebar={
@@ -424,7 +429,6 @@ export function NoteWorkspace({
             selectedFolderId={selectedFolderId}
             totalNoteCount={totalNoteCount}
             notesOnly={onlyMarkdown(fileFilter)}
-            settingsButton={settingsButton}
             onSelectFolder={selectFolder}
             onRevealFolder={revealFolder}
             onOpenImportedNote={onOpenImportedNote}
@@ -500,7 +504,7 @@ export function NoteWorkspace({
             onAutoOpenImportedNote={onOpenNote}
             onOpenImportedNote={onOpenImportedNote}
             noteDropTargetId={EDITOR_DROP_OPEN_ID}
-            covered={!!mainOverlay}
+            covered={!!mainOverlay || mode !== "files"}
           />
         }
       />

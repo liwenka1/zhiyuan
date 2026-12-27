@@ -89,7 +89,9 @@ describe.each([
     });
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
-    await act(() => root.render(createElement(NoteWorkspace, { onOpenNote: () => {}, settingsButton: null })));
+    await act(() =>
+      root.render(createElement(NoteWorkspace, { onOpenNote: () => {}, mode: "files", navigation: null, views: null }))
+    );
   });
 
   afterEach(async () => {

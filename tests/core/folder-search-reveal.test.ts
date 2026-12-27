@@ -23,7 +23,6 @@ it("reveals and focuses the selected folder on each search request", async () =>
     await act(() =>
       root.render(
         createElement(FolderTree, {
-          settingsButton: null,
           folders: [{ id: "reports", name: "Reports" }],
           selectedFolderId: "reports"
         })
@@ -74,7 +73,6 @@ it("expands ancestors to reveal a nested RSS folder and offers actions on its ow
     await act(() =>
       root.render(
         createElement(FolderTree, {
-          settingsButton: null,
           folders: [
             { id: "Reading", name: "Reading", path: "/workspace/Reading" },
             { id: "Reading/Topics", name: "Topics", path: "/workspace/Reading/Topics" },
@@ -127,7 +125,6 @@ it("selects with the row, toggles only with the arrow and recurses with Alt+arro
     await act(() =>
       root.render(
         createElement(FolderTree, {
-          settingsButton: null,
           folders: ["a", "a/b", "a/b/c", "a/d", "a/d/e", "other", "other/f"].map((id) => ({ id, name: id })),
           selectedFolderId: "other",
           onSelectFolder
@@ -194,9 +191,7 @@ it("marks only the visible collapsed ancestor and never changes the selected fol
     Array.from(container.querySelectorAll<HTMLElement>("[data-contains-selection]"), (item) => item.dataset.folderId);
   const folders = ["a", "a/b", "a/b/c", "a/bb", "a/bb/c", "other"].map((id) => ({ id, name: id.split("/").at(-1)! }));
   const render = (selectedFolderId: string | null) =>
-    act(() =>
-      root.render(createElement(FolderTree, { settingsButton: null, folders, selectedFolderId, onSelectFolder }))
-    );
+    act(() => root.render(createElement(FolderTree, { folders, selectedFolderId, onSelectFolder })));
   try {
     await render("a/bb/c");
     expect(marked()).toEqual([]);

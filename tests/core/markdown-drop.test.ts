@@ -505,7 +505,6 @@ function WorkspaceFolders() {
   const { folders, selectedFolderId, selectFolder, revealFolder } = useFolderStore();
   const onOpenImportedNote = useOpenImportedNote(openImportedNote);
   return createElement(FolderTree, {
-    settingsButton: null,
     folders,
     selectedFolderId,
     onSelectFolder: selectFolder,

@@ -1,12 +1,13 @@
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "@/components/ui/button";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, usePanelRef } from "@/components/ui/resizable";
 import type { PanelSize } from "@/components/ui/resizable";
 import { useViewStore } from "@/stores";
+import { WorkspaceSlots, type WorkspaceViews } from "./workspace-slots";
 
-interface MainLayoutProps {
+interface MainLayoutProps extends WorkspaceViews {
   inert?: boolean;
   leftSidebar: ReactNode;
   rightSidebar: ReactNode;
@@ -17,12 +18,25 @@ interface MainLayoutProps {
 // 动画过渡样式
 const TRANSITION_STYLE = "flex-grow 0.25s cubic-bezier(0.32, 0.72, 0, 1)";
 
-export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay, inert = false }: MainLayoutProps) {
+export function MainLayout({
+  leftSidebar,
+  rightSidebar,
+  mainContent,
+  mainOverlay,
+  mode,
+  navigation,
+  views,
+  inert = false
+}: MainLayoutProps) {
   const { t } = useTranslation("common");
   const showFolderSidebar = useViewStore((state) => state.showFolderSidebar);
   const setShowFolderSidebar = useViewStore((state) => state.setShowFolderSidebar);
   const toggleFolderSidebar = useViewStore((state) => state.toggleFolderSidebar);
-  const sidebarLabel = t(showFolderSidebar ? "workspace.hideFolders" : "workspace.showFolders");
+  const sidebarLabel = t(showFolderSidebar ? "workspace.hideSidebar" : "workspace.showSidebar");
+  const files = mode === "files";
+  const [left, setLeft] = useState<HTMLDivElement | null>(null);
+  const [middle, setMiddle] = useState<HTMLDivElement | null>(null);
+  const [detail, setDetail] = useState<HTMLDivElement | null>(null);
   const folderPanelRef = usePanelRef();
   const notePanelRef = usePanelRef();
 
@@ -86,7 +100,13 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
   };
 
   return (
-    <div inert={inert} aria-busy={inert} className="bg-background relative flex h-full w-full overflow-hidden">
+    <div
+      data-workspace-mode={mode}
+      inert={inert}
+      aria-busy={inert}
+      className="bg-background relative flex h-full w-full overflow-hidden"
+    >
+      <WorkspaceSlots.Provider value={{ left, middle, detail }}>{views}</WorkspaceSlots.Provider>
       <IconButton
         className="absolute top-[12px] left-[12px] z-10"
         aria-label={sidebarLabel}
@@ -97,7 +117,7 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
         {showFolderSidebar ? <PanelLeftClose /> : <PanelLeftOpen />}
       </IconButton>
       <ResizablePanelGroup orientation="horizontal" className="h-full">
-        {/* 左侧文件夹树 - 使用 collapsible */}
+        {/* 左栏和底部导航共用一个可折叠面板 */}
         <ResizablePanel
           panelRef={folderPanelRef}
           elementRef={folderPanelElementRef}
@@ -119,15 +139,28 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
           }}
           className="bg-sidebar overflow-hidden"
         >
-          <aside id="workspace-folders" inert={!showFolderSidebar} className="no-select h-full">
-            {leftSidebar}
+          <aside id="workspace-folders" inert={!showFolderSidebar} className="no-select flex h-full min-h-0 flex-col">
+            <div inert={!files} className={files ? "min-h-0 flex-1" : "hidden"}>
+              {leftSidebar}
+            </div>
+            <div
+              ref={setLeft}
+              className={files ? "hidden" : "@container/left flex min-h-0 flex-1 flex-col overflow-hidden text-sm"}
+            />
+            <nav
+              data-workspace-nav
+              aria-label={t("workspace.navigation")}
+              className="border-divider @container flex h-12 shrink-0 items-center justify-center border-t"
+            >
+              {navigation}
+            </nav>
           </aside>
         </ResizablePanel>
 
         {/* 分割线 */}
         <ResizableHandle className={handleClassName} onPointerDown={handlePointerDown} />
 
-        {/* 中间笔记列表 - 保存并恢复宽度 */}
+        {/* 中栏沿用用户调整的宽度 */}
         <ResizablePanel
           panelRef={notePanelRef}
           elementRef={notePanelElementRef}
@@ -140,7 +173,15 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
           }}
           className="bg-background overflow-visible"
         >
-          <aside className="no-select h-full">{rightSidebar}</aside>
+          <aside className="no-select h-full">
+            <div inert={!files} className={files ? "h-full" : "hidden"}>
+              {rightSidebar}
+            </div>
+            <div
+              ref={setMiddle}
+              className={files ? "hidden" : "flex h-full min-h-0 flex-col overflow-hidden text-sm"}
+            />
+          </aside>
         </ResizablePanel>
 
         {/* 分割线 */}
@@ -149,9 +190,17 @@ export function MainLayout({ leftSidebar, rightSidebar, mainContent, mainOverlay
         {/* 右侧编辑区 - 自动填充剩余空间 */}
         <ResizablePanel elementRef={mainPanelElementRef} className="bg-canvas">
           <main className="allow-select relative isolate h-full min-w-0 overflow-hidden">
-            <div inert={!!mainOverlay} className="h-full overflow-hidden">
+            <div
+              inert={!!mainOverlay || !files}
+              className={files ? "h-full overflow-hidden" : "invisible h-full overflow-hidden"}
+            >
               {mainContent}
             </div>
+            <div
+              ref={setDetail}
+              inert={!!mainOverlay}
+              className={files ? "hidden" : "bg-canvas absolute inset-0 flex min-h-0 flex-col overflow-hidden text-sm"}
+            />
             {mainOverlay && <div className="bg-background absolute inset-0 z-10">{mainOverlay}</div>}
           </main>
         </ResizablePanel>

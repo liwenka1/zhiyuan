@@ -1,7 +1,8 @@
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { Fragment, useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { GitBranch, History, Settings } from "lucide-react";
+import type { WorkspaceMode } from "@/layouts/workspace-slots";
+import { Files, GitBranch, History, Settings } from "lucide-react";
 import { GitWorkspace } from "@/features/git/git-workspace";
 import { useTranslation } from "react-i18next";
 import { NoteWorkspace } from "@/features/note-workspace";
@@ -28,18 +29,14 @@ import { MarkdownImportDetailsDialog } from "@/components/app/markdown-import-de
 import { SettingsPage, TitleBar } from "@/components/app";
 import { parentFolderId } from "@/lib/workspace-paths";
 import { requestWorkspaceMatch } from "@/features/editor/hooks/use-workspace-match";
-import { openCollaboration, useReviewIndicator } from "@/features/collaboration/entry";
+import { useReviewIndicator } from "@/features/collaboration/entry";
 import { CollaborationDialog } from "@/features/collaboration/dialog";
 import { WorkspaceSearch } from "@/components/app/workspace-search";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
 import type { ShortcutId } from "@shared";
 
 const WELCOME_SHORTCUTS: ReadonlySet<ShortcutId> = new Set(["openSettings"]);
-const SETTINGS_SHORTCUTS: ReadonlySet<ShortcutId> = new Set([
-  "openSettings",
-  "toggleNoteSearch",
-  "toggleFolderSidebar"
-]);
+const SHARED_SHORTCUTS: ReadonlySet<ShortcutId> = new Set(["openSettings", "toggleNoteSearch", "toggleFolderSidebar"]);
 
 interface SettingsSession {
   returnFocusTo: HTMLElement | null;
@@ -48,7 +45,7 @@ interface SettingsSession {
 function App(): React.JSX.Element | null {
   useWindowClose();
   const { t } = useTranslation("common");
-  const { showing: inReview, unread, pending } = useReviewIndicator();
+  const { unread, pending } = useReviewIndicator();
   const themeReady = useThemeStore((state) => state.ready);
   const initTheme = useThemeStore((state) => state.initTheme);
   const cleanup = useThemeStore((state) => state.cleanup);
@@ -57,9 +54,9 @@ function App(): React.JSX.Element | null {
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const revision = useWorkspaceStore((state) => state.revision);
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading);
-  const [gitRevision, setGitRevision] = useState<number | null>(null);
-  const inGit = !!workspacePath && !isWorkspaceLoading && !inReview && gitRevision === revision;
-  const inVersions = inReview || inGit;
+  const [view, setView] = useState<{ revision: number; mode: WorkspaceMode }>();
+  const mode = !isWorkspaceLoading && view?.revision === revision ? view.mode : "files";
+  const inVersions = mode !== "files";
   const isOperationPending = useOperationStore((state) => state.fileOperationCount > 0 || state.closeRequestCount > 0);
   const setWorkspacePath = useWorkspaceStore((state) => state.setWorkspacePath);
   const receivedExternalOpen = useRef(false);
@@ -96,28 +93,32 @@ function App(): React.JSX.Element | null {
     });
   }, [dismissSettings]);
 
-  const restoreGitFocus = useRef(false);
-  const closeGit = useCallback(() => {
-    restoreGitFocus.current = true;
-    setGitRevision(null);
-  }, []);
-  useEffect(() => {
-    if (!inGit && restoreGitFocus.current) {
-      restoreGitFocus.current = false;
-      document.querySelector<HTMLElement>("[data-git-toggle]:enabled")?.focus({ preventScroll: true });
-    }
-  }, [inGit]);
-  // A result notification can take the user straight from Git to a review.
-  useEffect(() => {
-    if (!inGit) return;
-    const leaveGit = () => setGitRevision(null);
-    window.addEventListener("app:note-collaboration", leaveGit);
-    window.addEventListener("app:workspace-collaboration", leaveGit);
-    return () => {
-      window.removeEventListener("app:note-collaboration", leaveGit);
-      window.removeEventListener("app:workspace-collaboration", leaveGit);
-    };
-  }, [inGit]);
+  const selectMode = useCallback(
+    (next: WorkspaceMode) => {
+      dismissSettings();
+      setView({ revision, mode: next });
+    },
+    [dismissSettings, revision]
+  );
+
+  const showReview = useCallback(() => {
+    // A task or a notification can open history while the sidebar is collapsed.
+    useViewStore.getState().setShowFolderSidebar(true);
+    selectMode("history");
+  }, [selectMode]);
+
+  const returnToFiles = useCallback(() => {
+    if (activeSettingsSession.current) return;
+    selectMode("files");
+    requestAnimationFrame(() =>
+      (
+        document.querySelector<HTMLElement>(
+          "[data-workspace-mode=files] aside:not([inert]) [data-files-toggle]:enabled"
+        ) ??
+        document.querySelector<HTMLElement>('[data-workspace-mode=files] button[aria-controls="workspace-folders"]')
+      )?.focus({ preventScroll: true })
+    );
+  }, [selectMode]);
 
   const toggleSettings = () => {
     if (activeSettingsSession.current) {
@@ -299,8 +300,8 @@ function App(): React.JSX.Element | null {
       toggleNoteSearch: () => setSearchFocusRequest((current) => current + 1),
       formatNote: () => useNoteStore.getState().formatCurrentNote()
     },
-    enabled: isInitialized && !inVersions && !isPresentationMode && !isOperationPending && !isWorkspaceLoading,
-    allowedShortcuts: !workspacePath ? WELCOME_SHORTCUTS : settingsOpen ? SETTINGS_SHORTCUTS : undefined
+    enabled: isInitialized && !isPresentationMode && !isOperationPending && !isWorkspaceLoading,
+    allowedShortcuts: !workspacePath ? WELCOME_SHORTCUTS : settingsOpen || inVersions ? SHARED_SHORTCUTS : undefined
   });
 
   // 检查是否有上次的工作区（快速判断，决定渲染哪个页面）
@@ -380,16 +381,23 @@ function App(): React.JSX.Element | null {
         className="bg-background flex h-screen min-h-0 w-full flex-col"
       >
         <TitleBar disabled={isOperationPending}>
-          {workspacePath && !inVersions && (
+          {workspacePath && (
             <WorkspaceSearch
               focusRequest={searchFocusRequest}
               disabled={isOperationPending || isPresentationMode}
-              onSelectFolder={revealFolder}
+              onSelectFolder={(id) => {
+                if (inVersions) selectMode("files");
+                revealFolder(id);
+              }}
               onSelectNote={(id) => {
-                openAndFocusNote(id, () => revealFolder(parentFolderId(id), false));
+                openAndFocusNote(id, () => {
+                  if (inVersions) selectMode("files");
+                  revealFolder(parentFolderId(id), false);
+                });
               }}
               onSelectMatch={(match) => {
                 openAndFocusNote(match.id, () => {
+                  if (inVersions) selectMode("files");
                   const view = useViewStore.getState();
                   if (view.isPreviewMode() || (view.isSplitMode() && !view.splitLayout[0]))
                     view.setExclusiveMode("edit");
@@ -401,51 +409,61 @@ function App(): React.JSX.Element | null {
           )}
         </TitleBar>
         <div className="relative min-h-0 flex-1">
-          {workspacePath && !isWorkspaceLoading && (
-            <CollaborationDialog key={revision} root={workspacePath} revision={revision} />
-          )}
-          {inGit && <GitWorkspace key={revision} onBack={closeGit} />}
           {workspacePath ? (
-            <div
-              className={inVersions ? "pointer-events-none invisible absolute inset-0" : "h-full"}
-              inert={inVersions}
-            >
-              <NoteWorkspace
-                mainOverlay={settings}
-                onOpenNote={openNote}
-                onOpenImportedNote={openImportedNote}
-                settingsButton={
-                  <div className="flex items-center gap-1">
-                    {settingsButton}
-                    <IconButton
-                      data-collaboration-toggle
-                      aria-label={t("editor:collaboration.workspaceTitle")}
-                      disabled={isOperationPending || isWorkspaceLoading}
-                      className="relative"
-                      onClick={() => {
-                        dismissSettings();
-                        openCollaboration();
-                      }}
-                    >
-                      <History className={unread || pending ? "text-primary" : undefined} />
-                      {unread && <span className="bg-primary absolute top-0.5 right-0.5 size-1.5 rounded-full" />}
-                    </IconButton>
-                    <IconButton
-                      data-git-toggle
-                      className="transition-colors"
-                      aria-label="Git"
-                      disabled={isOperationPending || isWorkspaceLoading}
-                      onClick={() => {
-                        dismissSettings();
-                        setGitRevision(revision);
-                      }}
-                    >
-                      <GitBranch />
-                    </IconButton>
-                  </div>
-                }
-              />
-            </div>
+            <NoteWorkspace
+              mainOverlay={settings}
+              onOpenNote={openNote}
+              onOpenImportedNote={openImportedNote}
+              mode={mode}
+              views={
+                !isWorkspaceLoading && (
+                  <Fragment key={revision}>
+                    <CollaborationDialog
+                      root={workspacePath}
+                      revision={revision}
+                      reviewing={mode === "history"}
+                      onReview={showReview}
+                      onBack={returnToFiles}
+                    />
+                    <GitWorkspace active={mode === "git"} onBack={returnToFiles} />
+                  </Fragment>
+                )
+              }
+              navigation={
+                <div className="[&>button[aria-pressed=true]]:bg-selection [&>button[aria-pressed=true]]:text-primary flex w-full items-center justify-center @min-[124px]:gap-1 [&>button]:max-w-1/4">
+                  {settingsButton}
+                  <IconButton
+                    data-files-toggle
+                    aria-label={t("workspace.files")}
+                    aria-pressed={!settingsOpen && mode === "files"}
+                    disabled={isOperationPending || isWorkspaceLoading}
+                    onClick={() => selectMode("files")}
+                  >
+                    <Files />
+                  </IconButton>
+                  <IconButton
+                    data-collaboration-toggle
+                    aria-label={t("editor:collaboration.workspaceTitle")}
+                    aria-pressed={!settingsOpen && mode === "history"}
+                    disabled={isOperationPending || isWorkspaceLoading}
+                    className="relative"
+                    onClick={showReview}
+                  >
+                    <History className={unread || pending ? "text-primary" : undefined} />
+                    {unread && <span className="bg-primary absolute top-0.5 right-0.5 size-1.5 rounded-full" />}
+                  </IconButton>
+                  <IconButton
+                    data-git-toggle
+                    aria-label="Git"
+                    aria-pressed={!settingsOpen && mode === "git"}
+                    disabled={isOperationPending || isWorkspaceLoading}
+                    onClick={() => selectMode("git")}
+                  >
+                    <GitBranch />
+                  </IconButton>
+                </div>
+              }
+            />
           ) : settings ? (
             <main className="h-full">{settings}</main>
           ) : (

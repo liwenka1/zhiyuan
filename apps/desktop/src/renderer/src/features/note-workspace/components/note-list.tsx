@@ -279,7 +279,7 @@ export function NoteList({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || rootRef.current?.closest("[inert]")) return;
       if (event.target instanceof Element && event.target.closest("[data-file-sort-menu], [data-file-filter-menu]"))
         return;
       onSelectionChange?.({ noteIds: [], anchorId: null });
@@ -293,11 +293,10 @@ export function NoteList({
       if (event.button !== 0) return;
       if (selectedNoteIds.length === 0) return;
       const root = rootRef.current;
-      if (!root) return;
+      if (!root || root.closest("[inert]")) return;
       const target = event.target as Node | null;
       const targetElement = event.target instanceof Element ? event.target : null;
-      const isContextMenuInteraction = !!targetElement?.closest('[data-slot^="context-menu"]');
-      if (isContextMenuInteraction) return;
+      if (targetElement?.closest('[data-slot^="context-menu"], [data-workspace-nav]')) return;
       if (target && root.contains(target)) {
         if (targetElement?.closest('[data-note-item="true"], [data-file-sort-trigger], [data-file-filter-trigger]'))
           return;

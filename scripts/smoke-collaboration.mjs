@@ -238,7 +238,9 @@ async function exercise(win) {
   const stop = async () => {
     await click("[data-stop-task]");
     await click("[data-confirm-stop]");
-    await wait(() => js("!" + find("[data-collaboration-panel]")), "panel dismissal");
+    await has("[data-workspace-mode=history] [data-new-task]:enabled");
+    await click("[data-files-toggle]");
+    await has("[data-workspace-mode=files]");
   };
   const selectResult = async (id) => {
     const first = await js(
@@ -383,6 +385,10 @@ async function exercise(win) {
   await selectResult(2);
   await click('[data-comparison] .cm-merge-revert button[data-chunk="0"]');
   await has("[data-reset-changes]");
+  await click("[data-git-toggle]");
+  await has("[data-git-state=uninitialized]");
+  await click("[data-collaboration-toggle]");
+  await has("[data-result='2'] [data-reset-changes]");
   await edit("保留原始资料。", "保留笔记原文。");
   await has("[data-refresh-suggestions]");
   assert.ok(!(await js("!!document.querySelector('[data-result] [data-decision=accept]')")));
@@ -443,7 +449,7 @@ async function exercise(win) {
   writeFileSync(note, "用户的新修改");
   await selectResult(5);
   await click("[data-result='5'] [data-decision=accept]");
-  await has("[data-collaboration-panel] [role=alert]");
+  await has("[data-workspace-mode=history] [role=alert]");
   assert.equal(readFileSync(note, "utf8"), "用户的新修改");
   await stop();
   await assert.rejects(() => call("status"));
@@ -454,7 +460,8 @@ async function exercise(win) {
   assert.equal((await client(revoked, "catalog")).count, 1);
   assert.equal(await foreign('window.api.collaboration.connection("disconnect").then(r=>r.value.state)'), "available");
   await assert.rejects(() => client(revoked, "status"));
-  await wait(() => js("!" + find("[data-collaboration-panel]")), "cross-window disconnection");
+  await has("[data-workspace-mode=history] [data-new-task]");
+  await click("[data-files-toggle]");
   assert.equal(readFileSync(note, "utf8"), "用户的新修改");
   other.destroy();
   await click("[data-file-more-trigger]");
@@ -467,7 +474,8 @@ async function exercise(win) {
   assert.equal((await client(next, "catalog")).count, 1);
   assert.equal((await js("window.api.workspace.beginSwitch(null)")).ok, true);
   await assert.rejects(() => client(next, "status"));
-  await wait(() => js("!" + find("[data-collaboration-panel]")), "workspace switch revocation");
+  await wait(() => js("!" + find("[data-stop-task]")), "workspace switch revocation");
+  await click("[data-files-toggle]");
   console.log("Workspace change immediately revoked the previous task.");
   const editor = 'document.querySelector("[data-active-note] .cm-content").cmTile.root.view';
   await js("(" + editor + ").dispatch({selection:{anchor:6,head:10}})");
@@ -552,7 +560,7 @@ async function exercise(win) {
   await stop();
   await assert.rejects(() => client(excerpt, "catalog"));
   await click("[data-collaboration-toggle]");
-  await has("[data-review-workspace]");
+  await has("[data-workspace-mode=history]");
   await click("[data-new-task]");
   await click("[data-scope=workspace]");
   const ticket = await create();
@@ -567,6 +575,17 @@ async function exercise(win) {
     reason: "核对来源及下次走访时间"
   });
   await selectResult(1);
+  // The navigation button resumes historical browsing. Opening the live task from
+  // the current note should instead reveal the new suggestion.
+  await click("[data-history-task='" + creation.groupId + "']");
+  await has("[data-history-detail]");
+  await click("[data-files-toggle]");
+  await click("[data-collaboration-toggle]");
+  await has("[data-history-detail]");
+  await click("[data-files-toggle]");
+  await click("[data-file-more-trigger]");
+  await click("[data-note-collaboration]");
+  await has("[data-result='1']");
   await has('[data-comparison] .cm-merge-revert button[data-chunk="1"]');
   await click("[data-next-change]");
   await click('[data-comparison] .cm-merge-revert button[data-chunk="0"]');
@@ -596,6 +615,15 @@ async function exercise(win) {
   const revertFirst = '[data-history-detail] .cm-merge-revert button[data-chunk="0"]';
   await has(revertFirst);
   await shot("history");
+  await click("[data-restore-before]");
+  await has("[data-confirm-restore]");
+  await click("[data-files-toggle]");
+  await has("[data-workspace-mode=files]");
+  await click("[data-collaboration-toggle]");
+  await has(activeHistory(revision.id));
+  await has("[data-restore-before]");
+  assert.equal(await js("!!document.querySelector('[data-confirm-restore]')"), false);
+  await has(revertFirst);
   await wait(
     () =>
       js(`(()=>{
@@ -611,7 +639,7 @@ async function exercise(win) {
     win.setSize(1000, 650);
     await js('window.api.theme.set("light")');
     await shot("history-light");
-    assert.ok(await js("document.querySelector('[data-review-workspace]').scrollWidth<=innerWidth"));
+    assert.ok(await js("document.querySelector('[data-workspace-mode=history]').scrollWidth<=innerWidth"));
   }
   await restore(revertFirst, () => readFileSync(fresh, "utf8") === baseline.replace("下周", "下月"));
   await visit(revision);
@@ -624,7 +652,7 @@ async function exercise(win) {
   await restore("[data-restore-before]", () => !existsSync(clone));
   await has("[data-review-list] [data-change=D]");
   await restore("[data-restore-before]", () => readFileSync(clone, "utf8") === selected);
-  await click("[data-close-review]");
+  await click("[data-files-toggle]");
   await wait(() => js(editor + '.state.doc.toString().includes("暂缓开发")'), "writer position");
   await click("[data-file-more-trigger]");
   await click("[data-note-collaboration]");
@@ -655,6 +683,7 @@ function fail(error) {
   app.exit(1);
 }
 setTimeout(() => fail(new Error("Timed out")), live || liveSelection ? 210000 : 70000).unref();
+if (process.platform === "darwin") app.setActivationPolicy("accessory");
 app.once("browser-window-created", (_event, win) => {
   win.setIgnoreMouseEvents(true);
   win.setFocusable(false);

@@ -50,11 +50,23 @@ function scopeChoices(folder?: string): ShareNotes[] {
   return choices;
 }
 
-export function CollaborationDialog({ root, revision }: { root: string; revision: number }) {
+export function CollaborationDialog({
+  root,
+  revision,
+  reviewing,
+  onReview,
+  onBack
+}: {
+  root: string;
+  revision: number;
+  reviewing: boolean;
+  onReview: () => void;
+  onBack: () => void;
+}) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
   const [open, setOpen] = useState(false);
-  const [page, setPage] = useState(false);
   const [itemId, setItemId] = useState(0);
+  const [reviewRequest, setReviewRequest] = useState(0);
   const [drafts, setDrafts] = useState<Record<number, { text: string; batch: string }>>({});
   const [choices, setChoices] = useState<ShareNotes[]>([]);
   const [scope, setScope] = useState<NoteScope>("note");
@@ -68,6 +80,7 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
   const sequence = useRef(0);
   const [excluded, setExcluded] = useState(new Set<string>());
   const [references, setReferences] = useState(new Set<string>());
+  if (!reviewing && stopping) setStopping(false);
   const source = choices.find((c) => c.scope === scope);
   const bulk = scope === "folder" || scope === "workspace";
   const candidates = bulk
@@ -84,22 +97,24 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
     useReviewIndicator.setState({
       active: !!session,
       pending,
-      showing: page && open,
-      ...(open || !session ? { unread: false } : {})
+      ...(reviewing || !session ? { unread: false } : {})
     });
-  }, [session, pending, page, open]);
-  useEffect(() => () => useReviewIndicator.setState({ active: false, pending: 0, showing: false, unread: false }), []);
+  }, [session, pending, reviewing]);
+  useEffect(() => () => useReviewIndicator.setState({ active: false, pending: 0, unread: false }), []);
   useEffect(() => {
-    function workspace() {
-      setOpen(true);
-      setPage(true);
-      setStopping(false);
-      setError("");
-      toast.dismiss("note-review");
-    }
+    if (reviewing) toast.dismiss("note-review");
+  }, [reviewing]);
+  useEffect(() => {
     function show(e: Event) {
-      if (session) return workspace();
-      setPage(false);
+      if (session) {
+        // An explicit request from the editor or a notification targets the live task.
+        // The footer button instead resumes the last selected history entry.
+        setReviewRequest((value) => value + 1);
+        setStopping(false);
+        setError("");
+        onReview();
+        return;
+      }
       setItemId(0);
       setDrafts({});
       const options = scopeChoices((e as CustomEvent<string>).detail);
@@ -132,11 +147,13 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
         setGoal("");
         setDrafts({});
         setItemId(0);
+        setStopping(false);
+        setError("");
         setOpen(false);
         toast.message(t("expired"), { id: "note-review" });
         return;
       }
-      if (!open) {
+      if (!reviewing) {
         useReviewIndicator.setState({ unread: true });
         toast.message(t("incoming"), {
           id: "note-review",
@@ -144,15 +161,13 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
         });
       }
     }
-    window.addEventListener("app:workspace-collaboration", workspace);
     window.addEventListener("app:note-collaboration", show);
     const off = window.api.collaboration.onChanged(() => void refresh());
     return () => {
-      window.removeEventListener("app:workspace-collaboration", workspace);
       window.removeEventListener("app:note-collaboration", show);
       off();
     };
-  }, [open, t, session, root]);
+  }, [reviewing, t, session, root, onReview]);
   useEffect(
     () => () => {
       toast.dismiss("note-review");
@@ -178,7 +193,7 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
       if (save) await flushAllDebouncedSaves(useNoteStore.getState);
       if (valid()) await action();
     } catch {
-      setError(t(session || page ? "conflict" : "startError"));
+      setError(t(open ? "startError" : "conflict"));
     } finally {
       release();
       setBusy(false);
@@ -200,7 +215,8 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
       const result = unwrapIpcResult(await window.api.collaboration.start({ ...chosen, goal }));
       if (!valid()) return;
       setSession(result);
-      setPage(true);
+      setOpen(false);
+      onReview();
       setChoices([]);
       setExcluded(new Set());
       setReferences(new Set());
@@ -264,14 +280,18 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
       done();
     }, file);
   }
-  if (page && open)
-    return (
+  return (
+    <>
       <ReviewWorkspace
+        key={(session?.groupId ?? "") + ":" + reviewRequest}
+        visible={reviewing}
+        composing={open}
         session={session}
         description={goal}
         itemId={itemId}
         select={(id) => {
           setItemId(id);
+          setStopping(false);
           setError("");
         }}
         drafts={drafts}
@@ -285,14 +305,9 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
         }
         restore={restore}
         busy={busy}
-        error={error}
+        error={open ? "" : error}
         decide={decide}
-        onBack={() => {
-          if (!busy) {
-            setOpen(false);
-            setStopping(false);
-          }
-        }}
+        onBack={onBack}
         onNew={() => window.dispatchEvent(new CustomEvent("app:note-collaboration"))}
         taskActions={
           stopping ? (
@@ -315,87 +330,86 @@ export function CollaborationDialog({ root, revision }: { root: string; revision
           )
         }
       />
-    );
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(value) => {
-        if (!busy) setOpen(value);
-      }}
-    >
-      <DialogContent data-collaboration-panel className="flex max-h-[88vh] flex-col gap-4 sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <BookOpenCheck className="text-primary size-5" />
-            {t("title")}
-          </DialogTitle>
-          <DialogDescription>{t(ready ? "intro" : "connectIntro")}</DialogDescription>
-        </DialogHeader>
-        {open && <CodexConnectionPanel onReady={setReady} />}
-        {ready && (
-          <div className="min-h-0 space-y-4 overflow-y-auto">
-            <fieldset className="border-border divide-border divide-y rounded-lg border">
-              {choices.map((c) => (
-                <label key={c.scope} className="hover:bg-muted/50 flex cursor-pointer items-center gap-3 px-3 py-2.5">
-                  <input
-                    type="radio"
-                    name="scope"
-                    data-scope={c.scope}
-                    className="accent-primary"
-                    checked={scope === c.scope}
-                    onChange={() => setScope(c.scope)}
-                  />
-                  <span className="shrink-0">{t(c.scope)}</span>
-                  <span className="text-muted-foreground flex-1 truncate text-right text-xs" dir="auto">
-                    {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
-                  </span>
-                  <span className="text-muted-foreground text-xs">{t("count", { count: c.ids.length })}</span>
-                </label>
-              ))}
-            </fieldset>
-            {bulk && source && source.ids.length > 0 && (
-              <ScopeList key={scope} ids={source.ids} changes={excluded} onChange={setExcluded} />
-            )}
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          if (!busy) setOpen(value);
+        }}
+      >
+        <DialogContent data-collaboration-panel className="flex max-h-[88vh] flex-col gap-4 sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BookOpenCheck className="text-primary size-5" />
+              {t("title")}
+            </DialogTitle>
+            <DialogDescription>{t(ready ? "intro" : "connectIntro")}</DialogDescription>
+          </DialogHeader>
+          {open && <CodexConnectionPanel onReady={setReady} />}
+          {ready && (
+            <div className="min-h-0 space-y-4 overflow-y-auto">
+              <fieldset className="border-border divide-border divide-y rounded-lg border">
+                {choices.map((c) => (
+                  <label key={c.scope} className="hover:bg-muted/50 flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                    <input
+                      type="radio"
+                      name="scope"
+                      data-scope={c.scope}
+                      className="accent-primary"
+                      checked={scope === c.scope}
+                      onChange={() => setScope(c.scope)}
+                    />
+                    <span className="shrink-0">{t(c.scope)}</span>
+                    <span className="text-muted-foreground flex-1 truncate text-right text-xs" dir="auto">
+                      {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
+                    </span>
+                    <span className="text-muted-foreground text-xs">{t("count", { count: c.ids.length })}</span>
+                  </label>
+                ))}
+              </fieldset>
+              {bulk && source && source.ids.length > 0 && (
+                <ScopeList key={scope} ids={source.ids} changes={excluded} onChange={setExcluded} />
+              )}
 
-            {!bulk && candidates.length > 0 && (
-              <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
-            )}
-            <label className="block space-y-2">
-              <span className="font-medium">{t("goal")}</span>
-              <textarea
-                data-note-goal
-                className="border-border focus-visible:border-ring bg-background block w-full resize-none rounded-md border p-3 outline-none"
-                rows={3}
-                value={goal}
-                maxLength={3000}
-                placeholder={t("defaultGoal")}
-                onChange={(e) => setGoal(e.target.value)}
-              />
-            </label>
-            {chosen && (!total || total > 2000) && (
-              <p role="alert" className="text-destructive text-xs">
-                {t(chosen.ids.length ? "large" : source?.ids.length ? "selectOne" : "empty")}
-              </p>
+              {!bulk && candidates.length > 0 && (
+                <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
+              )}
+              <label className="block space-y-2">
+                <span className="font-medium">{t("goal")}</span>
+                <textarea
+                  data-note-goal
+                  className="border-border focus-visible:border-ring bg-background block w-full resize-none rounded-md border p-3 outline-none"
+                  rows={3}
+                  value={goal}
+                  maxLength={3000}
+                  placeholder={t("defaultGoal")}
+                  onChange={(e) => setGoal(e.target.value)}
+                />
+              </label>
+              {chosen && (!total || total > 2000) && (
+                <p role="alert" className="text-destructive text-xs">
+                  {t(chosen.ids.length ? "large" : source?.ids.length ? "selectOne" : "empty")}
+                </p>
+              )}
+            </div>
+          )}
+          {ready && <p className="text-muted-foreground text-xs leading-relaxed">{t("privacy")}</p>}
+          {error && (
+            <p role="alert" className="text-destructive text-xs">
+              {error}
+            </p>
+          )}
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(false)}>
+              {t("cancel")}
+            </Button>
+            {ready && (
+              <Button data-start-task size="sm" disabled={busy || !total || total > 2000} onClick={start}>
+                {t("start")}
+              </Button>
             )}
           </div>
-        )}
-        {ready && <p className="text-muted-foreground text-xs leading-relaxed">{t("privacy")}</p>}
-        {error && (
-          <p role="alert" className="text-destructive text-xs">
-            {error}
-          </p>
-        )}
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(false)}>
-            {t("cancel")}
-          </Button>
-          {ready && (
-            <Button data-start-task size="sm" disabled={busy || !total || total > 2000} onClick={start}>
-              {t("start")}
-            </Button>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

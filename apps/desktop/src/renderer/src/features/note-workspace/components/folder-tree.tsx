@@ -35,7 +35,7 @@ import { parentFolderId } from "@/lib/workspace-paths";
 import type { Folder as FolderItem } from "@/types";
 
 import { useTranslation } from "react-i18next";
-import { useEffect, useCallback, type ReactNode } from "react";
+import { useEffect, useCallback } from "react";
 import { useViewStore } from "@/stores/use-view-store";
 
 const FOLDER_DROP_PREFIX = "folder-";
@@ -189,7 +189,6 @@ interface FolderTreeProps {
   selectedFolderId?: string | null;
   totalNoteCount?: number;
   notesOnly?: boolean;
-  settingsButton: ReactNode;
   onSelectFolder?: (folderId: string | null) => void;
   onRevealFolder?: (folderId: string | null) => boolean;
   onOpenImportedNote?: OpenImportedNote;
@@ -211,7 +210,6 @@ export function FolderTree({
   selectedFolderId,
   totalNoteCount = 0,
   notesOnly = true,
-  settingsButton,
   onSelectFolder,
   onRevealFolder,
   onOpenImportedNote,
@@ -419,9 +417,6 @@ export function FolderTree({
             })}
           </div>
         </ScrollArea>
-      </div>
-      <div className="border-divider flex h-12 shrink-0 items-center justify-center border-t px-3">
-        {settingsButton}
       </div>
     </div>
   );

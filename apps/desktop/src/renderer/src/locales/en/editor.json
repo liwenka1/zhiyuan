@@ -1,7 +1,6 @@
 {
   "appName": "ZhiYuan",
   "git": {
-    "back": "Back to notes",
     "refresh": "Refresh repository",
     "changes": "Uncommitted changes",
     "history": "Commit history",
@@ -93,8 +92,8 @@
     "conflict": "Action failed. Check for changed notes, existing filenames or save conflicts. Restart sharing if needed.",
     "busy": "File operation in progress. Try again shortly.",
     "delivery": "Deliver results to the workspace through Zhiyuan tools. Choose the tools that fit the request below.",
-    "workspaceTitle": "Workspace collaboration",
-    "return": "Back to notes",
+    "workspaceTitle": "Collaboration history",
+    "shortTitle": "History",
     "newTask": "New task",
     "currentTask": "Current task",
     "history": "Task history",

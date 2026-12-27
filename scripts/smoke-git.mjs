@@ -48,7 +48,10 @@ async function test(win) {
       await delay(40);
     }
     throw Error(
-      "Timed out: " + msg + " " + (await js("document.querySelector('[data-git-workspace] [role=alert]')?.textContent"))
+      "Timed out: " +
+        msg +
+        " " +
+        (await js("document.querySelector('[data-workspace-mode=git] [role=alert]')?.textContent"))
     );
   };
   const has = (selector) => wait(() => js("!!" + find(selector)), selector);
@@ -61,7 +64,7 @@ async function test(win) {
     await delay(250);
     writeFileSync(path.join(process.env.ZHIYUAN_SHOTS, name + ".png"), (await web.capturePage()).toPNG());
   };
-  const commit = async (msg) => {
+  const writeMessage = async (msg) => {
     await js(
       "(el=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el," +
         JSON.stringify(msg) +
@@ -69,6 +72,9 @@ async function test(win) {
         find("[data-git-message]") +
         ")"
     );
+  };
+  const commit = async (msg) => {
+    await writeMessage(msg);
     await click("[data-git-save]:enabled");
     await wait(
       () => js(find("[data-git-commit]:enabled") + "?.textContent.includes(" + JSON.stringify(msg) + ")"),
@@ -79,9 +85,55 @@ async function test(win) {
   await has("[data-active-note] .cm-content");
   await has("[data-collaboration-toggle]");
   await has("[data-git-toggle]:enabled");
+  await has("[data-files-toggle][aria-pressed=true]");
+  const rememberLayout = async () => {
+    await js(`(()=>{
+      const shell = document.querySelector("[data-workspace-mode]");
+      const panels = shell.querySelector("[data-slot=resizable-panel-group]");
+      window.layoutNodes = [panels, ...panels.children, ...shell.querySelectorAll("[data-workspace-nav] button"),
+        document.querySelector("[data-titlebar]"), document.querySelector("[data-active-note] .cm-content")];
+      window.panelWidths = Array.from(panels.children, p => p.clientWidth);
+    })()`);
+  };
+  const checkLayout = async (mode) => {
+    await has("[data-workspace-mode=" + mode + "]");
+    await has("[data-" + (mode === "history" ? "collaboration" : mode) + "-toggle][aria-pressed=true]");
+    const status = await js(`(()=>{
+      const nav = document.querySelector("[data-workspace-nav]");
+      const rect = nav.getBoundingClientRect();
+      const buttons = Array.from(nav.querySelectorAll("button"));
+      const panels = document.querySelector("[data-workspace-mode] [data-slot=resizable-panel-group]");
+      return {
+        replaced: window.layoutNodes.filter(node=>!node?.isConnected).map(node=>node?.tagName + "." + node?.className),
+        widths: Array.from(panels.children,p=>p.clientWidth).join()===window.panelWidths.join(),
+        panes: panels.querySelectorAll(":scope > [data-slot=resizable-panel]").length,
+        buttons: buttons.length, active: buttons.filter(b=>b.ariaPressed==="true").length,
+        visible: buttons.every(b=>{
+          const box = b.getBoundingClientRect();
+          return box.width >= 23 && box.left>=rect.left-1 && box.right<=rect.right+1 && b.checkVisibility();
+        }),
+        oldPage: !!document.querySelector("[data-git-back],[data-close-review]"),
+        search: document.querySelector("[data-titlebar] input").checkVisibility()
+      };
+    })()`);
+    assert.deepEqual(status, {
+      replaced: [],
+      widths: true,
+      panes: 3,
+      buttons: 4,
+      active: 1,
+      visible: true,
+      oldPage: false,
+      search: true
+    });
+  };
+  await delay(330);
+  await rememberLayout();
+  await checkLayout("files");
   await shot("entry");
   await click("[data-git-toggle]");
   await has("[data-git-state=uninitialized]");
+  await checkLayout("git");
   assert.ok(!existsSync(path.join(workspace, ".git")));
   await click("[data-git-init]:enabled");
   await has("[data-git-stage=working]:enabled");
@@ -115,6 +167,24 @@ async function test(win) {
   assert.equal(await text("b"), staged);
   assert.equal(await js(find("[data-git-working]") + ".lastElementChild.textContent"), "2");
   await shot("git-working");
+  await writeMessage("未完成的提交说明");
+  await js("window.navSearch = document.querySelector('[data-titlebar] input');void 0");
+  await click("[data-collaboration-toggle]");
+  await has("[data-new-task]");
+  await checkLayout("history");
+  await click("[data-files-toggle]");
+  await checkLayout("files");
+  await click("[data-git-toggle]");
+  await checkLayout("git");
+  await has("[data-git-stage=staged]:enabled");
+  assert.equal(await js(find("[data-git-message]") + ".value"), "未完成的提交说明");
+  assert.equal(await js("window.navSearch.isConnected"), true);
+  await click("[data-settings-toggle]");
+  await has("[data-settings-page]");
+  await click("[data-git-toggle]");
+  await wait(() => js("!document.querySelector('[data-settings-page]')"), "back to selected changes");
+  await checkLayout("git");
+  assert.equal(await js(find("[data-git-message]") + ".value"), "未完成的提交说明");
   await click("[data-git-group=working] [data-change=M]");
   await has("[data-git-stage=working]:enabled");
   assert.equal(await text("a"), staged);
@@ -122,7 +192,7 @@ async function test(win) {
   const latest = working + "\n继续写作。\n";
   writeFileSync(start, latest);
   await click("[data-git-stage=working]:enabled");
-  await has("[data-git-workspace] [role=alert]");
+  await has("[data-workspace-mode=git] [role=alert]");
   assert.equal(git("show", ":" + file), staged);
   await click("[data-git-refresh]:enabled");
   await has("[data-git-stage=working]:enabled");
@@ -141,15 +211,79 @@ async function test(win) {
   assert.equal(await js("document.querySelectorAll('[role=dialog] [data-comparison]').length"), 0);
   await js('window.api.theme.set("light")');
   await shot("git-history");
-  await click("[data-git-back]");
-  await wait(() => js("!document.querySelector('[data-git-workspace]')"), "return");
-  await wait(() => js("document.activeElement?.matches('[data-git-toggle]')"), "restore keyboard focus");
+  await checkLayout("git");
+  await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+  await checkLayout("files");
+  await wait(() => js("document.activeElement?.matches('[data-files-toggle]')"), "restore keyboard focus");
   await click("[data-collaboration-toggle]");
-  await has("[data-review-workspace]");
+  await checkLayout("history");
   assert.equal(await js("document.querySelectorAll('[data-history-task]').length"), 0);
+  await click("[data-git-toggle]");
+  await has("[data-git-commit='" + second + "'][aria-current=true]");
+  await has("[data-git-refresh]:enabled");
+  await js(`(() => {
+    const input=document.querySelector("[data-titlebar] input");
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"写作计划");
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+  })()`);
+  await click("[data-result-id='" + file + "']");
+  await checkLayout("files");
   assert.equal(git("rev-list", "--count", "HEAD").trim(), "2");
+
+  // At the minimum window size, shrink the left column to 10% and exercise real
+  // outside-click handlers, not just programmatic clicks on the mode buttons.
+  await js(`document.querySelector('[data-slot=resizable-handle]').dispatchEvent(
+    new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}))`);
+  await wait(() => js("document.querySelector('#workspace-folders').clientWidth <= 101"), "resized left panel");
+  await rememberLayout();
+  await checkLayout("files");
+  const mouseClick = async (selector) => {
+    await has(selector);
+    await js(
+      `(el=>{el.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));el.click()})` +
+        "(" +
+        find(selector) +
+        ")"
+    );
+  };
+  await wait(() => js("document.querySelectorAll('[data-note-item]').length===2"), "new file indexed");
+  await js(`(()=>{
+    const editor=document.querySelector("[data-active-note] .cm-content").cmTile.root.view;
+    editor.dispatch({selection:{anchor:3,head:6}});
+    const other=[...document.querySelectorAll("[data-note-item] button")].find(el=>el.textContent.includes("摘录"));
+    other.dispatchEvent(new MouseEvent('click',{ctrlKey:true,bubbles:true}));
+  })()`);
+  const countSelected = () => js("document.querySelectorAll('[data-note-item] .bg-selection.opacity-100').length");
+  assert.equal(await countSelected(), 2);
+  await mouseClick("[data-git-toggle]");
+  await has("[data-git-refresh]:enabled");
+  await checkLayout("git");
+  await mouseClick("[data-git-working]");
+  assert.equal(await js(find("[data-git-branch]") + ".textContent"), git("branch", "--show-current").trim());
+  assert.equal(await js("((el)=>el.scrollWidth<=el.clientWidth)(" + find("[data-git-branch]") + ")"), true);
+  await shot("git-narrow");
+  await mouseClick("[data-collaboration-toggle]");
+  await checkLayout("history");
+  await mouseClick("[data-new-task]");
+  await has("[data-collaboration-panel]");
+  await js(
+    `document.querySelector('[data-collaboration-panel]').dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))`
+  );
+  await wait(() => js("!document.querySelector('[data-collaboration-panel]')"), "dismiss task dialog");
+  await checkLayout("history");
+  await mouseClick("[data-files-toggle]");
+  await checkLayout("files");
+  await has("[data-note-item]");
+  assert.equal(await countSelected(), 2);
+  assert.deepEqual(
+    await js(
+      `(()=>{const r=document.querySelector("[data-active-note] .cm-content").cmTile.root.view.state.selection.main; return [r.from,r.to]})()`
+    ),
+    [3, 6]
+  );
   console.log(
-    "Passed Git entry, init, private archive exclusion, stage, unstage, commit, working/index/history comparisons and isolated collaboration."
+    "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, working/index/history comparisons and isolated collaboration."
   );
 }
 function fail(error) {
@@ -157,6 +291,7 @@ function fail(error) {
   app.exit(1);
 }
 setTimeout(() => fail(new Error("Git smoke timed out")), 48000).unref();
+if (process.platform === "darwin") app.setActivationPolicy("accessory");
 app.once("browser-window-created", (_e, win) => {
   win.setFocusable(false);
   win.setOpacity(0);
