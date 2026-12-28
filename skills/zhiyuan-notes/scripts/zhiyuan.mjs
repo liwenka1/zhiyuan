@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Node only. One tool vocabulary for Codex (MCP stdio) and the terminal.
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { createHash, randomBytes } from "node:crypto";
 import { createConnection } from "node:net";
 import { createInterface } from "node:readline";
 
@@ -34,18 +37,32 @@ function tool(method, description, properties = {}, required = []) {
     description,
     inputSchema: {
       type: "object",
-      properties: { task, ...properties },
-      required: ["task", ...required],
+      properties: access.has(method) ? properties : { task, ...properties },
+      required: access.has(method) ? required : ["task", ...required],
       additionalProperties: false
     },
     annotations: {
-      readOnlyHint: !["edit", "draft", "create", "reply"].includes(method),
+      readOnlyHint: !["request", "edit", "draft", "create", "reply"].includes(method),
       destructiveHint: false,
       openWorldHint: false
     }
   };
 }
+const access = new Set(["request", "wait"]);
+const secret = randomBytes(32);
 const tools = [
+  tool(
+    "request",
+    "Ask the user for scoped access in the last active Zhiyuan window. No files are shared until approved. Use wait with the returned ticket.",
+    { goal: { type: "string", minLength: 1, maxLength: 1000 } },
+    ["goal"]
+  ),
+  tool(
+    "wait",
+    "Wait up to 12 seconds for a decision on your access ticket. If pending, wait again. On approval use task with catalog.",
+    { ticket: { type: "string", pattern: "^[a-f0-9]{48}$" } },
+    ["ticket"]
+  ),
   tool(
     "catalog",
     "List authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
@@ -102,7 +119,29 @@ function invocation(meta) {
   if (!turn?.thread_id || !turn.turn_id || !meta.callId) return;
   return { threadId: turn.thread_id, turnId: turn.turn_id, callId: meta.callId };
 }
-async function request(method, args, origin) {
+async function invoke(method, args, meta) {
+  const origin = invocation(meta);
+  // Bound to this MCP process and, for multiplexing clients, the client-supplied thread.
+  const thread = meta?.["x-codex-turn-metadata"]?.thread_id;
+  const owner = createHash("sha256")
+    .update(secret)
+    .update(typeof thread === "string" ? thread : "")
+    .digest("hex");
+  if (!access.has(method)) return request(method, args, origin, owner);
+  let key;
+  try {
+    key = readFileSync(join(homedir(), ".agents", ".zhiyuan-inbox"), "utf8");
+  } catch {
+    throw new Error("Open Zhiyuan and connect the local adapter first.");
+  }
+  const until = Date.now() + 12000;
+  while (true) {
+    const reply = await request(method, { ...args, task: key }, origin, owner);
+    if (method !== "wait" || reply.result?.state !== "pending" || Date.now() >= until) return reply;
+    await pause(400);
+  }
+}
+async function request(method, args, origin, owner) {
   const { task: key, ...params } = args;
   if (
     !tools.some((t) => t.name === "zhiyuan_" + method) ||
@@ -112,10 +151,10 @@ async function request(method, args, origin) {
     throw new Error("Invalid tool or task key");
   const id = "zhiyuan-" + createHash("sha256").update(key).digest("hex").slice(0, 40);
   const path = process.platform === "win32" ? "\\\\.\\pipe\\" + id : "/tmp/" + id + ".sock";
-  const payload = JSON.stringify({ method, task: key, args: params, origin }) + "\n";
+  const payload = JSON.stringify({ method, task: key, args: params, origin, owner }) + "\n";
   if (Buffer.byteLength(payload) > 1024 * 1024) throw new Error("Request too large");
   const socket = createConnection(path);
-  socket.setTimeout(10000, () => socket.destroy());
+  socket.setTimeout(32000, () => socket.destroy());
   let data = "";
   try {
     socket.once("connect", () => socket.write(payload));
@@ -168,7 +207,7 @@ async function serve() {
       try {
         const item = tools.find((t) => t.name === params?.name);
         if (!item || !params.arguments) throw new Error("Unknown tool or missing arguments");
-        const reply = await request(item.name.slice("zhiyuan_".length), params.arguments, invocation(params._meta));
+        const reply = await invoke(item.name.slice("zhiyuan_".length), params.arguments, params._meta);
         send({
           content: [{ type: "text", text: reply.error ?? JSON.stringify(reply.result) }],
           isError: !!reply.error

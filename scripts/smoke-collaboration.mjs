@@ -122,7 +122,7 @@ async function checkCodex(task, replyText) {
     const server = "zhiyuan_notes";
     const servers = await request("mcpServerStatus/list", { threadId: thread.id, serverName: server });
     const tools = servers.data.find((s) => s.name === server).tools;
-    assert.equal(Object.keys(tools).length, 9);
+    assert.equal(Object.keys(tools).length, 11);
     const call = (key) =>
       request("mcpServer/tool/call", {
         threadId: thread.id,
@@ -147,9 +147,7 @@ async function checkCodex(task, replyText) {
       assert.equal(JSON.parse(delivered.content[0].text).state, "received");
       console.log("A Codex MCP tool call returned a text result to the desktop task.");
     }
-    console.log(
-      "Codex discovered the installed skill and nine tools. Checked scoped access and invalid key rejection."
-    );
+    console.log("Codex discovered the installed skill and all tools. Checked scoped access and invalid key rejection.");
   } finally {
     clearTimeout(timeout);
     proc.stdin.end();
@@ -174,7 +172,7 @@ async function protocol(task) {
     .split("\n")
     .map((line) => JSON.parse(line).result);
   assert.equal(results[0].protocolVersion, "2025-06-18");
-  assert.equal(results[1].tools.length, 9);
+  assert.equal(results[1].tools.length, 11);
   assert.equal(JSON.parse(results[2].content[0].text).count, 2);
   assert.equal(results[3].isError, true);
 }
@@ -253,7 +251,7 @@ async function exercise(win) {
   };
   const selectResult = async (id) => {
     const first = await js(
-      "window.api.collaboration.get().then(({value})=>value.proposals.find(p=>p.file===value.proposals.find(x=>x.id===" +
+      "window.api.collaboration.inbox().then(({value})=>value.sessions[0].proposals.find(p=>p.file===value.sessions[0].proposals.find(x=>x.id===" +
         id +
         ").file).id)"
     );
@@ -266,7 +264,7 @@ async function exercise(win) {
     await wait(
       () =>
         js(
-          "window.api.collaboration.get().then(({value})=>value.proposals.some(p=>p.id===" +
+          "window.api.collaboration.inbox().then(({value})=>value.sessions[0].proposals.some(p=>p.id===" +
             id +
             " && p.state==='" +
             state +
@@ -393,7 +391,7 @@ async function exercise(win) {
     await selectResult(article.id);
     await has("[data-review-sources] summary");
     const receipt = await js(
-      "window.api.collaboration.get().then(({value})=>value.proposals.map(s=>({id:s.id, sources:s.citations.map(c=>c.file)})))"
+      "window.api.collaboration.inbox().then(({value})=>value.sessions[0].proposals.map(s=>({id:s.id, sources:s.citations.map(c=>c.file)})))"
     );
     assert.equal(new Set(receipt.find((p) => p.id === article.id).sources).size, 2);
     await shot("live");
@@ -450,7 +448,7 @@ async function exercise(win) {
   if (other.webContents.isLoading()) await once(other.webContents, "did-finish-load");
   const foreign = (code) => other.webContents.executeJavaScript(code);
   await wait(() => foreign("!!window.api?.collaboration"), "second window");
-  assert.equal(await foreign("window.api.collaboration.get().then(r=>r.value)"), null);
+  assert.equal(await foreign("window.api.collaboration.inbox().then(r=>r.value.sessions.length)"), 0);
   const unauthorized = await foreign(
     "window.api.collaboration.decide(" + JSON.stringify({ task, id: 1, decision: "accept" }) + ")"
   );
@@ -552,7 +550,7 @@ async function exercise(win) {
       handoff.split("\n")[0] +
         "\n这是一次隔离笔记的选区协作验收。请用纸鸢 MCP 工具核对当前选区和只读参考资料，用一条修改建议将选区原文替换为“先做访谈”这四个字，不加标点。引用参考笔记里的受访者需求作为出处。不要创建新稿或使用其他工具。"
     );
-    const result = await js("window.api.collaboration.get().then(r=>r.value.proposals)");
+    const result = await js("window.api.collaboration.inbox().then(r=>r.value.sessions[0].proposals)");
     assert.equal(result.length, 1);
     assert.equal(result[0].file, selectedCatalog.activeFile);
     assert.ok(result[0].citations.some((c) => c.file === evidence.file && c.line === 5));

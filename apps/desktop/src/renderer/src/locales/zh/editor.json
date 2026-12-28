@@ -169,6 +169,15 @@
     "messageLabel": "提交说明"
   },
   "collaboration": {
+    "accessPending": "待授权",
+    "accessTitle": "核对授权 · {{code}}",
+    "readOnlyAccess": "只读，允许回复文字，不允许新建文件或提改稿",
+    "readOnlyBadge": "只读",
+    "reviewRequest": "核对",
+    "denyAccess": "拒绝",
+    "allowAccess": "授权协作",
+    "pendingLabel": "待审 {{count}}",
+    "grantPrivacy": "请与发起方核对上方识别码。所选资料将共享给该连接，最多一小时。外部模型可能将资料发送给服务商。",
     "title": "发起协作",
     "addSources": "附加只读参考笔记（已选 {{count}} 篇）",
     "readOnlyCount": "{{count}} 篇只读参考",

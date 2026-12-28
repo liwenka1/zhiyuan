@@ -14,6 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type {
+  AccessRequest,
   ConversationSummary,
   Decision,
   ReviewSession,
@@ -38,6 +39,11 @@ type Props = {
   visible: boolean;
   composing: boolean;
   session: ReviewSession | null;
+  sessions: ReviewSession[];
+  requests: AccessRequest[];
+  approve: (request: AccessRequest) => void;
+  deny: (request: AccessRequest) => void;
+  switchSession: (task: string) => void;
   itemId: number;
   select: (id: number) => void;
   drafts: Record<number, { text: string; batch: string }>;
@@ -144,13 +150,13 @@ export function ReviewWorkspace(props: Props) {
   const groups = useMemo(() => {
     const result = new Map<string, RevisionInfo[]>();
     for (const entry of versions) {
-      if (entry.groupId === session?.groupId) continue;
+      if (props.sessions.some((s) => s.groupId === entry.groupId)) continue;
       const changes = result.get(entry.groupId) ?? [];
       changes.push(entry);
       result.set(entry.groupId, changes);
     }
     return Array.from(result.values());
-  }, [versions, session?.groupId]);
+  }, [versions, props.sessions]);
   useEffect(() => {
     if (!visible) return;
     let alive = true;
@@ -342,11 +348,9 @@ export function ReviewWorkspace(props: Props) {
       kind="review"
       title={t("shortTitle")}
       action={
-        !session && (
-          <IconButton aria-label={t("newTask")} data-new-task onClick={onNew} disabled={busy}>
-            <Plus />
-          </IconButton>
-        )
+        <IconButton aria-label={t("newTask")} data-new-task onClick={onNew} disabled={busy}>
+          <Plus />
+        </IconButton>
       }
       filesTitle={t(showChats ? "chat.title" : "results")}
       record={
@@ -396,44 +400,97 @@ export function ReviewWorkspace(props: Props) {
       }
       timeline={
         <div className="flex min-h-0 flex-1 flex-col p-2 @max-[124px]/left:px-1">
-          {session && (
-            <>
-              <h3 className={activeClass}>{t("currentTask")}</h3>
-              <button
-                type="button"
-                className={rowClass + " max-h-[35%] shrink-0 overflow-y-auto"}
-                data-version-row
-                aria-current={!selected && !showChats}
-                onClick={() => returnToTask(0)}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 font-medium wrap-anywhere">{liveTitle}</span>
-                  <span className="text-muted-foreground mt-1 block text-xs wrap-anywhere">
-                    {t(session.scope === "project" ? "activeProject" : "active", {
-                      scope: t(session.scope),
-                      count: session.count,
-                      time: new Date(session.expires).toLocaleTimeString(i18n.language, {
-                        hour: "2-digit",
-                        minute: "2-digit"
-                      })
-                    })}
-                  </span>
-                  {session.tracking && (
-                    <span
-                      className="text-muted-foreground mt-1 block text-xs wrap-anywhere"
-                      data-tracking={session.tracking}
+          {(props.requests.length > 0 || session) && (
+            <div className="max-h-[45%] shrink-0 overflow-y-auto" data-collab-sessions>
+              {props.requests.length > 0 && <h3 className={activeClass}>{t("accessPending")}</h3>}
+              {props.requests.map((request) => (
+                <div
+                  key={request.id}
+                  data-access-request
+                  className="border-divider mb-1 space-y-1 rounded-md border p-2"
+                >
+                  <div title={request.goal} className="line-clamp-2 text-xs wrap-anywhere">
+                    {request.goal}
+                  </div>
+                  <div className="text-muted-foreground font-mono text-xs">{request.id.slice(0, 6)}</div>
+                  <div className="flex flex-wrap gap-1">
+                    <Button data-review-request size="xs" disabled={busy} onClick={() => props.approve(request)}>
+                      {t("reviewRequest")}
+                    </Button>
+                    <Button
+                      data-deny-request
+                      size="xs"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => props.deny(request)}
                     >
-                      {t("tracking." + session.tracking)}
+                      {t("denyAccess")}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              {session && (
+                <h3 className={activeClass}>
+                  {t("currentTask")} · {props.sessions.length}
+                </h3>
+              )}
+              {props.sessions.map((s) => {
+                const count = s.proposals.filter((p) => p.state === "pending").length;
+                const title = s.goal || s.target || t("title");
+                return (
+                  <button
+                    key={s.task}
+                    type="button"
+                    className={rowClass}
+                    data-version-row
+                    data-session-row
+                    aria-current={s.task === session?.task && !selected && !showChats}
+                    disabled={busy}
+                    onClick={() => {
+                      if (s.task === session?.task) returnToTask(0);
+                      else props.switchSession(s.task);
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 font-medium wrap-anywhere" title={title}>
+                        {title}
+                      </span>
+                      <span className="text-muted-foreground mt-1 block text-xs wrap-anywhere">
+                        {t(s.scope === "project" ? "activeProject" : "active", {
+                          scope: t(s.scope),
+                          count: s.count,
+                          time: new Date(s.expires).toLocaleTimeString(i18n.language, {
+                            hour: "2-digit",
+                            minute: "2-digit"
+                          })
+                        })}
+                      </span>
+                      {(s.requestCode || s.readOnly || count > 0) && (
+                        <span className="text-primary block text-xs wrap-anywhere">
+                          {[
+                            s.requestCode,
+                            s.readOnly ? t("readOnlyBadge") : null,
+                            count ? t("pendingLabel", { count }) : null
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                      {s.tracking && (
+                        <span className="text-muted-foreground mt-1 block text-xs" data-tracking={s.tracking}>
+                          {t("tracking." + s.tracking)}
+                        </span>
+                      )}
+                      {s.referenceCount > 0 && (
+                        <span className="text-muted-foreground block text-xs">
+                          {t("readOnlyCount", { count: s.referenceCount })}
+                        </span>
+                      )}
                     </span>
-                  )}
-                  {session.referenceCount > 0 && (
-                    <span className="text-muted-foreground block text-xs">
-                      {t("readOnlyCount", { count: session.referenceCount })}
-                    </span>
-                  )}
-                </span>
-              </button>
-            </>
+                  </button>
+                );
+              })}
+            </div>
           )}
           <div className="bg-muted/60 mt-3 mb-2 flex shrink-0 gap-1 rounded-md p-0.5 first:mt-0 @max-[124px]/left:gap-0.5">
             {[false, true].map((chats) => (

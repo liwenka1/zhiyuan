@@ -23,6 +23,7 @@
     "smoke:terminal": "electron scripts/smoke-terminal.mjs",
     "smoke:git": "electron scripts/smoke-git.mjs",
     "smoke:git-pull": "electron scripts/smoke-git-pull.mjs",
+    "smoke:agents": "electron scripts/smoke-agents.mjs",
     "smoke:project": "electron scripts/smoke-project.mjs",
     "smoke:collaboration": "electron scripts/smoke-collaboration.mjs",
     "test:unit": "vitest run",

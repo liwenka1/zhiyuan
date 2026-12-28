@@ -24,20 +24,49 @@ import { wrapIpcHandlerWithEvent } from "../ipc/ipc-result";
 import type { ConnectionAction, ReviewAction, ShareNotes, Revision, RevisionRequest } from "@shared/collaboration";
 import { requireInput } from "./notebook";
 import { NoteReview, validateScope } from "./review";
+import { AccessInbox, inboxService } from "./inbox";
 import { openBridge } from "./bridge";
 
 type ResolvePath = (event: Electron.IpcMainInvokeEvent, file: string, operation: string) => string;
 interface ActiveTask {
+  windowId: number;
+  ready: boolean;
   review: NoteReview;
   activity: Activity;
   tracker: TurnTracker;
   valid: () => boolean;
   stop: () => void;
 }
-const active = new Map<number, ActiveTask>();
+const active = new Map<string, ActiveTask>();
+function sessionFor(windowId: number, task: string) {
+  const session = active.get(task);
+  return session?.windowId === windowId && session.ready && session.valid() ? session : undefined;
+}
+let recentWindow: number | undefined;
+const inbox = new AccessInbox(() => {
+  const entries = windowManager.getAllEntries().filter((e) => !e.window.isDestroyed() && e.workspacePath);
+  const entry =
+    entries.find((e) => e.window.isFocused()) ??
+    entries.find((e) => e.window.id === recentWindow) ??
+    (entries.length === 1 ? entries[0] : undefined);
+  if (!entry) return;
+  const { window, workspaceRevision } = entry;
+  const sender = window.webContents;
+  return {
+    windowId: sender.id,
+    valid: () =>
+      !sender.isDestroyed() && windowManager.getEntryByWebContents(sender)?.workspaceRevision === workspaceRevision,
+    changed: () => sender.send("collaboration:changed")
+  };
+});
 
 export function registerConnectionHandlers() {
   const home = homedir();
+  const serve = inboxService(home, inbox);
+  app.on("browser-window-focus", (_event, win) => {
+    recentWindow = win.id;
+  });
+  app.once("will-quit", () => void serve(false));
   const connection = createConnectionManager(
     {
       home,
@@ -53,24 +82,23 @@ export function registerConnectionHandlers() {
       }
     }
   );
+  async function check(action: ConnectionAction) {
+    const result = await connection(action);
+    await serve(result.state === "connected");
+    return result;
+  }
   handleAppIpc(
     "collaboration:connection",
     wrapIpcHandlerWithEvent(async (_event, action: ConnectionAction) => {
       requireInput(["status", "connect", "disconnect", "test", "repair"].includes(action));
-      const result = await connection(action);
+      const result = await check(action);
       if (action === "disconnect" && result.state === "available") {
-        for (const [key, session] of active) {
-          session.stop();
-          const sender = windowManager
-            .getAllEntries()
-            .find((e) => !e.window.isDestroyed() && e.window.webContents.id === key);
-          sender?.window.webContents.send("collaboration:changed");
-        }
+        for (const session of active.values()) session.stop();
       }
       return result;
     }, "CONNECTION_FAILED")
   );
-  return () => void connection("status");
+  return () => void check("status");
 }
 
 export function registerCollaborationHandlers(resolvePath: ResolvePath) {
@@ -236,7 +264,10 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     wrapIpcHandlerWithEvent(async (event, request: ShareNotes) => {
       validateScope(request);
       const { sender } = event;
-      const key = sender.id;
+      const ticket = request.requestId ? inbox.find(sender.id, request.requestId) : undefined;
+      if (ticket) request.goal = ticket.goal;
+      for (const item of active.values()) if (!item.valid()) item.stop();
+      requireInput([...active.values()].filter((x) => x.windowId === sender.id).length < 8, "Too many sessions");
       const { workspacePath, workspaceRevision } = getCallerWorkspaceScope(event);
       const valid = () => {
         if (sender.isDestroyed() || Date.now() >= review.expires) return false;
@@ -244,11 +275,10 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         return (
           entry?.workspacePath === workspacePath &&
           entry.workspaceRevision === workspaceRevision &&
-          active.get(key)?.review === review
+          active.get(review.task)?.review === review
         );
       };
-      if (!active.get(key)?.valid()) active.get(key)?.stop();
-      requireInput(!active.has(key), "Task already active");
+
       const group = activity(request);
       const review = new NoteReview(
         request,
@@ -284,8 +314,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       );
       let disconnect: (() => void) | undefined;
       function stop() {
-        if (active.get(key)?.review !== review) return;
-        active.delete(key);
+        if (active.get(review.task)?.review !== review) return;
+        active.delete(review.task);
         clearInterval(timer);
         sender.removeListener("destroyed", stop);
         sender.removeListener("did-navigate", stop);
@@ -293,8 +323,10 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         disconnect?.();
         tracker.close();
         review.close();
+        if (!sender.isDestroyed()) sender.send("collaboration:changed");
       }
-      active.set(key, { review, valid, stop, activity: group, tracker });
+      const session = { windowId: sender.id, ready: false, review, valid, stop, activity: group, tracker };
+      active.set(review.task, session);
       sender.once("destroyed", stop);
       sender.once("did-navigate", stop);
       sender.once("render-process-gone", stop);
@@ -320,11 +352,17 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
             review.add(ids[i], body);
           });
         }
-        disconnect = await openBridge(review, valid, (method, args, origin) => tracker.dispatch(method, args, origin));
+        disconnect = await openBridge(review, valid, (method, args, origin, owner) => {
+          requireInput(session.ready && (!ticket || ticket.owner === owner), "Access denied");
+          return tracker.dispatch(method, args, origin);
+        });
         if (!valid()) {
           disconnect();
           throw new Error("Task closed");
         }
+        if (ticket) inbox.approve(sender.id, ticket.id, review.task, valid);
+        session.ready = true;
+        sender.send("collaboration:changed");
         return review.snapshot();
       } catch (error) {
         stop();
@@ -333,20 +371,25 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     }, "COLLAB_START_FAILED")
   );
   handleAppIpc(
-    "collaboration:get",
+    "collaboration:inbox",
     wrapIpcHandlerWithEvent(async (event) => {
-      const session = active.get(event.sender.id);
-      if (!session?.valid()) {
-        session?.stop();
-        return null;
+      const sessions: import("@shared/collaboration").ReviewSession[] = [];
+      for (const item of active.values()) {
+        if (item.windowId !== event.sender.id) continue;
+        if (!item.valid()) item.stop();
+        else if (item.ready) sessions.push(item.review.snapshot());
       }
-      return session.review.snapshot();
+      return { sessions, requests: inbox.list(event.sender.id) };
     })
+  );
+  handleAppIpc(
+    "collaboration:deny",
+    wrapIpcHandlerWithEvent(async (event, id: string) => inbox.deny(event.sender.id, id))
   );
   handleAppIpc(
     "collaboration:preview",
     wrapIpcHandlerWithEvent(async (event, task: string, id: number) => {
-      const session = active.get(event.sender.id);
+      const session = sessionFor(event.sender.id, task);
       requireInput(session && session.valid() && session.review.task === task);
       return session.review.preview(id);
     })
@@ -354,14 +397,14 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
   handleAppIpc(
     "collaboration:stop",
     wrapIpcHandlerWithEvent(async (event, task: string) => {
-      const session = active.get(event.sender.id);
+      const session = sessionFor(event.sender.id, task);
       if (session?.review.task === task) session.stop();
     })
   );
   handleAppIpc(
     "collaboration:decide",
     wrapIpcHandlerWithEvent(async (event, action: ReviewAction) => {
-      const session = active.get(event.sender.id);
+      const session = sessionFor(event.sender.id, action.task);
       requireInput(session && session.valid());
       const { workspacePath } = getCallerWorkspaceScope(event);
       const proposal = session.review.snapshot().proposals.find((p) => p.id === action.id);

@@ -11,10 +11,9 @@ export function socketPath(task: string) {
 
 // One authenticated local request per connection. No TCP listener or workspace discovery.
 export async function openBridge(
-  review: NoteReview,
+  review: Pick<NoteReview, "task">,
   valid: () => boolean,
-  dispatch: (method: unknown, args: Record<string, unknown>, origin: unknown) => unknown = (method, args) =>
-    review.call(method, args)
+  dispatch: (method: unknown, args: Record<string, unknown>, origin: unknown, owner: unknown) => unknown
 ) {
   const address = socketPath(review.task);
   const clients = new Set<Socket>();
@@ -22,7 +21,7 @@ export async function openBridge(
     clients.add(client);
     client.once("close", () => clients.delete(client));
     client.on("error", () => client.destroy());
-    client.setTimeout(8000, () => client.destroy());
+    client.setTimeout(30000, () => client.destroy());
     let buffer = "";
     let size = 0;
     client.setEncoding("utf8");
@@ -38,7 +37,7 @@ export async function openBridge(
       try {
         const request = JSON.parse(buffer);
         if (request.task !== review.task || !valid()) throw new RequestError("Task unavailable");
-        const result = await dispatch(request.method, request.args, request.origin);
+        const result = await dispatch(request.method, request.args, request.origin, request.owner);
         if (!valid()) throw new RequestError("Task unavailable");
         client.end(JSON.stringify({ result }) + "\n");
       } catch (error) {

@@ -233,7 +233,11 @@ describe("Markdown collaboration", () => {
     const { openBridge, socketPath } = await import("../../apps/desktop/src/main/collaboration/bridge");
     const { review } = setup();
     let allowed = true;
-    const close = await openBridge(review, () => allowed);
+    const close = await openBridge(
+      review,
+      () => allowed,
+      (method, args) => review.call(method, args)
+    );
     const request = (task: string) =>
       new Promise<string>((resolve, reject) => {
         const socket = connect(socketPath(review.task));

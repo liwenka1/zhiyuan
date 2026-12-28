@@ -8,7 +8,20 @@ export interface CodexConnection {
 
 export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project";
 
+export interface AccessRequest {
+  id: string;
+  goal: string;
+  expires: number;
+}
+
+export interface CollaborationInbox {
+  sessions: ReviewSession[];
+  requests: AccessRequest[];
+}
+
 export interface ShareNotes {
+  requestId?: string;
+  readOnly?: boolean;
   scope: NoteScope;
   folder: string;
   ids: string[];
@@ -36,6 +49,9 @@ export interface Suggestion {
 }
 
 export interface ReviewSession {
+  goal?: string;
+  requestCode?: string;
+  readOnly?: boolean;
   groupId: string;
   task: string;
   scope: NoteScope;

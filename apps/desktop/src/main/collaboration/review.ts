@@ -9,6 +9,10 @@ import { Notebook, numberArg, RequestError, requireInput, lf, rawIndex } from ".
 
 export function validateScope(share: ShareNotes) {
   const { scope, ids, folder, selection, references = [] } = share;
+  requireInput(
+    share.requestId === undefined || (typeof share.requestId === "string" && /^[a-f0-9]{48}$/.test(share.requestId))
+  );
+  requireInput(share.readOnly === undefined || typeof share.readOnly === "boolean");
   if (share.goal !== undefined) safeText(share.goal, 3000, true);
   requireInput(share.saveConversation === undefined || typeof share.saveConversation === "boolean");
   if (scope === "project") {
@@ -133,6 +137,9 @@ export class NoteReview {
   snapshot(): ReviewSession {
     return {
       task: this.task,
+      goal: this.share.goal,
+      readOnly: this.share.readOnly,
+      requestCode: this.share.requestId?.slice(0, 6),
       groupId: this.groupId,
       tracking: this.tracking,
       expires: this.expires,
@@ -149,6 +156,10 @@ export class NoteReview {
     requireInput(!this.closed && Date.now() < this.expires, "Task closed");
     requireInput(!this.busy, "Review in progress, retry later");
     requireInput(args && typeof args === "object" && !Array.isArray(args));
+    requireInput(
+      !this.share.readOnly || !["edit", "draft", "create"].includes(String(method)),
+      "Read-only collaboration"
+    );
     const offset = numberArg(args.offset, 0, 0);
     if (this.share.scope === "project") {
       if (method === "catalog")
@@ -169,10 +180,11 @@ export class NoteReview {
       case "catalog":
         return {
           scope: this.share.scope,
+          readOnly: !!this.share.readOnly,
           outputFolder: this.share.folder,
           count: this.index.size,
           activeFile: this.share.scope === "note" || this.share.scope === "selection" ? this.share.ids[0] : undefined,
-          ...this.index.catalog(offset, this.share.references)
+          ...this.index.catalog(offset, this.share.readOnly ? [...this.files.keys()] : this.share.references)
         };
       case "read":
         return this.index.read(args);

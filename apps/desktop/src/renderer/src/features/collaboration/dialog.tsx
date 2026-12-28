@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffectEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EditorView } from "@codemirror/view";
 import { BookOpenCheck, Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import type {
+  AccessRequest,
   Decision,
   NoteScope,
   RevisionRequest,
@@ -72,13 +73,32 @@ export function CollaborationDialog({
   const [open, setOpen] = useState(false);
   const [itemId, setItemId] = useState(0);
   const [reviewRequest, setReviewRequest] = useState(0);
-  const [drafts, setDrafts] = useState<Record<number, { text: string; batch: string }>>({});
+  type Drafts = Record<number, { text: string; batch: string }>;
+  const [edits, setEdits] = useState<Record<string, Drafts>>({});
   const [choices, setChoices] = useState<ShareNotes[]>([]);
   const [scope, setScope] = useState<NoteScope>("note");
   const [saveConversation, setSaveConversation] = useState(false);
   const [includeNewFiles, setIncludeNewFiles] = useState(true);
   const [ready, setReady] = useState(false);
-  const [session, setSession] = useState<ReviewSession | null>(null);
+  const [sessions, setSessions] = useState<ReviewSession[]>([]);
+  const [requests, setRequests] = useState<AccessRequest[]>([]);
+  const [approval, setApproval] = useState<AccessRequest>();
+  const [readOnly, setReadOnly] = useState(false);
+  const [current, setCurrent] = useState("");
+  const session = sessions.find((item) => item.task === current) ?? sessions[0] ?? null;
+  const drafts = edits[session?.groupId ?? ""] ?? {};
+  function setDrafts(update: (prev: Drafts) => Drafts) {
+    if (!session) return;
+    const id = session.groupId;
+    setEdits((prev) => ({ ...prev, [id]: update(prev[id] ?? {}) }));
+  }
+  function focusTask(id: string) {
+    setCurrent(id);
+    setItemId(0);
+    setStopping(false);
+    setError("");
+    setCopied(false);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stopping, setStopping] = useState(false);
@@ -101,7 +121,8 @@ export function CollaborationDialog({
       : { ...source, references: candidates.filter((id) => references.has(id)) });
   const total = chosen ? chosen.ids.length + (chosen.references?.length ?? 0) : 0;
   const canStart = !!total || (project && includeNewFiles);
-  const pending = session?.proposals.filter((p) => p.state === "pending").length ?? 0;
+  const pending =
+    requests.length + sessions.reduce((n, x) => n + x.proposals.filter((p) => p.state === "pending").length, 0);
   useEffect(() => {
     useReviewIndicator.setState({
       active: !!session,
@@ -113,40 +134,42 @@ export function CollaborationDialog({
   useEffect(() => {
     if (reviewing) toast.dismiss("note-review");
   }, [reviewing]);
-  useEffect(() => {
-    function show(e: Event) {
-      if (session) {
-        // An explicit request from the editor or a notification targets the live task.
-        // The footer button instead resumes the last selected history entry.
-        setReviewRequest((value) => value + 1);
-        setStopping(false);
-        setError("");
-        onReview();
-        return;
-      }
-      setItemId(0);
-      setDrafts({});
-      const options = scopeChoices((e as CustomEvent<string>).detail);
-      setChoices(options);
-      setExcluded(new Set());
-      setReferences(new Set());
-      setScope(options[0].scope);
-      setSaveConversation(false);
-      setIncludeNewFiles(true);
-      setReady(false);
-      setOpen(true);
+  function compose(folder?: string, request?: AccessRequest) {
+    const options = scopeChoices(folder);
+    setChoices(options);
+    setScope(options[0].scope);
+    setExcluded(new Set());
+    setReferences(new Set());
+    setSaveConversation(false);
+    setReadOnly(!!request);
+    setIncludeNewFiles(!request);
+    setGoal(request?.goal ?? "");
+    setApproval(request);
+    setReady(false);
+    setOpen(true);
+    setStopping(false);
+    setError("");
+    setCopied(false);
+    toast.dismiss("note-review");
+  }
+  const show = useEffectEvent((e: Event) => {
+    if (session) {
+      setReviewRequest((v) => v + 1);
       setStopping(false);
       setError("");
-      setCopied(false);
-      toast.dismiss("note-review");
-    }
-    async function refresh() {
-      const request = ++sequence.current;
-      const reply = await window.api.collaboration.get();
-      if (!reply.ok || request !== sequence.current) return;
-      setSession(reply.value);
-      // Watcher events may be delayed. Keep the file list current without changing the selected note.
-      for (const item of reply.value?.proposals ?? []) {
+      onReview();
+    } else compose((e as CustomEvent<string>).detail);
+  });
+  const refresh = useEffectEvent(async (notify: boolean) => {
+    const seq = ++sequence.current;
+    const reply = await window.api.collaboration.inbox();
+    if (!reply.ok || seq !== sequence.current || useWorkspaceStore.getState().revision !== revision) return;
+    const { sessions: next, requests: incoming } = reply.value;
+    setSessions(next);
+    setRequests(incoming);
+    setEdits((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => next.some((s) => s.groupId === id))));
+    for (const s of next)
+      for (const item of s.proposals) {
         if (
           item.kind === "create" &&
           item.state === "accepted" &&
@@ -154,37 +177,54 @@ export function CollaborationDialog({
         )
           void useNoteStore.getState().handleFileAddedEvent(item.file, joinWorkspacePath(root, item.file));
       }
-      if (!reply.value) {
-        setGoal("");
-        setDrafts({});
-        setItemId(0);
-        setStopping(false);
-        setError("");
-        setOpen(false);
-        toast.message(t("expired"), { id: "note-review" });
-        return;
-      }
-      if (!reviewing && reply.value.tracking !== "watching") {
-        useReviewIndicator.setState({ unread: true });
-        toast.message(
-          t(reply.value.tracking && reply.value.scope === "project" ? "tracking." + reply.value.tracking : "incoming"),
-          {
-            id: "note-review",
-            action: {
-              label: t("review"),
-              onClick: () => window.dispatchEvent(new CustomEvent("app:note-collaboration"))
+    const added = incoming.some((q) => !requests.some((r) => r.id === q.id));
+    const changed = next.find((s) => {
+      const before = sessions.find((x) => x.task === s.task);
+      return (
+        before &&
+        (before.proposals.length < s.proposals.length ||
+          (s.tracking && s.tracking !== "watching" && s.tracking !== before.tracking))
+      );
+    });
+    if (!reviewing && notify && (added || changed)) {
+      useReviewIndicator.setState({ unread: true });
+      toast.message(
+        t(
+          added
+            ? "accessPending"
+            : changed?.tracking && changed.scope === "project"
+              ? "tracking." + changed.tracking
+              : "incoming"
+        ),
+        {
+          id: "note-review",
+          action: {
+            label: t("review"),
+            onClick: () => {
+              if (changed) focusTask(changed.task);
+              onReview();
             }
           }
-        );
-      }
+        }
+      );
     }
-    window.addEventListener("app:note-collaboration", show);
-    const off = window.api.collaboration.onChanged(() => void refresh());
+  });
+  useEffect(() => {
+    const counter = sequence;
+    const listener = (event: Event) => show(event);
+    window.addEventListener("app:note-collaboration", listener);
+    const off = window.api.collaboration.onChanged(() => void refresh(true));
+    void refresh(false);
     return () => {
-      window.removeEventListener("app:note-collaboration", show);
+      counter.current++;
       off();
+      window.removeEventListener("app:note-collaboration", listener);
     };
-  }, [reviewing, t, session, root, onReview]);
+  }, [root, revision]);
+  async function deny(request: AccessRequest) {
+    const reply = await window.api.collaboration.deny(request.id);
+    if (!reply.ok) toast.error(t("expired"));
+  }
   useEffect(
     () => () => {
       toast.dismiss("note-review");
@@ -216,7 +256,7 @@ export function CollaborationDialog({
       setBusy(false);
     }
   }
-  async function copy(task: string) {
+  async function copy(task: string, goal: string, project: boolean) {
     const prompt =
       "$zhiyuan-notes " + t("handoff", { task }) + "\n" + t(project ? "projectDelivery" : "delivery") + "\n\n" + goal;
     try {
@@ -233,19 +273,22 @@ export function CollaborationDialog({
       const result = unwrapIpcResult(
         await window.api.collaboration.start({
           ...chosen,
+          requestId: approval?.id,
+          readOnly: !project && readOnly,
           goal,
           saveConversation,
           includeNewFiles: project && includeNewFiles
         })
       );
       if (!valid()) return;
-      setSession(result);
+      setSessions((prev) => [...prev.filter((s) => s.task !== result.task), result]);
+      focusTask(result.task);
       setOpen(false);
       onReview();
       setChoices([]);
       setExcluded(new Set());
       setReferences(new Set());
-      await copy(result.task);
+      if (!approval) await copy(result.task, goal, project);
     });
   }
   async function stop() {
@@ -253,10 +296,8 @@ export function CollaborationDialog({
     setBusy(true);
     try {
       unwrapIpcResult(await window.api.collaboration.stop(session.task));
-      sequence.current++;
-      setSession(null);
-      setGoal("");
-      setDrafts({});
+      setSessions((prev) => prev.filter((s) => s.task !== session.task));
+      setCurrent("");
       setItemId(0);
       setStopping(false);
       setOpen(false);
@@ -275,8 +316,7 @@ export function CollaborationDialog({
           await window.api.collaboration.decide({ task: session.task, id: item.id, decision, replacement, batch })
         );
         if (!valid()) return;
-        sequence.current++;
-        setSession(result);
+        setSessions((prev) => prev.map((s) => (s.task === result.task ? result : s)));
         setDrafts((prev) =>
           Object.fromEntries(Object.entries(prev).filter(([id]) => !(batch ?? [item.id]).includes(Number(id))))
         );
@@ -289,8 +329,14 @@ export function CollaborationDialog({
       decision !== "reject"
     );
   }
-  const copyButton = session && (
-    <Button data-copy-task size="sm" variant="outline" disabled={busy} onClick={() => void copy(session.task)}>
+  const copyButton = session && !session.requestCode && (
+    <Button
+      data-copy-task
+      size="sm"
+      variant="outline"
+      disabled={busy}
+      onClick={() => void copy(session.task, session.goal ?? "", session.scope === "project")}
+    >
       {copied ? <Check /> : <Copy />}
       {t(copied ? "copied" : "copy")}
     </Button>
@@ -312,7 +358,12 @@ export function CollaborationDialog({
         visible={reviewing}
         composing={open}
         session={session}
-        description={goal}
+        description={session?.goal ?? ""}
+        sessions={sessions}
+        switchSession={focusTask}
+        requests={requests}
+        approve={(req) => compose(undefined, req)}
+        deny={(req) => void deny(req)}
         itemId={itemId}
         select={(id) => {
           setItemId(id);
@@ -333,7 +384,7 @@ export function CollaborationDialog({
         error={open ? "" : error}
         decide={decide}
         onBack={onBack}
-        onNew={() => window.dispatchEvent(new CustomEvent("app:note-collaboration"))}
+        onNew={() => compose()}
         taskActions={
           stopping ? (
             <>
@@ -368,7 +419,7 @@ export function CollaborationDialog({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <BookOpenCheck className="text-primary size-5" />
-              {t("title")}
+              {approval ? t("accessTitle", { code: approval.id.slice(0, 6) }) : t("title")}
             </DialogTitle>
             <DialogDescription>{t(ready ? (project ? "projectIntro" : "intro") : "connectIntro")}</DialogDescription>
           </DialogHeader>
@@ -378,6 +429,7 @@ export function CollaborationDialog({
               <label className="block space-y-1.5">
                 <span className="block font-medium">{t("goal")}</span>
                 <textarea
+                  readOnly={!!approval}
                   data-note-goal
                   className="border-border focus-visible:border-ring bg-background block field-sizing-content max-h-28 min-h-16 w-full resize-none rounded-md border p-2.5 outline-none"
                   rows={2}
@@ -421,6 +473,18 @@ export function CollaborationDialog({
               {!bulk && candidates.length > 0 && (
                 <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
               )}
+              {!project && (
+                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    data-share-readonly
+                    checked={readOnly}
+                    onChange={(e) => setReadOnly(e.target.checked)}
+                  />
+                  {t("readOnlyAccess")}
+                </label>
+              )}
               {project && (
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <input
@@ -452,7 +516,7 @@ export function CollaborationDialog({
           )}
           {ready && (
             <p className="border-divider text-muted-foreground shrink-0 border-t pt-2.5 text-xs leading-relaxed">
-              {t(project ? "projectPrivacy" : "privacy")}
+              {t(project ? "projectPrivacy" : approval ? "grantPrivacy" : "privacy")}
             </p>
           )}
           {error && (
@@ -491,8 +555,15 @@ export function CollaborationDialog({
               {t("cancel")}
             </Button>
             {ready && (
-              <Button data-start-task size="sm" disabled={busy || !canStart || total > 2000} onClick={start}>
-                {t("start")}
+              <Button
+                data-start-task
+                size="sm"
+                disabled={
+                  busy || !canStart || total > 2000 || (!!approval && !requests.some((r) => r.id === approval.id))
+                }
+                onClick={start}
+              >
+                {t(approval ? "allowAccess" : "start")}
               </Button>
             )}
           </div>

@@ -1,6 +1,7 @@
 import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
 import type {
+  CollaborationInbox,
   ShareNotes,
   ReviewAction,
   ReviewPreview,
@@ -25,7 +26,8 @@ export const collaborationApi = {
   },
   start: (request: ShareNotes): Promise<IpcResultDTO<ReviewSession>> =>
     ipcRenderer.invoke("collaboration:start", request),
-  get: (): Promise<IpcResultDTO<ReviewSession | null>> => ipcRenderer.invoke("collaboration:get"),
+  inbox: (): Promise<IpcResultDTO<CollaborationInbox>> => ipcRenderer.invoke("collaboration:inbox"),
+  deny: (id: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("collaboration:deny", id),
   stop: (task: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("collaboration:stop", task),
   decide: (action: ReviewAction): Promise<IpcResultDTO<ReviewSession>> =>
     ipcRenderer.invoke("collaboration:decide", action),

@@ -170,6 +170,15 @@
     "messageLabel": "Message"
   },
   "collaboration": {
+    "accessPending": "Access requests",
+    "accessTitle": "Review access · {{code}}",
+    "readOnlyAccess": "Read only, with text replies. No new files or proposals.",
+    "readOnlyBadge": "Read only",
+    "reviewRequest": "Review",
+    "denyAccess": "Deny",
+    "allowAccess": "Allow access",
+    "pendingLabel": "{{count}} pending",
+    "grantPrivacy": "Check the code with the requester. Share the selected material with this connection for up to one hour. The client may send it to its provider.",
     "title": "Start collaboration",
     "addSources": "Attach read-only references ({{count}} selected)",
     "readOnlyCount": "{{count}} read-only",

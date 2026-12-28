@@ -122,10 +122,21 @@ export async function withClient<T>(fn: (request: Request) => Promise<T>, delete
   } finally {
     clearTimeout(timer);
     child.stdin.end();
-    if (child.exitCode === null) {
-      const kill = setTimeout(() => child.kill(), 1600);
-      kill.unref();
-      child.once("exit", () => clearTimeout(kill));
+    // A just-created thread has one writer until this client exits. Opening
+    // its URL earlier races the desktop client's resume request.
+    if (child.pid && child.exitCode === null && child.signalCode === null) {
+      await new Promise<void>((resolve) => {
+        const kill = setTimeout(() => child.kill(), 1600);
+        const limit = setTimeout(() => {
+          child.kill("SIGKILL");
+          resolve();
+        }, 3200);
+        child.once("exit", () => {
+          clearTimeout(kill);
+          clearTimeout(limit);
+          resolve();
+        });
+      });
     }
   }
 }
