@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-terminal-")));
+process.env.CODEX_HOME = path.join(root, ".codex");
 for (const key of ["appData", "userData", "sessionData", "logs"]) {
   mkdirSync(path.join(root, key));
   app.setPath(key, path.join(root, key));

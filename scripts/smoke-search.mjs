@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-search-")));
+Object.assign(process.env, { HOME: root, USERPROFILE: root, CODEX_HOME: path.join(root, ".codex") });
 const workspace = path.join(root, "workspace");
 const start = path.join(workspace, "start.md");
 const folder = path.join(workspace, "旅行", "京都", "散步");

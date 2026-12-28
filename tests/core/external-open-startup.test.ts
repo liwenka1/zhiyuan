@@ -1,15 +1,17 @@
 import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { EventEmitter } from "node:events";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { state, createWindow, findWorkspaceEntry, send, recent, addRecent } = vi.hoisted(() => ({
+const { state, createWindow, findWorkspaceEntry, send, recent, addRecent, checkConnection } = vi.hoisted(() => ({
   state: {
     ready: false,
     finishReady: () => {},
     handlers: new Map<string, (...args: unknown[]) => unknown>()
   },
   createWindow: vi.fn(),
+  checkConnection: vi.fn(),
   findWorkspaceEntry: vi.fn(),
   send: vi.fn(),
   recent: vi.fn(),
@@ -40,7 +42,14 @@ vi.mock("@electron-toolkit/utils", () => ({
   optimizer: { watchWindowShortcuts: vi.fn() }
 }));
 vi.mock("../../apps/desktop/src/main/window-manager", () => ({
-  windowManager: { createWindow, findWorkspaceEntry }
+  windowManager: {
+    createWindow,
+    findWorkspaceEntry,
+    getAllEntries: () => createWindow.mock.results.map(({ value }) => ({ window: value }))
+  }
+}));
+vi.mock("../../apps/desktop/src/main/collaboration/handlers", () => ({
+  registerConnectionHandlers: () => checkConnection
 }));
 vi.mock("../../apps/desktop/src/main/config", () => ({
   configManager: { getRecentWorkspaces: recent, addRecentWorkspace: addRecent }
@@ -91,6 +100,7 @@ describe("external file opening at application startup", () => {
     await writeFile(notePath, "# associated file");
     recent.mockReturnValue([oldWorkspace]);
     createWindow.mockReturnValue({
+      once: vi.fn(),
       webContents: { isLoadingMainFrame: () => false, send },
       isMinimized: () => false,
       focus: vi.fn()
@@ -120,6 +130,20 @@ describe("external file opening at application startup", () => {
     await Promise.resolve();
     await Promise.resolve();
   }
+
+  it("defers a single connection check until after the first window is ready to show", async () => {
+    const first = new EventEmitter();
+    createWindow.mockReturnValueOnce(first);
+    process.argv = ["Zhiyuan.exe"];
+    await import("../../apps/desktop/src/main/index");
+    await finishStartup();
+    expect(checkConnection).not.toHaveBeenCalled();
+    first.emit("ready-to-show");
+    first.emit("ready-to-show");
+    expect(checkConnection).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(checkConnection).toHaveBeenCalledOnce();
+  });
 
   it("opens an associated Markdown file on a cold packaged launch instead of restoring the previous workspace", async () => {
     process.argv = ["Zhiyuan.exe", notePath];

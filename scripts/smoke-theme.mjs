@@ -9,6 +9,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-theme-")));
+Object.assign(process.env, { HOME: root, USERPROFILE: root, CODEX_HOME: path.join(root, ".codex") });
 for (const key of ["appData", "userData", "sessionData", "logs"]) {
   const directory = path.join(root, key);
   mkdirSync(directory);

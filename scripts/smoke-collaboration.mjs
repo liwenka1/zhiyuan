@@ -1,6 +1,6 @@
 // Run only against generated notes and an isolated Electron profile. Live model use is opt-in.
 import { app, clipboard, shell } from "electron";
-import {
+import fs, {
   mkdtempSync,
   mkdirSync,
   realpathSync,
@@ -300,6 +300,34 @@ async function exercise(win) {
   assert.ok(existsSync(installed));
   rmSync(installed);
   await click("[data-test-connection]");
+  await wait(() => existsSync(installed), "automatic replacement of a missing skill");
+  await has("[data-test-connection]:enabled");
+  assert.equal(await js("!!document.querySelector('[data-repair]')"), false);
+
+  // Simulate one failed publish in the isolated profile. Repeated status reads
+  // must keep the failure visible until the user explicitly retries.
+  rmSync(installed);
+  const rename = fs.renameSync;
+  let failures = 0;
+  fs.renameSync = (from, to) => {
+    if (to === path.dirname(installed) && String(from).endsWith(".pending")) {
+      failures++;
+      throw new Error("Simulated skill installation failure");
+    }
+    return rename(from, to);
+  };
+  try {
+    await js('window.dispatchEvent(new Event("focus"))');
+    await has("[data-connection=repair] [data-repair]");
+    assert.equal(await js('window.api.collaboration.connection("status").then(r=>r.value.state)'), "repair");
+    assert.equal(failures, 1);
+    assert.ok(!existsSync(installed));
+    await shot("connection-retry");
+  } finally {
+    fs.renameSync = rename;
+  }
+  await js('window.dispatchEvent(new Event("focus"))');
+  assert.equal(await js('window.api.collaboration.connection("status").then(r=>r.value.state)'), "repair");
   await has("[data-connection=repair]");
   await click("[data-repair]");
   await has("[data-connection=connected]");
@@ -320,7 +348,7 @@ async function exercise(win) {
   await has("[data-connection=available]");
   await shot("connection-inline");
   await click("[data-connect]");
-  console.log("Checked local tool startup, repair, disconnect and first-use connection.");
+  console.log("Checked missing tools, automatic update, failed update, manual retry, disconnect and first use.");
   await has("[data-scope=folder]:checked");
   const goalInView = () =>
     js(`(() => {
@@ -755,6 +783,7 @@ async function exercise(win) {
   console.log(
     "Passed returned answer, copy, direct creation, task grouping, two-pane review, hunk restore, whole-file undo, redo and undo creation."
   );
+  const reloaded = once(web, "did-finish-load");
   web.reload();
   await wait(async () => {
     try {
@@ -764,6 +793,9 @@ async function exercise(win) {
       return true;
     }
   }, "reload revocation");
+  // Revocation fires on navigation, before the new page can handle a normal quit.
+  await reloaded;
+  await has("[data-workspace-mode=files]");
   console.log(
     "Passed review, individual acceptance, rejection, multiple edits, index refresh, undo, disk conflict, revocation and editor menu."
   );

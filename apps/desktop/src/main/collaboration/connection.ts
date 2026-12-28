@@ -89,11 +89,7 @@ async function testAdapter(executable: string, script: string, version: string):
   });
 }
 
-type SkillState = {
-  kind: "none" | "foreign" | "managed";
-  text?: string | null;
-  version?: string;
-};
+type SkillState = { kind: "none" | "foreign" } | { kind: "managed"; text: string | null; version: string };
 function inspectSkill(folder: string): SkillState {
   const info = stat(folder);
   if (!info) return { kind: "none" };
@@ -127,26 +123,32 @@ function inspect(paths: ConnectionPaths) {
   const content = read(config);
   const server = inspectConfig(content ?? "", executable, script);
   const skill = inspectSkill(folder);
-  let state: CodexConnection["state"];
-  if (server.state === "foreign" || skill.kind === "foreign" || stat(path.join(codexHome, "skills", name)))
-    state = "conflict";
-  else if (server.state === "none" && skill.kind === "none") state = fs.existsSync(codexHome) ? "available" : "missing";
-  else if (
-    server.state === "current" &&
-    skill.kind === "managed" &&
-    skill.version === version &&
-    skill.text === skillText
+  const skillCurrent = skill.kind === "managed" && skill.version === version && skill.text === skillText;
+  let state: Exclude<CodexConnection["state"], "repair"> | "outdated";
+  if (
+    server.state === "foreign" ||
+    skill.kind === "foreign" ||
+    stat(path.join(codexHome, "skills", name)) ||
+    (skill.kind === "managed" && skill.version.localeCompare(version, "en", { numeric: true }) > 0)
   )
-    state = "connected";
-  else state = "repair";
-  return { state, config, content, server, folder, skill, script, skillText, version };
+    state = "conflict";
+  // The skill is shared across profiles. Only a managed entry in this CODEX_HOME
+  // proves that the user has connected this profile.
+  else if (server.state === "none") state = fs.existsSync(codexHome) ? "available" : "missing";
+  else if (server.state === "current" && skillCurrent) state = "connected";
+  else state = "outdated";
+  return { state, config, content, server, folder, skill, script, skillText, version, skillCurrent };
 }
 
 // Prepare both sides first. Switch the skill with a same-directory rename and
 // roll it back if publishing the config fails or another app edited it.
 function apply(paths: ConnectionPaths, current: ReturnType<typeof inspect>, disconnect: boolean) {
   const { config, content, server, folder, skill, script, skillText, version } = current;
-  const next = disconnect ? server.clean : registerConfig(server.clean, paths.executable, script);
+  const next = disconnect
+    ? server.clean
+    : server.state === "current"
+      ? content
+      : registerConfig(server.clean, paths.executable, script);
   const token = randomUUID();
   const temp = config + "." + token + ".tmp";
   const backup = path.join(path.dirname(folder), "." + name + "-" + token + ".previous");
@@ -158,7 +160,7 @@ function apply(paths: ConnectionPaths, current: ReturnType<typeof inspect>, disc
   fs.mkdirSync(path.dirname(config), { recursive: true, mode: 0o700 });
   fs.mkdirSync(path.dirname(folder), { recursive: true, mode: 0o700 });
   try {
-    if (!disconnect) {
+    if (!disconnect && !current.skillCurrent) {
       fs.mkdirSync(stage, { mode: 0o700 });
       staged = true;
       fs.writeFileSync(path.join(stage, "SKILL.md"), skillText, { mode: 0o600, flag: "wx" });
@@ -167,7 +169,7 @@ function apply(paths: ConnectionPaths, current: ReturnType<typeof inspect>, disc
         flag: "wx"
       });
     }
-    if (next !== (content ?? "")) {
+    if (next !== null && next !== (content ?? "")) {
       const fd = fs.openSync(temp, "wx", 0o600);
       wrote = true;
       try {
@@ -179,7 +181,7 @@ function apply(paths: ConnectionPaths, current: ReturnType<typeof inspect>, disc
     const checked = inspect(paths);
     if (!isDeepStrictEqual(checked, { ...current, state: current.state === "missing" ? "available" : current.state }))
       throw new Error("Configuration changed");
-    if (skill.kind === "managed") {
+    if ((staged || disconnect) && skill.kind === "managed") {
       fs.renameSync(folder, backup);
       backed = true;
     }
@@ -204,23 +206,55 @@ function apply(paths: ConnectionPaths, current: ReturnType<typeof inspect>, disc
   if (backed) removeManaged(backup);
 }
 
-export async function manageConnection(paths: ConnectionPaths, action: ConnectionAction): Promise<CodexConnection> {
-  try {
+// One queue per application. A window opened during startup waits for the same
+// check as every other window, and disconnect cannot race a pending installation.
+export function createConnectionManager(paths: ConnectionPaths, onChange: () => void) {
+  let pending = Promise.resolve();
+  let updateFailed = false;
+
+  async function run(action: ConnectionAction): Promise<CodexConnection> {
     const current = inspect(paths);
     const { state, version } = current;
-    if (action === "status" || state === "conflict") return { state, version };
-    if (action === "disconnect") {
-      if (state === "connected" || state === "repair") apply(paths, current, true);
-    } else if (action === "test" || action === "connect" || action === "repair") {
-      if (action === "test" && state !== "connected") return { state, version };
-      if (action === "connect" && state !== "available" && state !== "missing") return { state, version };
-      if (action === "repair" && state !== "repair") return { state, version };
-      if (!(await testAdapter(paths.executable, current.script, version))) return { state, version, tested: false };
-      if (action !== "test") apply(paths, current, false);
-      return { state: inspect(paths).state, version, tested: true };
+    if (state !== "outdated") updateFailed = false;
+    if (state === "conflict") return { state, version };
+
+    if (action === "disconnect" && (state === "connected" || state === "outdated")) {
+      apply(paths, current, true);
+      updateFailed = false;
+      onChange();
+      return { state: "available", version };
     }
-    return { state: inspect(paths).state, version };
-  } catch {
-    return { state: "invalid" };
+
+    if (state === "outdated") {
+      // Focus events and repeated status reads must not retry a failed update.
+      if (updateFailed && action !== "repair") return { state: "repair", version };
+      try {
+        if (await testAdapter(paths.executable, current.script, version)) apply(paths, current, false);
+      } catch {
+        // The installer rolls back on failure. Recheck ownership in case another
+        // process edited the configuration while the self-test was running.
+      }
+      const after = inspect(paths);
+      updateFailed = after.state === "outdated";
+      onChange();
+      if (after.state === "outdated") return { state: "repair", version, tested: false };
+      return { state: after.state, version: after.version, tested: after.state === "connected" };
+    }
+
+    if (action === "test" && state === "connected")
+      return { state, version, tested: await testAdapter(paths.executable, current.script, version) };
+    if (action === "connect" && (state === "missing" || state === "available")) {
+      if (!(await testAdapter(paths.executable, current.script, version))) return { state, version, tested: false };
+      apply(paths, current, false);
+      onChange();
+      return { state: "connected", version, tested: true };
+    }
+    return { state, version };
   }
+
+  return (action: ConnectionAction) => {
+    const result = pending.then(() => run(action)).catch((): CodexConnection => ({ state: "invalid" }));
+    pending = result.then(() => {});
+    return result;
+  };
 }

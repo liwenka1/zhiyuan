@@ -6,12 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { seedConnection } from "./connection-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const mainEntry = path.join(repoRoot, "apps", "desktop", "out", "main", "index.js");
 if (process.argv.length > 3) throw new Error("Usage: pnpm smoke:desktop [path-to-packaged-executable]");
-const packagedApp = process.argv[2] ? path.resolve(process.argv[2]) : null;
+const packagedApp = process.argv[2] ? await realpath(process.argv[2]) : null;
 const executable = packagedApp ?? require("electron");
 const launchArgs = packagedApp ? [] : ["--no-sandbox", mainEntry];
 const smokeRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), "zhiyuan-desktop-smoke-")));
@@ -48,13 +49,14 @@ function waitForExit(child) {
   });
 }
 
-async function runSmokeCase(name, startupPath) {
+async function runSmokeCase(name, startupPath, bundle) {
   await writeFile(notePath, initialContent);
   // The first row must not be a usable substitute for the argv-selected note.
   const newer = new Date(Date.now() + 60_000);
   await utimes(decoyPath, newer, newer);
   const profileRoot = path.join(smokeRoot, `${name}-profile`);
   await mkdir(profileRoot);
+  const fixture = bundle && seedConnection(profileRoot);
   const outputPath = path.join(profileRoot, "electron.log");
   const log = await open(outputPath, "w");
   let child;
@@ -65,6 +67,9 @@ async function runSmokeCase(name, startupPath) {
       cwd: repoRoot,
       env: {
         ...process.env,
+        HOME: profileRoot,
+        USERPROFILE: profileRoot,
+        CODEX_HOME: path.join(profileRoot, ".codex"),
         ELECTRON_RUN_AS_NODE: "",
         ELECTRON_RENDERER_URL: "",
         ZHIYUAN_SMOKE_TEST: "1",
@@ -90,6 +95,10 @@ async function runSmokeCase(name, startupPath) {
     const ready = output.split(/\r?\n/).includes(readyMarker);
     if (!ready || code !== 0 || signal !== null) {
       throw new Error(`Desktop editor smoke failed (code=${code}, signal=${signal}, ready=${ready})`);
+    }
+    if (fixture) {
+      fixture.verify(bundle, executable);
+      console.log("desktop packaged startup updated the managed connection");
     }
     if ((await readFile(notePath, "utf8")) !== expectedContent) {
       throw new Error("Desktop smoke saved unexpected content");
@@ -163,15 +172,16 @@ async function checkPackagedAdapter(appPath) {
   if (init.result?.serverInfo?.name !== "zhiyuan-notes" || list.result?.tools?.length !== 9)
     throw new Error("Packaged runtime did not start all Markdown tools");
   console.log("desktop packaged adapter smoke passed: skill, version and nine local tools");
+  return bundle;
 }
 
 try {
-  if (packagedApp) await checkPackagedAdapter(packagedApp);
+  const bundle = packagedApp && (await checkPackagedAdapter(packagedApp));
   await mkdir(workspace);
   await copyFile(path.join(repoRoot, "apps/desktop/resources/icon.png"), mediaPath);
   await writeFile(decoyPath, "# Decoy note\n\nThis file must not be opened by the smoke test.\n");
   await symlink(workspace, workspaceAlias, process.platform === "win32" ? "junction" : "dir");
-  await runSmokeCase("canonical", notePath);
+  await runSmokeCase("canonical", notePath, bundle);
   await runSmokeCase("symlink", path.join(workspaceAlias, noteName));
 } catch (error) {
   console.error(error.message);

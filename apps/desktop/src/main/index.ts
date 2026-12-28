@@ -6,6 +6,7 @@ import icon from "../../resources/icon.png?asset";
 import { themeManager } from "./theme";
 import { registerThemeHandlers } from "./ipc/theme-handler";
 import { registerWorkspaceHandlers } from "./ipc/workspace-handler";
+import { registerConnectionHandlers } from "./collaboration/handlers";
 import { registerExportHandlers } from "./export";
 import { registerWindowHandlers } from "./ipc/window-handler";
 import { registerRssHandlers } from "./ipc/rss-handler";
@@ -188,6 +189,7 @@ app.whenReady().then(() => {
 
   // 注册工作区和文件系统相关的 IPC 处理器
   registerWorkspaceHandlers();
+  const checkConnection = registerConnectionHandlers();
 
   // 注册导出相关的 IPC 处理器
   registerExportHandlers();
@@ -233,7 +235,9 @@ app.whenReady().then(() => {
     }
   }
 
-  if (process.env.ZHIYUAN_SMOKE_TEST === "1") startDesktopSmokeTest(windowManager.getAllEntries()[0]?.window);
+  const firstWindow = windowManager.getAllEntries()[0]?.window;
+  firstWindow?.once("ready-to-show", () => setImmediate(checkConnection));
+  if (process.env.ZHIYUAN_SMOKE_TEST === "1") startDesktopSmokeTest(firstWindow);
 
   app.on("activate", function () {
     // On macOS it's common to re-create a window in the app when the

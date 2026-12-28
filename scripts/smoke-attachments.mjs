@@ -17,6 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-attachments-")));
+Object.assign(process.env, { HOME: root, USERPROFILE: root, CODEX_HOME: path.join(root, ".codex") });
 const workspace = path.join(root, "workspace");
 const article = path.join(root, "article.md");
 const image = path.join(root, "late.png");

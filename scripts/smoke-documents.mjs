@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
 const { PDFDocument } = require("pdf-lib");
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-docs-")));
+Object.assign(process.env, { HOME: root, USERPROFILE: root, CODEX_HOME: path.join(root, ".codex") });
 const workspace = path.join(root, "workspace");
 mkdirSync(workspace);
 for (const key of ["appData", "userData", "sessionData", "logs"]) {

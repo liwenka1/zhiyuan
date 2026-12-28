@@ -4,6 +4,7 @@ import { app, clipboard, shell } from "electron";
 import { mkdtempSync, realpathSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
+import { seedConnection } from "./connection-fixture.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
@@ -28,6 +29,9 @@ Object.assign(process.env, {
   HTTPS_PROXY: "http://127.0.0.1:1",
   NO_PROXY: "127.0.0.1,localhost"
 });
+const fixture = seedConnection(root);
+const { config } = fixture;
+const bundle = fileURLToPath(new URL("../skills/zhiyuan-notes", import.meta.url));
 const git = (...args) => execFileSync("git", args, { cwd: workspace, encoding: "utf8" }).trim();
 const file = path.join(workspace, "main.ts");
 writeFileSync(file, "const mode = 1;\n");
@@ -112,10 +116,17 @@ async function exercise(win) {
     await delay(250);
     writeFileSync(path.join(process.env.ZHIYUAN_SHOTS, name + ".png"), (await web.capturePage()).toPNG());
   };
+  const activeScript = JSON.stringify(path.join(bundle, "scripts", "zhiyuan.mjs"));
+  await check(
+    () => readFileSync(config, "utf8").includes(activeScript),
+    "automatic update before opening collaboration"
+  );
+  fixture.verify(bundle, process.execPath);
+  console.log("Startup updated the installed skill and moved adapter without opening connection settings.");
   await click("[data-collaboration-toggle]");
   await click("[data-new-task]");
-  await click("[data-connect]");
   await has("[data-scope=project]:checked");
+  assert.equal(await js('!!document.querySelector("[data-repair],[data-connect]")'), false);
   assert.equal(await js(el("[data-save-conversation]") + ".checked"), false);
   await click("[data-check-scope]");
   await click("[data-shared-note='private.ts']");
@@ -130,7 +141,6 @@ async function exercise(win) {
   await click("[data-start-task]");
   await check(() => handoff.includes("zhiyuan-notes"), "copied key");
   const key = handoff.match(/[a-f0-9]{48}/)[0];
-  const config = path.join(process.env.CODEX_HOME, "config.toml");
   writeFileSync(
     config,
     [
@@ -145,10 +155,9 @@ async function exercise(win) {
       'wire_api="responses"',
       "[projects." + JSON.stringify(workspace) + "]",
       'trust_level="trusted"',
-      readFileSync(config, "utf8").replace(
-        "[mcp_servers.zhiyuan_notes]",
-        '[mcp_servers.zhiyuan_notes]\ndefault_tools_approval_mode="approve"'
-      )
+      readFileSync(config, "utf8")
+        .replace("check_for_update_on_startup = false\n", "")
+        .replace("[mcp_servers.zhiyuan_notes]", '[mcp_servers.zhiyuan_notes]\ndefault_tools_approval_mode="approve"')
     ].join("\n")
   );
   proc = spawn("codex", ["app-server", "--stdio"], { cwd: workspace, stdio: ["pipe", "pipe", "ignore"] });

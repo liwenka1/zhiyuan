@@ -10,6 +10,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "zhiyuan-git-")));
+process.env.CODEX_HOME = path.join(root, ".codex");
 for (const key of ["appData", "userData", "sessionData", "logs"]) {
   mkdirSync(path.join(root, key));
   app.setPath(key, path.join(root, key));

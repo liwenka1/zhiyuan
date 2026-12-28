@@ -8,7 +8,7 @@ import { validId } from "./codex-client";
 import type { ConversationAction } from "@shared/collaboration";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { manageConnection } from "./connection";
+import { createConnectionManager } from "./connection";
 import { writeFile } from "node:fs/promises";
 import { NoteHistory, activity, fileIdentity, type Activity } from "./history";
 import { lstatSync } from "node:fs";
@@ -36,7 +36,43 @@ interface ActiveTask {
 }
 const active = new Map<number, ActiveTask>();
 
-let changing = false;
+export function registerConnectionHandlers() {
+  const home = homedir();
+  const connection = createConnectionManager(
+    {
+      home,
+      codexHome: path.resolve(process.env.CODEX_HOME || path.join(home, ".codex")),
+      executable: process.execPath,
+      bundle: app.isPackaged
+        ? path.join(process.resourcesPath, "zhiyuan-notes")
+        : fileURLToPath(new URL("../../../../skills/zhiyuan-notes", import.meta.url))
+    },
+    () => {
+      for (const { window } of windowManager.getAllEntries()) {
+        if (!window.isDestroyed()) window.webContents.send("collaboration:connectionChanged");
+      }
+    }
+  );
+  handleAppIpc(
+    "collaboration:connection",
+    wrapIpcHandlerWithEvent(async (_event, action: ConnectionAction) => {
+      requireInput(["status", "connect", "disconnect", "test", "repair"].includes(action));
+      const result = await connection(action);
+      if (action === "disconnect" && result.state === "available") {
+        for (const [key, session] of active) {
+          session.stop();
+          const sender = windowManager
+            .getAllEntries()
+            .find((e) => !e.window.isDestroyed() && e.window.webContents.id === key);
+          sender?.window.webContents.send("collaboration:changed");
+        }
+      }
+      return result;
+    }, "CONNECTION_FAILED")
+  );
+  return () => void connection("status");
+}
+
 export function registerCollaborationHandlers(resolvePath: ResolvePath) {
   const writing = new Set<string>();
   // A browsing cache never authorizes a write. Restore and undo verify the on-disk state afresh.
@@ -194,43 +230,6 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       );
       return { file, removed: next === null };
     })
-  );
-  handleAppIpc(
-    "collaboration:connection",
-    wrapIpcHandlerWithEvent(async (_event, action: ConnectionAction) => {
-      requireInput(["status", "connect", "disconnect", "test", "repair"].includes(action));
-      const home = homedir();
-      const paths = {
-        home,
-        codexHome: path.resolve(process.env.CODEX_HOME || path.join(home, ".codex")),
-        executable: process.execPath,
-        bundle: app.isPackaged
-          ? path.join(process.resourcesPath, "zhiyuan-notes")
-          : fileURLToPath(new URL("../../../../skills/zhiyuan-notes", import.meta.url))
-      };
-      if (action === "status") return manageConnection(paths, action);
-      requireInput(!changing, "Connection change in progress");
-      changing = true;
-      try {
-        const result = await manageConnection(paths, action);
-        if (action === "disconnect" && result.state === "available") {
-          for (const [key, session] of active) {
-            session.stop();
-            const sender = windowManager
-              .getAllEntries()
-              .find((e) => !e.window.isDestroyed() && e.window.webContents.id === key);
-            sender?.window.webContents.send("collaboration:changed");
-          }
-        }
-        if (action !== "test")
-          for (const entry of windowManager.getAllEntries()) {
-            if (!entry.window.isDestroyed()) entry.window.webContents.send("collaboration:connectionChanged");
-          }
-        return result;
-      } finally {
-        changing = false;
-      }
-    }, "CONNECTION_FAILED")
   );
   handleAppIpc(
     "collaboration:start",
