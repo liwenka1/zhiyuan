@@ -14,7 +14,8 @@ import type {
   GitLog,
   GitRestorePreview,
   GitRestoreRequest,
-  GitState
+  GitState,
+  GitSync
 } from "@shared/git";
 
 import { applyRestore, inspectTarget, planRestore, type RestorePlan } from "./restore";
@@ -200,12 +201,56 @@ export class WorkspaceGit {
     const stagedKey = createHash("sha256").update(ref).update("\0").update(index).digest("hex");
     return { ...workingFiles(status), ref, stagedKey };
   }
+  // Use only local remote-tracking refs. Reading history must never fetch or prompt for credentials.
+  private async syncStatus(head: string, branch: string): Promise<GitSync> {
+    if (!branch) return { state: "detached" };
+    if (!head) return { state: "untracked" };
+    try {
+      const [local, upstream, push, upstreamRemote, pushRemote] = (
+        await this.text([
+          "for-each-ref",
+          "--count=1",
+          "--format=%(objectname)%00%(upstream)%00%(push)%00%(upstream:remotename)%00%(push:remotename)",
+          "refs/heads/" + branch
+        ])
+      ).split("\0");
+      if (local !== head) return { state: "unknown" };
+      // A fork may push and pull from different remotes. Don't substitute the pull
+      // branch when Git cannot resolve the configured push destination.
+      if (!push && pushRemote && pushRemote !== upstreamRemote && upstream) return { state: "unknown" };
+      const target = push || upstream;
+      if (!target?.startsWith("refs/remotes/")) return { state: "untracked" };
+      const remote = target.slice("refs/remotes/".length);
+      const [shallow, tip] = (
+        await this.text(["rev-parse", "--is-shallow-repository", "--verify", "--quiet", target + "^{commit}"])
+      ).split("\n");
+      if (!oid.test(tip)) return { state: "unknown" };
+      const outgoing: string[] = [];
+      let behind = 0;
+      if (head !== tip) {
+        // Compare reachability, not the position in a log page. Merges can interleave
+        // local commits and commits that are already on the remote branch.
+        const difference = await this.text(["rev-list", "--left-right", head + "..." + tip, "--"]);
+        for (const line of difference.split("\n")) {
+          if (line.startsWith("<")) outgoing.push(line.slice(1));
+          else if (line.startsWith(">")) behind++;
+        }
+        if (shallow === "true" && outgoing.length && behind) return { state: "unknown" };
+      }
+      return { state: "tracked", remote, outgoing, behind };
+    } catch (error) {
+      if (!this.valid()) throw error;
+      // A missing tracking ref must not block local staging, commits, or history.
+      return { state: "unknown" };
+    }
+  }
   async state(): Promise<GitState> {
     const kind = await this.location();
     if (kind !== "repository") return { kind };
     const head = await this.head();
     const [{ ref, ...changes }, log] = await Promise.all([this.changes(), this.page(head, 0)]);
-    return { kind, head, branch: ref || head.slice(0, 8), ...changes, ...log };
+    const sync = await this.syncStatus(head, ref);
+    return { kind, head, branch: ref || head.slice(0, 8), sync, ...changes, ...log };
   }
   // Merge commits are compared to their first parent. The root commit has an empty left side.
   private async revision(hash: string) {

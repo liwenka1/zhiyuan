@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Check,
   CheckCircle2,
   ChevronRight,
+  CloudCheck,
+  CloudUpload,
   FileDiff,
   GitBranch,
   Minus,
@@ -11,7 +13,7 @@ import {
   Plus,
   RefreshCw
 } from "lucide-react";
-import type { GitAction, GitCommitDetails, GitComparison, GitFile, GitState } from "@shared/git";
+import type { GitAction, GitCommitDetails, GitComparison, GitFile, GitState, GitSync } from "@shared/git";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
@@ -29,6 +31,65 @@ const emptyClass = "text-muted-foreground px-2 py-3 text-xs leading-relaxed";
 const noFiles: GitFile[] = [];
 const sectionToggle =
   "hover:bg-muted focus-visible:ring-ring/50 flex h-8 min-w-0 shrink-0 items-center rounded-md pr-2 text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset @max-[124px]/left:pr-1 @max-[124px]/left:text-xs";
+
+function BranchStatus({ branch, sync }: { branch: string; sync: GitSync }) {
+  const { t } = useTranslation("editor", { keyPrefix: "git.sync" });
+  const ahead = sync.state === "tracked" ? sync.outgoing.length : 0;
+  const behind = sync.state === "tracked" ? sync.behind : 0;
+  const label =
+    sync.state !== "tracked"
+      ? t(sync.state)
+      : ahead && behind
+        ? `↑ ${ahead}  ↓ ${behind}`
+        : ahead
+          ? t("ahead", { count: ahead })
+          : behind
+            ? t("behind", { count: behind })
+            : t("synced");
+  const hint =
+    sync.state === "tracked"
+      ? t("hint", { remote: sync.remote, ahead, behind })
+      : sync.state === "unknown"
+        ? t("unavailable")
+        : label;
+  return (
+    <span
+      className="text-muted-foreground ml-auto flex min-w-0 flex-col items-end gap-0.5 text-xs font-normal"
+      title={branch + "\n" + hint}
+    >
+      <span className="flex max-w-full items-center gap-1">
+        <GitBranch className="size-3.5 shrink-0" />
+        <span data-git-branch className="truncate">
+          {branch}
+        </span>
+      </span>
+      <span
+        data-git-sync={sync.state}
+        role="status"
+        aria-label={hint}
+        className={cn("max-w-full truncate text-[11px] tabular-nums", ahead > 0 && "text-primary font-medium")}
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
+function CommitPushStatus({ pending }: { pending: boolean }) {
+  const { t } = useTranslation("editor", { keyPrefix: "git.sync" });
+  const label = t(pending ? "pending" : "pushed");
+  return (
+    <span
+      role="img"
+      data-git-push={pending ? "pending" : "pushed"}
+      aria-label={label}
+      title={label}
+      className="ml-auto shrink-0"
+    >
+      {pending ? <CloudUpload className="text-primary size-3.5" /> : <CloudCheck className="size-3.5" />}
+    </span>
+  );
+}
 
 export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () => void }) {
   const { t, i18n } = useTranslation("editor", { keyPrefix: "git" });
@@ -49,6 +110,9 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const loadedHead = useRef<string | null>(null);
   const refreshId = useRef<symbol | null>(null);
   const repo = snapshot?.kind === "repository" ? snapshot : undefined;
+  const sync = repo?.sync;
+  // The remote can advance without HEAD changing. Re-evaluate all retained log pages.
+  const outgoing = useMemo(() => (sync?.state === "tracked" ? new Set(sync.outgoing) : undefined), [sync]);
   const working = hash === null;
   const commit = hash ? repo?.commits.find((c) => c.hash === hash) : undefined;
   const files = working ? (repo?.files ?? noFiles) : entry?.hash === hash ? entry.files : noFiles;
@@ -320,11 +384,15 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
               <span className="line-clamp-2 font-medium wrap-anywhere" dir="auto">
                 {c.subject || c.hash.slice(0, 8)}
               </span>
-              <span className="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs">
-                <span className="truncate">{c.author}</span>
+              <span
+                title={c.author}
+                className="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs @max-[124px]/left:gap-1"
+              >
+                <span className={cn("truncate", outgoing && "@max-[124px]/left:sr-only")}>{c.author}</span>
                 <span className="shrink-0">
                   {new Date(c.time).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
                 </span>
+                {outgoing && <CommitPushStatus pending={outgoing.has(c.hash)} />}
               </span>
             </span>
           </button>
@@ -388,6 +456,16 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           : "emptyCommit";
   const left = selected?.area === "working" ? t("index") : selected?.area === "staged" ? t("previous") : t("before");
   const right = selected?.area === "working" ? t("disk") : selected?.area === "staged" ? t("index") : t("after");
+  const revision = hash && (
+    <span className="text-muted-foreground flex shrink-0 items-center gap-2 text-xs">
+      {outgoing && (
+        <span data-git-push-label className={outgoing.has(hash) ? "text-primary" : undefined}>
+          {t(outgoing.has(hash) ? "sync.pending" : "sync.pushed")}
+        </span>
+      )}
+      <code className="select-text">{hash.slice(0, 8)}</code>
+    </span>
+  );
   return (
     <VersionColumns
       kind="git"
@@ -409,17 +487,11 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
         )
       }
       filesTitle={
-        <>
-          <span className="shrink-0">{t("commitFiles")}</span>
-          {repo && (
-            <span className="text-muted-foreground ml-auto flex min-w-0 items-center gap-1 text-xs font-normal">
-              <GitBranch className="size-3.5 shrink-0" />
-              <span data-git-branch className="truncate">
-                {repo.branch}
-              </span>
-            </span>
-          )}
-        </>
+        <span className="@container/changes flex min-w-0 flex-1 items-center gap-2">
+          <span className="shrink-0 @max-[180px]/changes:hidden">{t("commitFiles")}</span>
+          <span className="hidden shrink-0 @max-[180px]/changes:block">{t("shortFiles")}</span>
+          {repo && <BranchStatus branch={repo.branch} sync={repo.sync} />}
+        </span>
       }
       files={repo && <>{changed}</>}
     >
@@ -458,7 +530,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
                     {t(selected.area === "staged" ? "unstage" : "stage")}
                   </Button>
                 )}
-                {hash && <code className="text-muted-foreground text-xs select-text">{hash.slice(0, 8)}</code>}
+                {revision}
               </header>
               {view?.kind === "text" && hash ? (
                 <CommitComparison
@@ -493,6 +565,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             <div className="text-muted-foreground m-auto flex flex-col items-center gap-3 p-6 text-center">
               {statusText === "clean" ? <CheckCircle2 className="size-7" /> : <GitBranch className="size-7" />}
               {statusText && t(statusText)}
+              {statusText === "emptyCommit" && revision}
             </div>
           )}
         </article>

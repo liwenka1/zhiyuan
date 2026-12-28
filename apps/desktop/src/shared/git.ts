@@ -20,10 +20,15 @@ export interface GitLog {
   commits: GitCommit[];
   more: boolean;
 }
+export type GitSync =
+  | { state: "untracked" | "detached" | "unknown" }
+  | { state: "tracked"; remote: string; outgoing: string[]; behind: number };
+
 export interface LocalRepository extends GitLog {
   kind: "repository";
   branch: string;
   head: string;
+  sync: GitSync;
   files: GitFile[];
   stagedKey: string;
   blocked: boolean;

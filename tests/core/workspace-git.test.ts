@@ -45,6 +45,65 @@ describe("Local repository", () => {
     await repo.change({ type: "commit", head, stagedKey, message });
     return (await status()).head;
   };
+  function addRemote(name: string) {
+    const bare = path.join(root, ".git", name + ".git");
+    git("init", "--bare", "-q", bare);
+    git("remote", "add", name, bare);
+  }
+  it("reads local push status without counting working files or assuming a remote is available", async () => {
+    expect((await status()).sync.state).toBe("untracked");
+    git("commit", "--allow-empty", "-qm", "初稿");
+    addRemote("origin");
+    expect((await status()).sync.state).toBe("untracked");
+    git("push", "-qu", "origin", "HEAD");
+    const branch = git("branch", "--show-current");
+    const remote = "origin/" + branch;
+    const synced = { state: "tracked", remote, outgoing: [], behind: 0 };
+    write("memo.md", "待提交");
+    git("add", "memo.md");
+    write("memo.md", "继续写作");
+    expect((await status()).sync).toEqual(synced);
+    const hash = await commit("本地修改");
+    expect((await status()).sync).toEqual({ ...synced, outgoing: [hash] });
+    git("push", "-q", "origin", "HEAD");
+    expect((await status()).sync).toEqual(synced);
+    git("update-ref", "-d", "refs/remotes/" + remote);
+    const missing = await status();
+    expect(missing.sync.state).toBe("unknown");
+    expect(missing.commits[0].hash).toBe(hash);
+    git("checkout", "-q", "--detach");
+    expect((await status()).sync.state).toBe("detached");
+  });
+  it("counts both sides of divergence and marks only commits missing on the target after a merge", async () => {
+    git("commit", "--allow-empty", "-qm", "起点");
+    addRemote("origin");
+    git("push", "-qu", "origin", "HEAD");
+    const branch = git("branch", "--show-current");
+    const remote = "origin/" + branch;
+    git("checkout", "-qb", "peer");
+    git("commit", "--allow-empty", "-qm", "远端修改");
+    git("push", "-q", "origin", "HEAD:refs/heads/" + branch);
+    git("checkout", "-q", branch);
+    expect((await status()).sync).toEqual({ state: "tracked", remote, outgoing: [], behind: 1 });
+    git("commit", "--allow-empty", "-qm", "本地修改");
+    const local = git("rev-parse", "HEAD");
+    expect((await status()).sync).toEqual({ state: "tracked", remote, outgoing: [local], behind: 1 });
+    git("merge", "--no-ff", "-qm", "合并", "peer");
+    const merged = await status();
+    expect(merged.sync).toEqual({ state: "tracked", remote, outgoing: [merged.head, local], behind: 0 });
+  });
+  it("checks the configured push destination when it differs from the upstream", async () => {
+    git("commit", "--allow-empty", "-qm", "初稿");
+    addRemote("origin");
+    addRemote("fork");
+    git("push", "-qu", "origin", "HEAD");
+    git("config", "remote.pushDefault", "fork");
+    git("config", "push.default", "current");
+    git("commit", "--allow-empty", "-qm", "修改");
+    git("push", "-q", "fork", "HEAD");
+    const info = await status();
+    expect(info.sync).toEqual({ state: "tracked", remote: "fork/" + info.branch, outgoing: [], behind: 0 });
+  });
   async function target(hash: string, file: string, side: "before" | "after"): Promise<GitRestoreRequest> {
     const { head, stagedKey } = await status();
     return { hash, file, side, head, stagedKey };

@@ -158,6 +158,16 @@ async function test(win) {
   const initial = await commit("记录本周写作计划");
   assert.equal(git("ls-tree", "-r", "--name-only", "-z", "HEAD"), file + "\0");
   await has("[data-git-group=commit] [data-change=A]");
+  await has("[data-git-sync=untracked]");
+  assert.equal(await js("document.querySelectorAll('[data-git-push]').length"), 0);
+  const remote = path.join(root, "remote.git");
+  git("init", "-q", "--bare", remote);
+  git("remote", "add", "origin", remote);
+  git("push", "-qu", "origin", "HEAD");
+  await click("[data-git-refresh]:enabled");
+  await has("[data-git-sync=tracked]");
+  await has("[data-git-push=pushed]");
+  assert.equal(await js(find("[data-git-sync]") + ".textContent"), "已同步");
   writeFileSync(start, staged);
   git("add", "--", file);
   writeFileSync(start, working);
@@ -248,15 +258,20 @@ async function test(win) {
   await has("[data-git-stage=working]:enabled");
   assert.equal(await text("after"), latest);
   const second = await commit(draft);
+  await has("[data-git-commit='" + second + "'] [data-git-push=pending]");
+  await has("[data-git-commit='" + initial + "'] [data-git-push=pushed]");
+  assert.equal(await js(find("[data-git-sync]") + ".textContent"), "1 条待推送");
   assert.equal(await inputHeight(), initialHeight);
   assert.equal(git("show", "HEAD:" + file), staged);
   assert.equal(readFileSync(start, "utf8"), latest);
   await click("[data-git-commit='" + initial + "']");
   await has("[data-git-group=commit] [data-change=A]");
   assert.equal(await js(find("[data-record-text] p") + ".textContent"), "记录本周写作计划");
+  assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "已推送");
   await press("[data-git-commit][aria-current=true]", "ArrowUp");
   await has("[data-git-commit='" + second + "'][aria-current=true]");
   await has("[data-git-group=commit] [data-change=M]");
+  assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "未推送");
   await has("[data-comparison] [data-diff-side=after]");
   assert.equal(await text("before"), before);
   assert.equal(await text("after"), staged);
@@ -446,9 +461,21 @@ async function test(win) {
   await ready;
   await click("[data-git-toggle]:enabled");
   await has("[data-git-working]:enabled");
-  await js(`document.querySelector("[data-slot=resizable-handle]").dispatchEvent(
-    new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true,cancelable:true}))`);
-  await wait(() => js("document.querySelector('#workspace-folders').clientWidth <= 101"), "narrow English sidebar");
+  const resizeColumn = async (index, from, to) => {
+    const handle = `document.querySelector('[data-workspace-mode] [data-slot=resizable-panel-group]')
+      .querySelectorAll(':scope > [data-slot=resizable-handle]')[${index}]`;
+    const atSize = (percent) =>
+      js(`((h) => {
+        const panel = h.previousElementSibling;
+        return !panel.style.transition && h.getAttribute('aria-valuenow') === '${percent}' &&
+          Math.abs(panel.clientWidth - innerWidth * ${percent} / 100) <= 1;
+      })(${handle})`);
+    await wait(() => atSize(from), "ready to resize column " + index);
+    await js(`${handle}.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true,cancelable:true}))`);
+    await wait(() => atSize(to), "resized column " + index);
+  };
+  await resizeColumn(0, 15, 10);
+  assert.ok(await js("document.querySelector('#workspace-folders').clientWidth <= 101"));
   await writeMessage("Check the final draft");
   await click("[data-git-composer-toggle]");
   await has("[data-git-draft]");
@@ -461,11 +488,39 @@ async function test(win) {
     await labelsFit("[data-git-working] span, [data-git-composer-toggle] span, [data-git-history-toggle] span")
   );
   await shot("git-narrow-en");
+  assert.equal(await js(find("[data-git-sync]") + ".textContent"), "1 unpushed");
+  await js('window.api.theme.set("dark")');
+  // Narrowing the left panel moved the middle one to 30%. Each key moves it 5%.
+  await resizeColumn(1, 30, 25);
+  await resizeColumn(1, 25, 20);
+  await wait(() => js("document.querySelector('[data-git-list]').clientWidth <= 201"), "narrow changes column");
+  // Push externally after paging through history. HEAD stays put, but both pages
+  // and the selected commit's status must update without losing the draft.
+  for (let i = 0; i < 40; i++) git("commit", "--allow-empty", "--only", "-qm", "Review " + i);
+  await click("[data-git-refresh]:enabled");
+  await click("[data-git-more]:enabled");
+  await has("[data-git-commit='" + second + "']:enabled");
+  await js(find("[data-git-commit='" + second + "']") + ".scrollIntoView({block:'nearest'})");
+  await click("[data-git-commit='" + second + "']:enabled");
+  await has("[data-git-push-label]");
+  assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "Not pushed");
+  assert.equal(await js("document.querySelectorAll('[data-git-push=pending]').length"), 41);
+  assert.equal(await js(find("[data-git-sync]") + ".textContent"), "41 unpushed");
+  assert.ok(await labelsFit("[data-git-sync], [data-git-push], [data-git-branch]"));
+  await shot("git-pending-en");
+  git("push", "-q", "origin", "HEAD");
+  await click("[data-git-refresh]:enabled");
+  await has("[data-git-commit='" + second + "'][aria-current=true] [data-git-push=pushed]");
+  assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "Pushed");
+  assert.equal(await js("document.querySelectorAll('[data-git-push=pushed]').length"), 42);
+  assert.equal(await js(find("[data-git-sync]") + ".textContent"), "Synced");
+  assert.equal(await js(find("[data-git-message]") + ".value"), "Check the final draft");
+  await shot("git-synced");
   await click("[data-collaboration-toggle]");
   await has("[data-new-task]");
   assert.ok(await labelsFit("#workspace-folders h2, [data-chat-tab] span"));
   console.log(
-    "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, working/index/history comparisons, protected file and hunk restores, and isolated collaboration."
+    "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, push status across log pages, working/index/history comparisons, protected file and hunk restores, and isolated collaboration."
   );
 }
 function fail(error) {

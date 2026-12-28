@@ -86,6 +86,8 @@ Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Z
 
 Open a repository root as your workspace and click the branch icon next to Settings. For a new folder, choose **Initialize repository** to start tracking files. This uses Git installed on your computer. Select **Uncommitted changes** to compare and stage files, unstage them, or commit the staged changes locally. Select a commit and a file to compare its contents before and after that commit. Zhiyuan does not push commits.
 
+Check the counts below the branch name to see how far ahead or behind it is. Cloud icons in the history show which commits have been pushed. Zhiyuan reads the local remote-tracking branch. After running `git push` or `git fetch` elsewhere, click **Refresh repository** to update the view.
+
 Zhiyuan excludes private `.zhiyuan/` snapshots from its Git view and blocks commits that include them. If you use other Git clients, add `.zhiyuan/` to your ignore rules before staging files.
 
 ## Screenshots
