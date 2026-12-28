@@ -18,7 +18,11 @@ export interface Activity {
 
 // The authorization key is never copied into task metadata. Changed files have full local snapshots.
 export function activity(share: ShareNotes): Activity {
-  return { groupId: randomUUID(), goal: share.goal ?? "", sources: [...share.ids, ...(share.references ?? [])] };
+  return {
+    groupId: randomUUID(),
+    goal: share.goal ?? "",
+    sources: [...share.ids, ...(share.references ?? []), ...(share.documents ?? [])]
+  };
 }
 
 export function fileIdentity(file: string) {

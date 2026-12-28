@@ -9,9 +9,17 @@ interface ScopeListProps {
   changes: Set<string>;
   references?: boolean;
   project?: boolean;
+  documents?: boolean;
   onChange: (next: Set<string>) => void;
 }
-export function ScopeList({ ids, changes, references = false, project = false, onChange }: ScopeListProps) {
+export function ScopeList({
+  ids,
+  changes,
+  references = false,
+  project = false,
+  documents = false,
+  onChange
+}: ScopeListProps) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(50);
@@ -34,7 +42,10 @@ export function ScopeList({ ids, changes, references = false, project = false, o
         className="text-foreground hover:text-primary flex min-h-6 cursor-pointer list-none items-center gap-1 rounded-sm font-medium"
       >
         <ChevronRight aria-hidden className="size-3.5 shrink-0 group-open:rotate-90" />
-        {t(references ? "addSources" : project ? "projectScope" : "checkScope", { count, total: ids.length })}
+        {t(documents ? "pickDocuments" : references ? "addSources" : project ? "projectScope" : "checkScope", {
+          count,
+          total: ids.length
+        })}
       </summary>
       <div className="border-border mt-2 rounded-md border p-2">
         <div className="flex items-center gap-1">
@@ -60,7 +71,8 @@ export function ScopeList({ ids, changes, references = false, project = false, o
             <label key={file} className="hover:bg-muted flex cursor-pointer items-start gap-2 rounded px-1.5 py-1.5">
               <input
                 type="checkbox"
-                data-shared-note={file}
+                data-shared-note={documents ? undefined : file}
+                data-shared-document={documents ? file : undefined}
                 className="accent-primary"
                 checked={checkedFile(file)}
                 onChange={(e) => toggle([file], e.target.checked)}

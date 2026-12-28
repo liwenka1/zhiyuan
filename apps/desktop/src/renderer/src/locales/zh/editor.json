@@ -169,6 +169,15 @@
     "messageLabel": "提交说明"
   },
   "collaboration": {
+    "materials": "仅分享所选资料",
+    "pickDocuments": "参考文档 · 只读（{{count}}/{{total}}）",
+    "documentCount": "文档 {{count}}",
+    "liveBadge": "实时编辑区",
+    "shareLive": "允许查看已选文件的实时编辑状态",
+    "liveDetail": "包括当前正文、未保存修改、光标与选区，或文档的当前页和工作表。",
+    "tooManyDocuments": "最多可选 {{count}} 份参考文档",
+    "pickMaterial": "请勾选要分享的资料",
+    "accessFiles": "分享选定资料，按需开启实时读取。文件修改建议需你采纳。",
     "accessPending": "待授权",
     "accessTitle": "核对授权 · {{code}}",
     "readOnlyAccess": "只读，允许回复文字，不允许新建文件或提改稿",

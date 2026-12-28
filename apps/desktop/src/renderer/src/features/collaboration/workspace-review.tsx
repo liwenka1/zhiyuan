@@ -458,17 +458,19 @@ export function ReviewWorkspace(props: Props) {
                       <span className="text-muted-foreground mt-1 block text-xs wrap-anywhere">
                         {t(s.scope === "project" ? "activeProject" : "active", {
                           scope: t(s.scope),
-                          count: s.count,
+                          count: s.scope === "materials" ? s.documentCount : s.count,
                           time: new Date(s.expires).toLocaleTimeString(i18n.language, {
                             hour: "2-digit",
                             minute: "2-digit"
                           })
                         })}
                       </span>
-                      {(s.requestCode || s.readOnly || count > 0) && (
+                      {(s.requestCode || s.readOnly || s.documentCount || s.liveContext || count > 0) && (
                         <span className="text-primary block text-xs wrap-anywhere">
                           {[
                             s.requestCode,
+                            s.liveContext ? t("liveBadge") : null,
+                            s.documentCount ? t("documentCount", { count: s.documentCount }) : null,
                             s.readOnly ? t("readOnlyBadge") : null,
                             count ? t("pendingLabel", { count }) : null
                           ]

@@ -12,7 +12,7 @@ const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 const task = {
   type: "string",
   pattern: "^[a-f0-9]{48}$",
-  description: "Task key explicitly copied from Zhiyuan by the user"
+  description: "Scoped key approved through wait or shared by the user"
 };
 const ref = { type: "string", description: "Note ID from catalog, e.g. n1" };
 const positive = { type: "integer", minimum: 1 };
@@ -64,8 +64,28 @@ const tools = [
     ["ticket"]
   ),
   tool(
+    "context",
+    "Read live editor text, cursor/selection or page/sheet when explicitly allowed. Out-of-scope files are hidden. Continue with next as offset.",
+    { offset }
+  ),
+  tool(
+    "document",
+    "Read an approved document ref (d1 etc). PDF page, Word paragraph start, or sheet index and row start/column are 1-based. count <=100, columns <=50. Follow next for long content.",
+    {
+      ref: text,
+      page: positive,
+      sheet: positive,
+      start: positive,
+      count: { ...positive, maximum: 100 },
+      column: positive,
+      columns: { ...positive, maximum: 50 },
+      offset
+    },
+    ["ref"]
+  ),
+  tool(
     "catalog",
-    "List authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
+    "List live access, documents and authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
     { offset }
   ),
   tool(

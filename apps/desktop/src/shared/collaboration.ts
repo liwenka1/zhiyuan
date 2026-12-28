@@ -6,7 +6,7 @@ export interface CodexConnection {
   tested?: boolean;
 }
 
-export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project";
+export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project" | "materials";
 
 export interface AccessRequest {
   id: string;
@@ -26,6 +26,8 @@ export interface ShareNotes {
   folder: string;
   ids: string[];
   references?: string[];
+  documents?: string[];
+  liveContext?: boolean;
   goal?: string;
   saveConversation?: boolean;
   includeNewFiles?: boolean;
@@ -58,6 +60,8 @@ export interface ReviewSession {
   folder: string;
   count: number;
   referenceCount: number;
+  documentCount?: number;
+  liveContext?: boolean;
   target: string;
   expires: number;
   tracking?: "watching" | "complete" | "unavailable" | "uncertain" | "unchanged" | "incomplete";
@@ -126,3 +130,20 @@ export type RevisionRequest = {
   head: number;
   chunk?: { fromA: number; fromB: number };
 };
+
+export const maxDocuments = 32;
+export const isMaterial = (file: string) => /\.(pdf|docx?|odt|rtf|xlsx?|ods|csv|tsv)$/i.test(file);
+
+export type WorkspaceSample =
+  | { kind: "context"; files: string[]; documents: string[]; offset: number }
+  | {
+      kind: "document";
+      file: string;
+      offset: number;
+      page: number;
+      sheet: number;
+      start: number;
+      count: number;
+      column: number;
+      columns: number;
+    };

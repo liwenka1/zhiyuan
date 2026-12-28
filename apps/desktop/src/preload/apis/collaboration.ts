@@ -1,6 +1,7 @@
 import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
 import type {
+  WorkspaceSample,
   CollaborationInbox,
   ShareNotes,
   ReviewAction,
@@ -42,6 +43,18 @@ export const collaborationApi = {
   revision: (id: number): Promise<IpcResultDTO<Revision>> => ipcRenderer.invoke("collaboration:revision", id),
   restore: (request: RevisionRequest): Promise<IpcResultDTO<{ file: string; removed: boolean }>> =>
     ipcRenderer.invoke("collaboration:restore", request),
+  onSample: (read: (input: WorkspaceSample) => Promise<unknown>) => {
+    const listener = (_event: Electron.IpcRendererEvent, id: string, input: WorkspaceSample) => {
+      void read(input).then(
+        (data) => ipcRenderer.send("collaboration:sampled", id, data),
+        () => ipcRenderer.send("collaboration:sampled", id)
+      );
+    };
+    ipcRenderer.on("collaboration:sample", listener);
+    return () => {
+      ipcRenderer.removeListener("collaboration:sample", listener);
+    };
+  },
   onChanged: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on("collaboration:changed", listener);

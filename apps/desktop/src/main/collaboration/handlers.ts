@@ -16,7 +16,8 @@ import { hasExactEntryPath } from "../workspace/exact-entry-path";
 import { readText } from "../file-system/text";
 import { fileSystem } from "../file-system";
 import { writeExistingFile } from "../file-system/guarded-write";
-import { handleAppIpc } from "../security/app-ipc";
+import { onSampled, sampleWorkspace, SharedResources } from "./resources";
+import { handleAppIpc, onAppIpc } from "../security/app-ipc";
 import { getCallerWorkspaceScope } from "../security/window-context";
 import { workspaceManager } from "../workspace";
 import { windowManager } from "../window-manager";
@@ -102,6 +103,7 @@ export function registerConnectionHandlers() {
 }
 
 export function registerCollaborationHandlers(resolvePath: ResolvePath) {
+  onAppIpc("collaboration:sampled", onSampled);
   const writing = new Set<string>();
   // A browsing cache never authorizes a write. Restore and undo verify the on-disk state afresh.
   const archives = new WeakMap<Electron.WebContents, NoteHistory>();
@@ -280,6 +282,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       };
 
       const group = activity(request);
+      const abort = new AbortController();
       const review = new NoteReview(
         request,
         () => sender.send("collaboration:changed"),
@@ -307,7 +310,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
             .commit(null);
         },
         group.groupId,
-        path.basename(workspacePath)
+        path.basename(workspacePath),
+        new SharedResources(workspacePath, request, sampleWorkspace(sender, abort.signal), valid)
       );
       const tracker = new TurnTracker(workspacePath, request, review, local(browse(event)), valid, () =>
         sender.send("collaboration:changed")
@@ -321,6 +325,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         sender.removeListener("did-navigate", stop);
         sender.removeListener("render-process-gone", stop);
         disconnect?.();
+        abort.abort();
         tracker.close();
         review.close();
         if (!sender.isDestroyed()) sender.send("collaboration:changed");

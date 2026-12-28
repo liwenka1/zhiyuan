@@ -2,8 +2,8 @@ import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Minus, Plus } from "lucide-react";
-import { getDocument, PDFWorker, TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
+import { openPdf } from "./open-pdf";
 import { IconButton } from "@/components/ui/button";
 import { usePreviewReady } from "./preview-transition";
 import { PageControls } from "./page-controls";
@@ -22,27 +22,10 @@ export default function PdfReader({ data, tools, onError }: Props) {
 
   useEffect(() => {
     let active = true;
-    const port = new Worker(workerUrl, { type: "module" });
-    port.onerror = () => {
+    const { task, close } = openPdf(data, () => {
       if (active) onError(true);
-    };
-    const worker = PDFWorker.create({ port });
-    const assets = new URL(import.meta.env.DEV ? __PDF_DEV_PATH__ : "./pdf-assets/", document.baseURI).href;
-    const task = getDocument({
-      data: data.slice(),
-      worker,
-      useWorkerFetch: false,
-      cMapUrl: assets + "cmaps/",
-      standardFontDataUrl: assets + "standard_fonts/",
-      wasmUrl: assets + "wasm/",
-      iccUrl: assets + "iccs/",
-      maxImageSize: 32000000,
-      canvasMaxAreaInBytes: 64000000
     });
     const timer = setTimeout(() => onError(true), 20000);
-    task.onPassword = () => {
-      if (active) onError(true);
-    };
     void task.promise
       .then((document) => {
         if (!active) return;
@@ -56,13 +39,7 @@ export default function PdfReader({ data, tools, onError }: Props) {
     return () => {
       active = false;
       clearTimeout(timer);
-      void task
-        .destroy()
-        .catch(() => {})
-        .finally(() => {
-          worker.destroy();
-          port.terminate();
-        });
+      close();
     };
   }, [data, onError]);
 

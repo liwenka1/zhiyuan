@@ -4,7 +4,8 @@ import { app, clipboard } from "electron";
 import { seedConnection } from "./connection-fixture.mjs";
 import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
-import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, realpathSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -29,6 +30,59 @@ const tokens = { alpha: randomBytes(6).toString("hex"), beta: randomBytes(6).toS
 for (const [name, marker] of Object.entries(tokens))
   writeFileSync(path.join(workspace, name + ".md"), "# " + name + "\n\n" + marker + "\n");
 writeFileSync(path.join(workspace, "private.md"), "private sample");
+const fixture = (file, data) => writeFileSync(path.join(workspace, file), data);
+const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
+const docMarker = randomBytes(7).toString("hex");
+const sheetMarker = randomBytes(7).toString("hex");
+const pdf = await require("pdf-lib").PDFDocument.create();
+pdf.addPage().drawText(docMarker);
+pdf.addPage();
+pdf.addPage().drawText("Third Page");
+fixture("sample.pdf", await pdf.save());
+const { parseOffice } = await import(require.resolve("officeparser/slim"));
+const text = Buffer.from("{\\rtf1\\ansi Written Example\\par Next text}");
+fixture("memo.rtf", text);
+const word = await parseOffice(text, { fileType: "rtf", allowRemoteAssets: false });
+for (const format of ["docx", "odt"]) fixture("memo." + format, (await word.to(format)).value);
+if (process.platform === "darwin")
+  execFileSync("/usr/bin/textutil", [
+    "-convert",
+    "doc",
+    "-output",
+    path.join(workspace, "memo.doc"),
+    path.join(workspace, "memo.rtf")
+  ]);
+const xlsx = require("@e965/xlsx");
+const book = xlsx.utils.book_new();
+for (const label of ["first", "budget", "hidden"])
+  xlsx.utils.book_append_sheet(
+    book,
+    xlsx.utils.aoa_to_sheet([
+      [label, "value"],
+      ["test", label === "budget" ? sheetMarker : label]
+    ]),
+    label
+  );
+book.Workbook = { Sheets: [{}, {}, { Hidden: 1 }] };
+for (const format of ["xls", "xlsx", "ods"])
+  fixture("table." + format, xlsx.write(book, { type: "buffer", bookType: format }));
+fixture("grid.csv", 'label,value\n"two, words",001\n');
+fixture("grid.tsv", "a\tb\nc\t" + "d".repeat(20000) + "tail");
+fixture("broken.pdf", "invalid");
+fixture("other.csv", "secret,omitted");
+const docs = [
+  "sample.pdf",
+  "memo.docx",
+  "memo.odt",
+  "memo.rtf",
+  "table.xls",
+  "table.xlsx",
+  "table.ods",
+  "grid.csv",
+  "grid.tsv",
+  "broken.pdf"
+];
+if (process.platform === "darwin") docs.push("memo.doc");
 process.argv = [process.execPath, fileURLToPath(import.meta.url), path.join(workspace, "alpha.md")];
 let copied = false;
 clipboard.writeText = () => {
@@ -115,6 +169,10 @@ async function exercise(win) {
     for (const other of ["alpha", "beta", "private"])
       if (other !== name) await click('[data-shared-note="' + other + '.md"]');
     assert.equal(await js(query("[data-share-readonly]") + ".checked"), true);
+    if (name === "alpha") {
+      await click("[data-share-live]");
+      for (const file of live ? ["sample.pdf"] : docs) await click('[data-shared-document="' + file + '"]');
+    } else if (live) await click('[data-shared-document="table.xlsx"]');
     if (!readOnly) await click("[data-share-readonly]");
     await click("[data-start-task]:enabled");
     await wait(() => js('!document.querySelector("[data-collaboration-panel]")'), "approval");
@@ -140,7 +198,7 @@ async function exercise(win) {
   assert.equal(A.state, "approved");
   assert.equal(B.state, "approved");
   assert.notEqual(A.task, B.task);
-  for (const method of ["catalog", "status", "read", "reply", "edit"]) {
+  for (const method of ["catalog", "status", "read", "reply", "context", "document", "history", "edit"]) {
     await a(method, B, true);
     await b(method, A, true);
   }
@@ -155,6 +213,42 @@ async function exercise(win) {
     catB.items.map((i) => i.file),
     ["beta.md"]
   );
+  assert.equal(cat.liveContext, true);
+  assert.equal(catB.liveContext, false);
+  assert.equal(catB.documents.length, 0);
+  assert.equal(cat.documents.length, docs.length);
+  const material = (file, args = {}, denied = false) =>
+    a("document", { ...A, ref: cat.documents.find((d) => d.file === file).ref, ...args }, denied);
+  await b("context", B, true);
+  await b("document", { ...B, ref: "d1" }, true);
+  await a("document", { ...A, ref: "other.csv" }, true);
+  await material("sample.pdf", { page: 0 }, true);
+  assert.equal((await material("sample.pdf")).text.trim(), docMarker);
+  assert.equal((await material("sample.pdf", { page: 2 })).hasText, false);
+  assert.equal((await material("sample.pdf", { page: 3 })).text.trim(), "Third Page");
+  await material("broken.pdf", {}, true);
+  for (const file of docs.filter((f) => f.startsWith("memo.")))
+    assert.ok(JSON.stringify(await material(file)).includes("Written Example"), file);
+  for (const file of docs.filter((f) => f.startsWith("table."))) {
+    const rows = await material(file, { sheet: 2, start: 2, column: 2, count: 1, columns: 1 });
+    assert.deepEqual(rows.rows, [{ row: 2, cells: [sheetMarker] }]);
+    if (file === "table.xlsx") assert.equal(rows.sheets.length, 2);
+  }
+  assert.deepEqual((await material("grid.csv", { start: 2 })).rows[0].cells, ["two, words", "001"]);
+  const cells = { start: 2, count: 1, columns: 1, column: 2 };
+  const first = await material("grid.tsv", cells);
+  assert.equal(first.next, 16000);
+  assert.ok((await material("grid.tsv", { ...cells, offset: first.next })).rows[0].cells[0].endsWith("tail"));
+  const editor = query("[data-active-note] .cm-content") + ".cmTile.root.view";
+  await js(editor + ".dispatch({selection:{anchor:2,head:7}})");
+  const context = await a("context", A);
+  assert.equal(context.file, "alpha.md");
+  assert.equal(context.selection.text, "alpha");
+  assert.equal(context.cursor.line, 1);
+  assert.ok(context.text.includes(tokens.alpha));
+  console.log(
+    "Verified live selection, PDF pages, Word text, spreadsheets, hidden sheets, denied and malformed documents."
+  );
   const note = cat.items[0],
     second = catB.items[0];
   assert.ok((await a("read", { ...A, ref: note.ref })).text.includes(tokens.alpha));
@@ -167,6 +261,28 @@ async function exercise(win) {
   ]);
   assert.equal((await a("status", A)).proposals[0].state, "pending");
   assert.equal((await b("status", B)).proposals[0].state, "received");
+  const open = async (name) => {
+    const field = query("input[role=combobox]");
+    await js(field + ".focus();" + field + ".select()");
+    await web.insertText(name);
+    await click('[role=option][data-result-id="' + name + '"]');
+    await has('[data-current-file="' + name + '"]');
+  };
+  await open("private.md");
+  assert.deepEqual(await a("context", A), { inScope: false });
+  await open("sample.pdf");
+  await has("canvas[data-pdf-page]");
+  assert.equal((await a("context", A)).page, 1);
+  await open("table.xlsx");
+  await has("[data-table-preview]");
+  assert.equal((await a("context", A)).sheet, 1);
+  await open("alpha.md");
+  await has("[data-active-note] .cm-content");
+  await js(editor + ".dispatch({changes:{from:0,insert:'Fresh '}})");
+  await wait(async () => (await a("context", A)).text?.startsWith("Fresh "), "updated document");
+  assert.ok(!(await a("read", { ...A, ref: note.ref })).text.includes("Fresh"));
+  await js(editor + ".dispatch({changes:{from:0,to:6,insert:''}})");
+  await click("[data-collaboration-toggle]");
   await choose("[data-session-row]", "Second", ".click()");
   await wait(() => js("document.body.innerText.includes('beta answer')"), "second visible");
   await choose("[data-session-row]", "First", ".click()");
@@ -244,7 +360,11 @@ async function runLive(approve, sessions) {
     client.stdin.end(
       "This is a controlled Zhiyuan integration test using synthetic data only. Use only the zhiyuan_notes MCP tools. Call zhiyuan_request once with goal exactly '" +
         name +
-        "', then call zhiyuan_wait with the ticket until approved. Call zhiyuan_catalog then zhiyuan_read on the only shared note. Send the exact random code from its second paragraph through zhiyuan_reply, not in chat. Do not write files or use shell. Finish with DONE. Do not disclose task keys or tickets."
+        "', then call zhiyuan_wait with the ticket until approved. Call zhiyuan_catalog then zhiyuan_read on the only shared note. " +
+        (name === "alpha"
+          ? "Call zhiyuan_context to verify the active note and zhiyuan_document to read page 1 of the PDF."
+          : "Call zhiyuan_document to read sheet 2, row 2 column 2 of the shared spreadsheet.") +
+        " Send both exact random codes (from the second paragraph of the note and the document) through zhiyuan_reply, not in chat. Do not write files or use shell. Finish with DONE. Do not disclose task keys or tickets."
     );
     const events = [];
     let error = "";
@@ -284,10 +404,12 @@ async function runLive(approve, sessions) {
   assert.equal(active.length, 2);
   for (const [i, { code, events }] of results.entries()) {
     assert.equal(code, 0);
-    for (const method of ["request", "wait", "catalog", "read", "reply"])
+    for (const method of ["request", "wait", "catalog", "read", "document", ...(i === 0 ? ["context"] : []), "reply"])
       assert.ok(events.includes("zhiyuan_" + method), method);
     const replies = active.find((s) => s.goal === names[i]).proposals;
     assert.ok(replies.some((r) => r.kind === "reply" && r.replacement.includes(tokens[names[i]])));
+    assert.ok(JSON.stringify(replies).includes(i === 0 ? docMarker : sheetMarker));
+    assert.ok(!JSON.stringify(replies).includes(i === 1 ? docMarker : sheetMarker));
     assert.ok(!JSON.stringify(replies).includes(tokens[names[1 - i]]));
   }
   assert.equal(copied, false);

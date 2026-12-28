@@ -170,6 +170,15 @@
     "messageLabel": "Message"
   },
   "collaboration": {
+    "materials": "Selected resources only",
+    "pickDocuments": "Read-only documents ({{count}}/{{total}})",
+    "documentCount": "{{count}} docs",
+    "liveBadge": "Live editor",
+    "shareLive": "Share live editor context for selected files",
+    "liveDetail": "Includes the current text, unsaved changes, cursor and selection, or the active page and sheet.",
+    "tooManyDocuments": "Choose up to {{count}} documents",
+    "pickMaterial": "Select resources to share",
+    "accessFiles": "Share selected resources and optionally enable live access. You review proposed edits.",
     "accessPending": "Access requests",
     "accessTitle": "Review access · {{code}}",
     "readOnlyAccess": "Read only, with text replies. No new files or proposals.",

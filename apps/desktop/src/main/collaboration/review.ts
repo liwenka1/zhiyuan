@@ -4,6 +4,7 @@ import type { ReviewAction, ReviewPreview, ReviewSession, ShareNotes, Suggestion
 import { isValidWorkspaceEntryName } from "@shared/file-name";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { MAX_WORKSPACE_DEPTH, isIgnoredWorkspaceDirectory } from "@shared/workspace-policy";
+import { validateResources, type SharedResources } from "./resources";
 import { eligible } from "./project-evidence";
 import { Notebook, numberArg, RequestError, requireInput, lf, rawIndex } from "./notebook";
 
@@ -15,6 +16,19 @@ export function validateScope(share: ShareNotes) {
   requireInput(share.readOnly === undefined || typeof share.readOnly === "boolean");
   if (share.goal !== undefined) safeText(share.goal, 3000, true);
   requireInput(share.saveConversation === undefined || typeof share.saveConversation === "boolean");
+  validateResources(share);
+  if (scope === "materials") {
+    requireInput(
+      folder === "" &&
+        Array.isArray(ids) &&
+        !ids.length &&
+        Array.isArray(references) &&
+        !references.length &&
+        !selection &&
+        share.documents?.length
+    );
+    return;
+  }
   if (scope === "project") {
     requireInput(folder === "" && !selection && Array.isArray(references) && !references.length);
     requireInput(share.includeNewFiles === undefined || typeof share.includeNewFiles === "boolean");
@@ -104,7 +118,8 @@ export class NoteReview {
     private createFile?: (file: string, content: string, reason: string, origin?: string) => Promise<void>,
     private recordReply?: (text: string, reason: string, origin?: string) => void,
     readonly groupId: string = randomUUID(),
-    private readonly projectName?: string
+    private readonly projectName?: string,
+    private readonly resources?: SharedResources
   ) {}
   add(file: string, raw: string) {
     this.bytes += Buffer.byteLength(raw);
@@ -146,6 +161,8 @@ export class NoteReview {
       scope: this.share.scope,
       folder: this.share.folder,
       count: this.share.ids.length,
+      documentCount: this.share.documents?.length,
+      liveContext: this.share.liveContext,
       referenceCount: this.share.references?.length ?? 0,
       target: this.share.scope === "selection" || this.share.scope === "note" ? this.share.ids[0] : this.share.folder,
       proposals: this.proposals.map((p) => ({ ...p, canUndo: this.history.get(p.file)?.at(-1)?.ids[0] === p.id }))
@@ -160,10 +177,15 @@ export class NoteReview {
       !this.share.readOnly || !["edit", "draft", "create"].includes(String(method)),
       "Read-only collaboration"
     );
+    if (method === "context" || method === "document") {
+      requireInput(this.resources, "Resource not shared");
+      return this.resources.read(method, args);
+    }
     const offset = numberArg(args.offset, 0, 0);
     if (this.share.scope === "project") {
       if (method === "catalog")
         return {
+          ...this.resources?.catalog(),
           scope: "project",
           projectName: this.projectName,
           count: this.share.ids.length,
@@ -179,6 +201,7 @@ export class NoteReview {
     switch (method) {
       case "catalog":
         return {
+          ...this.resources?.catalog(),
           scope: this.share.scope,
           readOnly: !!this.share.readOnly,
           outputFolder: this.share.folder,

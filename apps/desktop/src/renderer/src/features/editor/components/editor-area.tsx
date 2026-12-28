@@ -145,6 +145,7 @@ export function EditorArea({
           return (
             <div
               key={previewKey(file)}
+              data-current-file={!preparing && !background ? file.id : undefined}
               className={background ? "hidden" : incoming ? "pointer-events-none absolute inset-0 opacity-0" : "h-full"}
             >
               <PreviewReady value={file === activeFile ? onReady : undefined}>

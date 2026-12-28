@@ -12,6 +12,8 @@ import type {
   ShareNotes,
   Suggestion
 } from "@shared/collaboration";
+import { isMaterial, maxDocuments } from "@shared/collaboration";
+import { sample } from "./sample";
 import { workspaceFileKind, workspaceFileMode } from "@shared/workspace-files";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -70,6 +72,17 @@ export function CollaborationDialog({
   onBack: () => void;
 }) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
+  useEffect(
+    () =>
+      window.api.collaboration.onSample(async (input) => {
+        if (useWorkspaceStore.getState().revision !== revision) return;
+        return sample(root, input);
+      }),
+    [root, revision]
+  );
+  const [available, setAvailable] = useState<string[]>([]);
+  const [documents, setDocuments] = useState(new Set<string>());
+  const [liveContext, setLiveContext] = useState(false);
   const [open, setOpen] = useState(false);
   const [itemId, setItemId] = useState(0);
   const [reviewRequest, setReviewRequest] = useState(0);
@@ -111,16 +124,20 @@ export function CollaborationDialog({
   const source = choices.find((c) => c.scope === scope);
   const project = scope === "project";
   const bulk = project || scope === "folder" || scope === "workspace";
-  const candidates = bulk
-    ? []
-    : (choices.find((c) => c.scope === "workspace")?.ids.filter((id) => id !== source?.ids[0]) ?? []);
+  const candidates =
+    bulk || scope === "materials"
+      ? []
+      : (choices.find((c) => c.scope === "workspace")?.ids.filter((id) => id !== source?.ids[0]) ?? []);
   const chosen =
     source &&
     (bulk
       ? { ...source, ids: source.ids.filter((file) => !excluded.has(file)) }
       : { ...source, references: candidates.filter((id) => references.has(id)) });
   const total = chosen ? chosen.ids.length + (chosen.references?.length ?? 0) : 0;
-  const canStart = !!total || (project && includeNewFiles);
+  const shareLive = liveContext && scope !== "selection" && !!(total + documents.size);
+  const tooMany = documents.size > maxDocuments;
+  const canStart =
+    !tooMany && (!!total || (project && includeNewFiles) || (scope === "materials" && documents.size > 0));
   const pending =
     requests.length + sessions.reduce((n, x) => n + x.proposals.filter((p) => p.state === "pending").length, 0);
   useEffect(() => {
@@ -136,6 +153,15 @@ export function CollaborationDialog({
   }, [reviewing]);
   function compose(folder?: string, request?: AccessRequest) {
     const options = scopeChoices(folder);
+    const { notes, getSelectedNote } = useNoteStore.getState();
+    const docs = notes.filter((n) => !!n.filePath && isMaterial(n.id)).map((n) => n.id);
+    setAvailable(docs);
+    const file = getSelectedNote()?.id;
+    const opened = !folder && file && docs.includes(file) ? file : undefined;
+    const direct = opened || (request && !["note", "selection"].includes(options[0].scope));
+    options.splice(direct ? 0 : options.length, 0, { scope: "materials", folder: "", ids: [] });
+    setLiveContext(false);
+    setDocuments(new Set(opened && !request ? [opened] : []));
     setChoices(options);
     setScope(options[0].scope);
     setExcluded(new Set());
@@ -275,6 +301,8 @@ export function CollaborationDialog({
           ...chosen,
           requestId: approval?.id,
           readOnly: !project && readOnly,
+          documents: [...documents],
+          liveContext: shareLive,
           goal,
           saveConversation,
           includeNewFiles: project && includeNewFiles
@@ -421,7 +449,9 @@ export function CollaborationDialog({
               <BookOpenCheck className="text-primary size-5" />
               {approval ? t("accessTitle", { code: approval.id.slice(0, 6) }) : t("title")}
             </DialogTitle>
-            <DialogDescription>{t(ready ? (project ? "projectIntro" : "intro") : "connectIntro")}</DialogDescription>
+            <DialogDescription>
+              {t(ready ? (project ? "projectIntro" : "accessFiles") : "connectIntro")}
+            </DialogDescription>
           </DialogHeader>
           {open && <CodexConnectionPanel onReady={setReady} />}
           {ready && (
@@ -453,6 +483,7 @@ export function CollaborationDialog({
                       checked={scope === c.scope}
                       onChange={() => {
                         setScope(c.scope);
+                        setLiveContext(false);
                         setExcluded(new Set());
                       }}
                     />
@@ -461,7 +492,8 @@ export function CollaborationDialog({
                       {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
                     </span>
                     <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                      {t(c.scope === "project" ? "changes" : "count", { count: c.ids.length })}
+                      {c.scope !== "materials" &&
+                        t(c.scope === "project" ? "changes" : "count", { count: c.ids.length })}
                     </span>
                   </label>
                 ))}
@@ -472,6 +504,24 @@ export function CollaborationDialog({
 
               {!bulk && candidates.length > 0 && (
                 <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
+              )}
+              {available.length > 0 && (
+                <ScopeList documents references ids={available} changes={documents} onChange={setDocuments} />
+              )}
+              {scope !== "selection" && !!(total + documents.size) && (
+                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    data-share-live
+                    className="accent-primary mt-1"
+                    checked={liveContext}
+                    onChange={(e) => setLiveContext(e.target.checked)}
+                  />
+                  <span>
+                    {t("shareLive")}
+                    <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">{t("liveDetail")}</span>
+                  </span>
+                </label>
               )}
               {!project && (
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -529,7 +579,11 @@ export function CollaborationDialog({
               chosen &&
               (!canStart || total > 2000 ? (
                 <p role="alert" className="text-destructive mr-auto text-xs">
-                  {t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
+                  {tooMany
+                    ? t("tooManyDocuments", { count: maxDocuments })
+                    : scope === "materials"
+                      ? t("pickMaterial")
+                      : t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
                 </p>
               ) : (
                 <span
@@ -544,6 +598,8 @@ export function CollaborationDialog({
                         : null
                       : t(scope),
                     chosen.references?.length ? t("readOnlyCount", { count: chosen.references.length }) : null,
+                    documents.size ? t("documentCount", { count: documents.size }) : null,
+                    shareLive && t("liveBadge"),
                     project && includeNewFiles && t("includingNew"),
                     saveConversation && t("savingChat")
                   ]

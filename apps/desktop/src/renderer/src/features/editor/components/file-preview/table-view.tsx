@@ -17,7 +17,13 @@ export function TableView({ sheets }: { sheets: Sheet[] }) {
   const end = Math.min(start + size, rows.length);
   const headers = Array.from({ length: columns }, (_, i) => columnName(i));
   return (
-    <div data-table-preview className="flex h-full min-h-0 w-full flex-col border-t">
+    <div
+      data-table-preview
+      data-sheet={index + 1}
+      data-first-row={start + 1}
+      data-last-row={end}
+      className="flex h-full min-h-0 w-full flex-col border-t"
+    >
       <div className="min-h-0 flex-1 overflow-auto" key={index + "-" + page}>
         {rows.length ? (
           <table className="w-max min-w-full border-separate border-spacing-0 text-left text-sm select-text">
