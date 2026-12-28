@@ -34,6 +34,7 @@ writeFileSync(path.join(workspace, "private.md"), "private sample");
 const fixture = (file, data) => writeFileSync(path.join(workspace, file), data);
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
 const docMarker = randomBytes(7).toString("hex");
+const wordMarker = randomBytes(7).toString("hex");
 const historyMarker = randomBytes(8).toString("hex");
 const chatMarker = randomBytes(8).toString("hex");
 const sheetMarker = randomBytes(7).toString("hex");
@@ -43,7 +44,7 @@ pdf.addPage();
 pdf.addPage().drawText("Third Page");
 fixture("sample.pdf", await pdf.save());
 const { parseOffice } = await import(require.resolve("officeparser/slim"));
-const text = Buffer.from("{\\rtf1\\ansi Written Example\\par Next text}");
+const text = Buffer.from("{\\rtf1\\ansi Written Example " + wordMarker + "\\par Next text}");
 fixture("memo.rtf", text);
 const word = await parseOffice(text, { fileType: "rtf", allowRemoteAssets: false });
 for (const format of ["docx", "odt"]) fixture("memo." + format, (await word.to(format)).value);
@@ -228,7 +229,10 @@ async function exercise(win) {
         );
       }
       for (const file of live ? ["sample.pdf"] : docs) await click('[data-shared-document="' + file + '"]');
-    } else if (live) await click('[data-shared-document="table.xlsx"]');
+    } else if (live) {
+      await click('[data-shared-document="table.xlsx"]');
+      await click('[data-shared-document="memo.docx"]');
+    }
     if (!readOnly) await click("[data-share-readonly]");
     await click("[data-start-task]:enabled");
     await wait(() => js('!document.querySelector("[data-collaboration-panel]")'), "approval");
@@ -356,13 +360,22 @@ async function exercise(win) {
   await click("[data-collaboration-toggle]");
   await choose("[data-session-row]", "Second", ".click()");
   await wait(() => js("document.body.innerText.includes('beta answer')"), "second visible");
+  await click("[data-access-details]");
+  const rights = () => js(query("[data-grant-body]") + ".innerText");
+  await wait(async () => (await rights()).includes("beta.md"), "beta grant");
+  assert.ok(!(await rights()).includes("alpha.md"));
   await choose("[data-session-row]", "First", ".click()");
+  await click("[data-access-details]");
+  await wait(async () => (await rights()).includes("sample.pdf"), "alpha grant");
+  assert.ok(!(await rights()).includes("beta.md"));
+  await click("[data-access-details]");
   await has("[data-comparison]");
   await click("[data-stop-task]");
   await click("[data-confirm-stop]");
   await wait(async () => (await sessions()).length === 1, "single revocation");
   await a("catalog", A, true);
   assert.equal((await b("catalog", B)).count, 1);
+  assert.equal((await call("permissions", A.task)).ok, false);
   assert.ok(!existsSync(path.join(workspace, "forbidden.md")));
   const access = await grant({
     scope: "materials",
@@ -374,6 +387,8 @@ async function exercise(win) {
   });
   assert.equal((await c("history", { ...access, ref: "h1", part: "after" })).text, "private revision");
   assert.equal((await c("history", { ...access, ref: "h1", part: "before" })).text, "private sample");
+  await a("history", access, true);
+  await c("history", access, true, "other-thread");
   await c("history", { ...access, ref: "c1", part: "messages" }, true);
   await call("stop", access.task);
   const same = { scope: "note", folder: "", ids: ["alpha.md"] };
@@ -390,7 +405,15 @@ async function exercise(win) {
   const other = offers[1 - winner];
   assert.equal((await decide(other.task, other.id)).ok, false);
   assert.equal(readFileSync(path.join(workspace, "alpha.md"), "utf8"), offers[winner].text);
-  console.log("Verified scoped history, deletion, separate file grants and concurrent same-file conflict protection.");
+  const remaining = 8 - (await sessions()).length;
+  const more = await Promise.all(Array.from({ length: remaining }, () => grant({ ...same, readOnly: true })));
+  assert.equal((await sessions()).length, 8);
+  assert.equal((await call("start", same)).ok, false);
+  await Promise.all(more.map((x) => call("stop", x.task)));
+  assert.equal((await b("catalog", B)).count, 1);
+  console.log(
+    "Verified scoped history, deletion, separate file grants, concurrent same-file conflict protection and the eight-session limit."
+  );
   console.log(
     "Passed simultaneous approvals, denial, read-only, isolation across connections and threads, review switching and revocation."
   );
@@ -461,22 +484,38 @@ async function runLive(approve, sessions) {
         "', then call zhiyuan_wait with the ticket until approved. Call zhiyuan_catalog then zhiyuan_read on the only shared note. " +
         (name === "alpha"
           ? "Call zhiyuan_context to verify the active note and zhiyuan_document to read page 1 of the PDF. Also call zhiyuan_history with your task key to find the random code in the only reason field and include it in the reply."
-          : "Call zhiyuan_document to read sheet 2, row 2 column 2 of the shared spreadsheet.") +
+          : "Call zhiyuan_document to read sheet 2, row 2 column 2 of the shared spreadsheet. Also read the shared Word file using zhiyuan_document and include its random code after Written Example.") +
         " Send all requested exact random codes (including the second paragraph of the note and the document) through zhiyuan_reply, not in chat. Do not write files or use shell. Finish with DONE. Do not disclose task keys or tickets."
     );
     const events = [];
+    // Check the tool responses themselves. A model might simply omit leaked
+    // information from its final reply. Never write raw responses or keys to logs.
+    const seen = new Set();
+    const markers = [
+      tokens.alpha,
+      tokens.beta,
+      docMarker,
+      sheetMarker,
+      wordMarker,
+      historyMarker,
+      chatMarker,
+      "private revision",
+      "private sample"
+    ];
     let error = "";
     client.stderr.on("data", (buf) => {
       if (error.length < 1500) error += buf;
     });
     const result = new Promise((resolve) => {
-      client.once("close", (code) => resolve({ code, events, error }));
+      client.once("close", (code) => resolve({ code, events, error, seen }));
       client.once("error", (e) => resolve({ code: 1, error: e.message, events }));
     });
     createInterface({ input: client.stdout }).on("line", (line) => {
       try {
         const ev = JSON.parse(line);
         if (ev.type === "item.completed" && ev.item?.type === "mcp_tool_call") {
+          const body = JSON.stringify(ev.item.result ?? null);
+          for (const marker of markers) if (body.includes(marker)) seen.add(marker);
           if (ev.item.status === "completed") events.push(ev.item.tool);
           else
             console.log(
@@ -507,8 +546,14 @@ async function runLive(approve, sessions) {
   const results = await Promise.all(runs);
   const active = await sessions();
   assert.equal(active.length, 2);
-  for (const [i, { code, events }] of results.entries()) {
+  const independent = await client();
+  for (const [i, { code, events, seen }] of results.entries()) {
     assert.equal(code, 0);
+    const expected = i === 0 ? [tokens.alpha, docMarker, historyMarker] : [tokens.beta, sheetMarker, wordMarker];
+    assert.ok(
+      expected.every((x) => seen.has(x)) && seen.size === expected.length,
+      "Unexpected scope in tool responses"
+    );
     for (const method of [
       "request",
       "wait",
@@ -519,13 +564,18 @@ async function runLive(approve, sessions) {
       "reply"
     ])
       assert.ok(events.includes("zhiyuan_" + method), method);
-    const replies = active.find((s) => s.goal === names[i]).proposals;
+    const { task, proposals: replies } = active.find((s) => s.goal === names[i]);
+    await independent("catalog", { task }, true);
+    await independent("reply", { task, text: "wrong connection" }, true);
     assert.ok(replies.some((r) => r.kind === "reply" && r.replacement.includes(tokens[names[i]])));
+    assert.equal(JSON.stringify(replies).includes(wordMarker), i === 1);
     assert.equal(JSON.stringify(replies).includes(historyMarker), i === 0);
     assert.ok(JSON.stringify(replies).includes(i === 0 ? docMarker : sheetMarker));
     assert.ok(!JSON.stringify(replies).includes(i === 1 ? docMarker : sheetMarker));
     assert.ok(!JSON.stringify(replies).includes(tokens[names[1 - i]]));
   }
   assert.equal(copied, false);
-  console.log("Two concurrent live clients independently requested, read and returned their unique markers.");
+  console.log(
+    "Independent tool responses and replies verified for both live clients. A third connection could not reuse either grant."
+  );
 }

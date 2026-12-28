@@ -26,6 +26,7 @@ export function HistoryAccess({
   const [chat, setChat] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(false);
+  const [limit, setLimit] = useState(50);
   const [page, setPage] = useState<number>();
   const [result, setResult] = useState<{
     items: (RevisionInfo | ConversationSummary)[];
@@ -65,6 +66,7 @@ export function HistoryAccess({
 
   function reset() {
     setQuery("");
+    setLimit(50);
     setPage(undefined);
     setResult(undefined);
   }
@@ -116,6 +118,7 @@ export function HistoryAccess({
                 placeholder={t("searchHistory")}
                 onChange={(e) => {
                   setQuery(e.target.value);
+                  setLimit(50);
                   setPage(undefined);
                   setResult(undefined);
                 }}
@@ -123,7 +126,7 @@ export function HistoryAccess({
             </>
           )}
           <div className="max-h-36 overflow-auto" key={query}>
-            {items?.map((item) => {
+            {items?.slice(0, limit).map((item) => {
               const change = "id" in item;
               const checked = change
                 ? changes.some((x) => x.id === item.id)
@@ -167,10 +170,24 @@ export function HistoryAccess({
             {items && !items.length && (
               <p className="text-muted-foreground">{t(result?.error ? "historyError" : "noMatches")}</p>
             )}
-            {!picked && !!result?.next && (
-              <Button size="xs" variant="ghost" onClick={() => setPage(result.next!)}>
+            {items && items.length > limit ? (
+              <Button size="xs" variant="ghost" onClick={() => setLimit((n) => n + 50)}>
                 {t("showMore")}
               </Button>
+            ) : (
+              !picked &&
+              !!result?.next && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => {
+                    setLimit((n) => n + 50);
+                    setPage(result.next!);
+                  }}
+                >
+                  {t("showMore")}
+                </Button>
+              )
             )}
           </div>
           {changes.length > 0 && (

@@ -13,7 +13,7 @@ const { handlers, createIssue, updateIssue, trash } = vi.hoisted(() => ({
   trash: vi.fn()
 }));
 vi.mock("electron", () => ({
-  ipcMain: { handle: (name: string, callback: never) => handlers.set(name, callback) },
+  ipcMain: { on: vi.fn(), handle: (name: string, callback: never) => handlers.set(name, callback) },
   shell: { trashItem: trash },
   BrowserWindow: { fromWebContents: () => ({ id: 1 }) },
   dialog: {},

@@ -8,6 +8,16 @@ export interface CodexConnection {
 
 export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project" | "materials";
 
+export const maxSessions = 8;
+export interface AccessDetails {
+  files: string[];
+  references: string[];
+  changes: { file: string; created: number }[];
+  discussions: string[];
+  saveConversation: boolean;
+  includeNewFiles: boolean;
+}
+
 export interface AccessRequest {
   id: string;
   goal: string;
@@ -56,6 +66,7 @@ export interface Suggestion {
 export interface ReviewSession {
   goal?: string;
   requestCode?: string;
+  claimed?: boolean;
   readOnly?: boolean;
   groupId: string;
   task: string;

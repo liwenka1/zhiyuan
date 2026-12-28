@@ -31,7 +31,7 @@ vi.mock("../../apps/desktop/src/main/workspace/open-with", () => ({
   })
 }));
 vi.mock("electron", () => ({
-  ipcMain: { handle: (channel: string, handler: WriteHandler) => handlers.set(channel, handler) },
+  ipcMain: { on: vi.fn(), handle: (channel: string, handler: WriteHandler) => handlers.set(channel, handler) },
   shell: { trashItem: vi.fn(), openPath: vi.fn(async () => "") },
   BrowserWindow: { fromWebContents: () => ({ id: 1 }) },
   dialog: { showSaveDialog: saveDialog, showMessageBox },

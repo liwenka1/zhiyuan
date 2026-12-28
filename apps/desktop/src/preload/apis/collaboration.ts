@@ -1,6 +1,7 @@
 import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
 import type {
+  AccessDetails,
   WorkspaceSample,
   CollaborationInbox,
   ShareNotes,
@@ -29,6 +30,8 @@ export const collaborationApi = {
     ipcRenderer.invoke("collaboration:start", request),
   inbox: (): Promise<IpcResultDTO<CollaborationInbox>> => ipcRenderer.invoke("collaboration:inbox"),
   deny: (id: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("collaboration:deny", id),
+  permissions: (task: string): Promise<IpcResultDTO<AccessDetails>> =>
+    ipcRenderer.invoke("collaboration:permissions", task),
   stop: (task: string): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("collaboration:stop", task),
   decide: (action: ReviewAction): Promise<IpcResultDTO<ReviewSession>> =>
     ipcRenderer.invoke("collaboration:decide", action),

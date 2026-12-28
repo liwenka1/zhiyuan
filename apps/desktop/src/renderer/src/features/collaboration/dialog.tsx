@@ -12,7 +12,7 @@ import type {
   ShareNotes,
   Suggestion
 } from "@shared/collaboration";
-import { isMaterial, maxDocuments } from "@shared/collaboration";
+import { isMaterial, maxDocuments, maxSessions } from "@shared/collaboration";
 import { sample } from "./sample";
 import { workspaceFileKind, workspaceFileMode } from "@shared/workspace-files";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -116,7 +116,11 @@ export function CollaborationDialog({
   }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [stopping, setStopping] = useState(false);
+  const [stopTarget, setStopTarget] = useState("");
+  const stopping = !!session && session.task === stopTarget;
+  function setStopping(value: boolean) {
+    setStopTarget(value ? (session?.task ?? "") : "");
+  }
   const [goal, setGoal] = useState("");
   const [copied, setCopied] = useState(false);
   const sequence = useRef(0);
@@ -138,6 +142,8 @@ export function CollaborationDialog({
   const total = chosen ? chosen.ids.length + (chosen.references?.length ?? 0) : 0;
   const shareLive = liveContext && scope !== "selection" && !!(total + documents.size);
   const tooMany = documents.size > maxDocuments;
+  const expired = !!approval && !requests.some((r) => r.id === approval.id);
+  const full = sessions.length >= maxSessions;
   const canStart =
     !tooMany &&
     (!!total ||
@@ -233,7 +239,7 @@ export function CollaborationDialog({
           action: {
             label: t("review"),
             onClick: () => {
-              if (changed) focusTask(changed.task);
+              if (changed && !added) focusTask(changed.task);
               onReview();
             }
           }
@@ -366,7 +372,7 @@ export function CollaborationDialog({
       decision !== "reject"
     );
   }
-  const copyButton = session && !session.requestCode && (
+  const copyButton = session && !session.requestCode && !session.claimed && (
     <Button
       data-copy-task
       size="sm"
@@ -576,7 +582,7 @@ export function CollaborationDialog({
           )}
           {ready && (
             <p className="border-divider text-muted-foreground shrink-0 border-t pt-2.5 text-xs leading-relaxed">
-              {t(project ? "projectPrivacy" : approval ? "grantPrivacy" : "privacy")}
+              {approval && t("grantPrivacy")} {t(project ? "projectPrivacy" : approval ? "requestPrivacy" : "privacy")}
             </p>
           )}
           {error && (
@@ -587,13 +593,17 @@ export function CollaborationDialog({
           <div className="flex shrink-0 items-center justify-end gap-2">
             {ready &&
               chosen &&
-              (!canStart || total > 2000 ? (
+              (!canStart || total > 2000 || full || expired ? (
                 <p role="alert" className="text-destructive mr-auto text-xs">
-                  {tooMany
-                    ? t("tooManyDocuments", { count: maxDocuments })
-                    : scope === "materials"
-                      ? t("pickMaterial")
-                      : t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
+                  {expired
+                    ? t("grantExpired")
+                    : full
+                      ? t("accessLimit", { count: maxSessions })
+                      : tooMany
+                        ? t("tooManyDocuments", { count: maxDocuments })
+                        : scope === "materials"
+                          ? t("pickMaterial")
+                          : t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
                 </p>
               ) : (
                 <span
@@ -627,9 +637,7 @@ export function CollaborationDialog({
               <Button
                 data-start-task
                 size="sm"
-                disabled={
-                  busy || !canStart || total > 2000 || (!!approval && !requests.some((r) => r.id === approval.id))
-                }
+                disabled={busy || !canStart || total > 2000 || full || expired}
                 onClick={start}
               >
                 {t(approval ? "allowAccess" : "start")}

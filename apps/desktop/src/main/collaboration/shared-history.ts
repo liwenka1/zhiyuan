@@ -56,6 +56,14 @@ export class SharedHistory {
       this.chats.set(id, discussion(await this.store.read(id)).fingerprint);
     }
   }
+  async labels() {
+    const discussions: string[] = [];
+    for (const id of this.chats.keys()) {
+      const entry = await this.currentChat(id).catch(() => undefined);
+      if (entry) discussions.push(entry.title || new Date(entry.created).toISOString());
+    }
+    return { changes: this.records.map(({ info }) => ({ file: info.file, created: info.created })), discussions };
+  }
   catalog() {
     return { changes: this.records.length, fileText: !!this.share.historyText, discussions: this.chats.size };
   }

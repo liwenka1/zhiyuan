@@ -1,3 +1,4 @@
+import { GrantDetails } from "./grant-details";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChevronRight,
@@ -391,6 +392,7 @@ export function ReviewWorkspace(props: Props) {
               </ul>
             </details>
           )}
+          {session && !showChats && !selectedGroup && <GrantDetails session={session} key={session.task} />}
           {session && !showChats && !selectedGroup && (
             <div className="border-divider flex shrink-0 flex-wrap items-center justify-center gap-1 border-t p-2">
               {props.taskActions}
@@ -910,11 +912,15 @@ export function ReviewWorkspace(props: Props) {
               {t(
                 session?.tracking
                   ? "trackingHint." + session.tracking
-                  : session?.scope === "project"
-                    ? "projectPaste"
-                    : session
-                      ? "paste"
-                      : "historyIntro"
+                  : session?.claimed || session?.requestCode
+                    ? "granted"
+                    : session?.scope === "project"
+                      ? "projectPaste"
+                      : session
+                        ? "paste"
+                        : props.requests.length
+                          ? "requestIntro"
+                          : "historyIntro"
               )}
             </p>
             {!session && !selected && !loadError && (

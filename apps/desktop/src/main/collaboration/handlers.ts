@@ -5,7 +5,7 @@ import { TurnTracker } from "./turn-tracker";
 import { eligible } from "./project-evidence";
 import { inspectTarget } from "../git/restore";
 import { validId } from "./codex-client";
-import type { ConversationAction } from "@shared/collaboration";
+import { maxSessions, type AccessDetails, type ConversationAction } from "@shared/collaboration";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createConnectionManager } from "./connection";
@@ -33,6 +33,7 @@ type ResolvePath = (event: Electron.IpcMainInvokeEvent, file: string, operation:
 interface ActiveTask {
   windowId: number;
   ready: boolean;
+  permissions: () => Promise<AccessDetails>;
   review: NoteReview;
   activity: Activity;
   tracker: TurnTracker;
@@ -271,7 +272,10 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       const ticket = request.requestId ? inbox.find(sender.id, request.requestId) : undefined;
       if (ticket) request.goal = ticket.goal;
       for (const item of active.values()) if (!item.valid()) item.stop();
-      requireInput([...active.values()].filter((x) => x.windowId === sender.id).length < 8, "Too many sessions");
+      requireInput(
+        [...active.values()].filter((x) => x.windowId === sender.id).length < maxSessions,
+        "Too many sessions"
+      );
       const { workspacePath, workspaceRevision } = getCallerWorkspaceScope(event);
       const valid = () => {
         if (sender.isDestroyed() || Date.now() >= review.expires) return false;
@@ -333,7 +337,18 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         review.close();
         if (!sender.isDestroyed()) sender.send("collaboration:changed");
       }
-      const session = { windowId: sender.id, ready: false, review, valid, stop, activity: group, tracker };
+      const permissions = async () => {
+        const labels = await historyAccess.labels();
+        requireInput(valid());
+        return {
+          ...labels,
+          files: request.ids,
+          references: [...(request.references ?? []), ...(request.documents ?? [])],
+          includeNewFiles: !!request.includeNewFiles,
+          saveConversation: !!request.saveConversation
+        };
+      };
+      const session = { windowId: sender.id, ready: false, review, valid, stop, activity: group, tracker, permissions };
       active.set(review.task, session);
       sender.once("destroyed", stop);
       sender.once("did-navigate", stop);
@@ -362,8 +377,21 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
             review.add(ids[i], body);
           });
         }
+        // Bind before any asynchronous tool work. Copied invitations have no
+        // requester until first use. The terminal and MCP cannot share a grant.
+        let consumer = ticket?.owner;
         disconnect = await openBridge(review, valid, (method, args, origin, owner) => {
-          requireInput(session.ready && (!ticket || ticket.owner === owner), "Access denied");
+          requireInput(
+            session.ready && (owner === undefined || (typeof owner === "string" && /^[a-f0-9]{64}$/.test(owner))),
+            "Access denied"
+          );
+          const client = owner === undefined ? "cli" : owner;
+          consumer ??= client;
+          requireInput(consumer === client, "Access denied");
+          if (!review.claimed) {
+            review.claimed = true;
+            sender.send("collaboration:changed");
+          }
           return tracker.dispatch(method, args, origin);
         });
         if (!valid()) {
@@ -395,6 +423,14 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
   handleAppIpc(
     "collaboration:deny",
     wrapIpcHandlerWithEvent(async (event, id: string) => inbox.deny(event.sender.id, id))
+  );
+  handleAppIpc(
+    "collaboration:permissions",
+    wrapIpcHandlerWithEvent(async (event, task: string) => {
+      const session = sessionFor(event.sender.id, task);
+      requireInput(session);
+      return session.permissions();
+    })
   );
   handleAppIpc(
     "collaboration:preview",

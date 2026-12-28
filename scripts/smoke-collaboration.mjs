@@ -133,7 +133,7 @@ async function checkCodex(task, replyText) {
     const result = await call(task);
     assert.ok(!result.isError);
     const catalog = JSON.parse(result.content[0].text);
-    assert.equal(catalog.count, replyText ? 4 : 2);
+    assert.equal(catalog.count, 2);
     assert.ok(!catalog.items.some((item) => item.file.endsWith("个人.md")));
     assert.equal((await call("0".repeat(48))).isError, true);
     if (replyText) {
@@ -369,7 +369,15 @@ async function exercise(win) {
   assert.match(await js(find("[data-scope-summary]") + ".textContent"), /2 篇/);
   await shot("scope");
   const task = await create();
-  const call = (method, args) => client(task, method, args);
+  const direct = async (scope) => {
+    const result = await js("window.api.collaboration.start(" + JSON.stringify(scope) + ")");
+    assert.ok(result.ok);
+    return result.value.task;
+  };
+  const endDirect = (key) => js("window.api.collaboration.stop(" + JSON.stringify(key) + ")");
+  const folderScope = { scope: "folder", folder: "调研", ids: ["调研/主张.md", "调研/访谈/一.markdown"] };
+  let cliTask = live ? await direct(folderScope) : task;
+  const call = (method, args) => client(cliTask, method, args);
   const catalog = await call("catalog");
   assert.equal(catalog.count, 2);
   const main = catalog.items.find((row) => row.file === "调研/主张.md");
@@ -378,12 +386,19 @@ async function exercise(win) {
   assert.equal((await call("search", { query: "私密" })).items.length, 0);
   assert.equal((await call("inspect", { ref: main.ref })).links[0].target, interview.ref);
   assert.equal((await call("read", { ref: interview.ref, line: 5 })).text, "受访者更需要整理本地笔记。");
-  await protocol(task);
-  if (process.env.ZHIYUAN_CODEX_CHECK === "1") await checkCodex(task);
+  const handshake = await direct(folderScope);
+  await protocol(handshake);
+  await assert.rejects(() => client(handshake, "catalog"));
+  await endDirect(handshake);
+  if (process.env.ZHIYUAN_CODEX_CHECK === "1") {
+    const approval = await direct(folderScope);
+    await checkCodex(approval, "保留原始资料。");
+    await endDirect(approval);
+  }
   console.log("Passed scoped folder, clipboard, nested Markdown, sources, CLI and MCP handshake.");
   if (live) {
     await liveClient(handoff);
-    const result = await call("status");
+    const result = await js("window.api.collaboration.inbox().then(r=>r.value.sessions[0])");
     assert.ok(result.proposals.every((p) => p.state === "pending"));
     const article = result.proposals.find((p) => p.file === "调研/调研结论.md");
     const edit = result.proposals.find((p) => p.file === "调研/主张.md");
@@ -400,6 +415,8 @@ async function exercise(win) {
     await decide(article.id, "accept", "accepted");
     await decide(edit.id, "accept", "accepted");
     assert.ok(readFileSync(note, "utf8").includes("先试用两天。"));
+    await endDirect(cliTask);
+    cliTask = await direct({ ...folderScope, ids: [...folderScope.ids, article.file] });
     const row = (await call("catalog")).items.find((r) => r.file === article.file);
     const links = (await call("inspect", { ref: row.ref })).links;
     assert.equal(new Set(links.map((l) => l.target)).size, 2);
@@ -408,6 +425,7 @@ async function exercise(win) {
     await decide(edit.id, "undo", "undone");
     assert.equal(readFileSync(note, "utf8"), original);
     await stop();
+    await endDirect(cliTask);
     console.log("Live Codex draft, edit, citations, approval, reread, verified links and undo passed.");
     return;
   }
@@ -526,14 +544,23 @@ async function exercise(win) {
   await click('[data-shared-note="调研/访谈/一.markdown"]');
   await shot("selection");
   const excerpt = await create();
-  const selectedCatalog = await client(excerpt, "catalog");
+  const reader = liveSelection
+    ? await direct({
+        scope: "selection",
+        folder: "",
+        ids: ["随记.md"],
+        selection: { from: 6, text: readFileSync(start, "utf8").slice(6, 10) },
+        references: ["调研/访谈/一.markdown"]
+      })
+    : excerpt;
+  const selectedCatalog = await client(reader, "catalog");
   assert.equal(selectedCatalog.count, 2);
   assert.equal(selectedCatalog.activeFile, "随记.md");
   const evidence = selectedCatalog.items.find((item) => item.readOnly);
   assert.equal(evidence.file, "调研/访谈/一.markdown");
-  assert.equal((await client(excerpt, "read", { ref: evidence.ref, line: 5 })).text, "受访者更需要整理本地笔记。");
+  assert.equal((await client(reader, "read", { ref: evidence.ref, line: 5 })).text, "受访者更需要整理本地笔记。");
   await assert.rejects(() =>
-    client(excerpt, "edit", {
+    client(reader, "edit", {
       ref: evidence.ref,
       version: 1,
       original: "用户访谈",
@@ -542,9 +569,9 @@ async function exercise(win) {
       sources: []
     })
   );
-  const selected = (await client(excerpt, "read", { ref: "n1" })).text;
+  const selected = (await client(reader, "read", { ref: "n1" })).text;
   assert.equal(selected, readFileSync(start, "utf8").slice(6, 10));
-  assert.equal((await client(excerpt, "search", { query: "私密" })).items.length, 0);
+  assert.equal((await client(reader, "search", { query: "私密" })).items.length, 0);
   if (liveSelection) {
     await liveClient(
       handoff.split("\n")[0] +
@@ -570,6 +597,12 @@ async function exercise(win) {
   await wait(() => js(editor + '.state.doc.toString().includes("先做访谈")'), "editor refresh");
   await decide(1, "undo", "undone");
   await wait(() => js(editor + '.state.doc.toString().includes("暂缓开发")'), "editor undo");
+  if (liveSelection) {
+    await endDirect(reader);
+    await stop();
+    console.log("Live scoped revision, sources, acceptance and undo passed.");
+    return;
+  }
   const separator =
     "\n\n" +
     [
@@ -596,8 +629,7 @@ async function exercise(win) {
   assert.equal(readFileSync(clone, "utf8"), selected);
   await client(excerpt, "create", { name: "访谈纪要.md", text: baseline });
   await assert.rejects(() => client(excerpt, "create", { name: "访谈纪要.md", text: "不应覆盖" }));
-  if (process.env.ZHIYUAN_CODEX_CHECK === "1") await checkCodex(excerpt, "保留原始资料。");
-  else await client(excerpt, "reply", { text: "保留原始资料。" });
+  await client(excerpt, "reply", { text: "保留原始资料。" });
   await selectResult(4);
   await has("[data-single-result]");
   assert.ok(await js(find("[data-single-result]") + '.textContent.includes("保留原始资料")'));

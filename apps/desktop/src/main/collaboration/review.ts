@@ -101,6 +101,7 @@ function safeText(value: unknown, max: number, empty = false): asserts value is 
 export class NoteReview {
   readonly task = randomBytes(24).toString("hex");
   readonly expires = Date.now() + 60 * 60 * 1000;
+  claimed = false;
   tracking?: ReviewSession["tracking"];
   private initial = new Map<string, string>();
   private index = new Notebook();
@@ -154,6 +155,7 @@ export class NoteReview {
       task: this.task,
       goal: this.share.goal,
       readOnly: this.share.readOnly,
+      claimed: this.claimed,
       requestCode: this.share.requestId?.slice(0, 6),
       groupId: this.groupId,
       tracking: this.tracking,

@@ -170,6 +170,13 @@
     "messageLabel": "Message"
   },
   "collaboration": {
+    "accessDetails": "Granted access",
+    "allowProposals": "Can create notes and propose edits",
+    "accessLimit": "End a session before exceeding the limit of {{count}} active grants.",
+    "grantExpired": "This request expired. Ask the client to request access again.",
+    "requestIntro": "Review an access request on the left. Results will appear here.",
+    "granted": "Access granted. Results will appear here. Continue working or end this session at any time.",
+    "requestPrivacy": "The workspace .zhiyuan directory stores requests, source paths, replies and snapshots.",
     "shareHistory": "Read-only history ({{count}} selected)",
     "pastChanges": "Changes",
     "pastChats": "Discussions",

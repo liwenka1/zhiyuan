@@ -169,6 +169,13 @@
     "messageLabel": "提交说明"
   },
   "collaboration": {
+    "accessDetails": "本次授权范围",
+    "allowProposals": "可新建笔记和提交建议",
+    "accessLimit": "本窗口最多同时授权 {{count}} 个协作，请先结束其中一个。",
+    "grantExpired": "这条申请已失效，请让发起方重新申请。",
+    "requestIntro": "核对左栏的申请，授权后结果会显示在这里。",
+    "granted": "已授权，结果会回到这里。可继续工作或单独结束这次协作。",
+    "requestPrivacy": "任务、来源路径、回答和变更快照将保存到工作区 .zhiyuan 目录。",
     "shareHistory": "历史记录 · 只读（已选 {{count}}）",
     "pastChanges": "文件变更",
     "pastChats": "对话原文",

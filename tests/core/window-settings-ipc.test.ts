@@ -17,7 +17,7 @@ const { register, selectFile, getEntry, getEntries, findWorkspaceEntry, addRecen
   }));
 
 vi.mock("electron", () => ({
-  ipcMain: { handle: register },
+  ipcMain: { on: vi.fn(), handle: register },
   BrowserWindow: { fromWebContents: (sender: object) => getEntry(sender)?.window },
   dialog: { showOpenDialog: selectFile },
   app: {},

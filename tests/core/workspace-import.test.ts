@@ -18,7 +18,7 @@ const { handlers, caller } = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
-  ipcMain: { handle: (channel: string, handler: ImportHandler) => handlers.set(channel, handler) },
+  ipcMain: { on: vi.fn(), handle: (channel: string, handler: ImportHandler) => handlers.set(channel, handler) },
   shell: {},
   BrowserWindow: { fromWebContents: () => ({ id: 1 }) },
   dialog: {},
