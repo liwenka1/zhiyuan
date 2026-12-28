@@ -122,7 +122,7 @@ async function checkCodex(task, replyText) {
     const server = "zhiyuan_notes";
     const servers = await request("mcpServerStatus/list", { threadId: thread.id, serverName: server });
     const tools = servers.data.find((s) => s.name === server).tools;
-    assert.equal(Object.keys(tools).length, 13);
+    assert.equal(Object.keys(tools).length, 14);
     const call = (key) =>
       request("mcpServer/tool/call", {
         threadId: thread.id,
@@ -172,7 +172,7 @@ async function protocol(task) {
     .split("\n")
     .map((line) => JSON.parse(line).result);
   assert.equal(results[0].protocolVersion, "2025-06-18");
-  assert.equal(results[1].tools.length, 13);
+  assert.equal(results[1].tools.length, 14);
   assert.equal(JSON.parse(results[2].content[0].text).count, 2);
   assert.equal(results[3].isError, true);
 }

@@ -198,6 +198,21 @@ export class NoteHistory {
     const page = tasks.slice(0, 50);
     return { items: page.flat(), next: tasks.length > page.length ? page.at(-1)![0].id : null };
   }
+  // Pin only the selected net changes at authorization time. No subsequent
+  // edits, chat messages, source paths or current versions enter this grant.
+  sharedChanges(ids: number[]) {
+    if (!ids.length) return [];
+    const rows = this.entries();
+    return ids.map((id) => {
+      const row = rows.find((r) => r.change.id === id);
+      requireInput(
+        row && row.change.file && row.change.before !== row.change.after && !recording.has(row.task.groupId),
+        "History changed"
+      );
+      const { task, change } = row;
+      return { info: this.info(task, change), read: (side: "before" | "after") => this.read(change[side]) };
+    });
+  }
   get(id: number): Revision {
     requireInput(Number.isSafeInteger(id));
     const rows = this.entries();

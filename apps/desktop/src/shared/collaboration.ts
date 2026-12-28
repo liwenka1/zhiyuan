@@ -27,6 +27,9 @@ export interface ShareNotes {
   ids: string[];
   references?: string[];
   documents?: string[];
+  historyIds?: number[];
+  historyText?: boolean;
+  discussionIds?: string[];
   liveContext?: boolean;
   goal?: string;
   saveConversation?: boolean;
@@ -61,6 +64,9 @@ export interface ReviewSession {
   count: number;
   referenceCount: number;
   documentCount?: number;
+  historyCount?: number;
+  discussionCount?: number;
+  historyText?: boolean;
   liveContext?: boolean;
   target: string;
   expires: number;
@@ -131,6 +137,8 @@ export type RevisionRequest = {
   chunk?: { fromA: number; fromB: number };
 };
 
+export const maxHistory = 48;
+export const maxDiscussions = 8;
 export const maxDocuments = 32;
 export const isMaterial = (file: string) => /\.(pdf|docx?|odt|rtf|xlsx?|ods|csv|tsv)$/i.test(file);
 

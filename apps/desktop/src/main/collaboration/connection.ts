@@ -20,6 +20,7 @@ const tools = [
   "wait",
   "context",
   "document",
+  "history",
   "catalog",
   "read",
   "inspect",

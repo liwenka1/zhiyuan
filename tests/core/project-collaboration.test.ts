@@ -417,3 +417,27 @@ it("does not leave even a private conversation link for read-only project turns 
   expect(existsSync(path.join(root, ".zhiyuan"))).toBe(false);
   tracker.close();
 });
+
+it("keeps a valid grant usable when an ephemeral turn cannot be looked up", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const missing: typeof withClient = async () => {
+    throw new Error("no persisted session");
+  };
+  const settings: ShareNotes = { ...share, readOnly: true };
+  const key = ref(),
+    review = new NoteReview(settings, vi.fn());
+  let enabled = true;
+  const tracker = new TurnTracker(root, settings, review, store, () => enabled, vi.fn(), missing);
+  await tracker.dispatch("catalog", {}, key);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(review.tracking).toBe("unavailable");
+  await expect(tracker.dispatch("reply", { text: "answer" }, { ...key, callId: "later" })).resolves.toMatchObject({
+    state: "received"
+  });
+  await expect(tracker.dispatch("create", { name: "blocked.md", text: "forbidden" }, key)).rejects.toThrow();
+  expect(history.list().items).toEqual([]);
+  expect(await store.list("")).toEqual([]);
+  enabled = false;
+  await expect(tracker.dispatch("catalog", {}, key)).rejects.toThrow();
+  tracker.close();
+});

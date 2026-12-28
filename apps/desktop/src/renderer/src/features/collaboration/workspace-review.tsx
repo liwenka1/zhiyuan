@@ -456,19 +456,35 @@ export function ReviewWorkspace(props: Props) {
                         {title}
                       </span>
                       <span className="text-muted-foreground mt-1 block text-xs wrap-anywhere">
-                        {t(s.scope === "project" ? "activeProject" : "active", {
-                          scope: t(s.scope),
-                          count: s.scope === "materials" ? s.documentCount : s.count,
-                          time: new Date(s.expires).toLocaleTimeString(i18n.language, {
-                            hour: "2-digit",
-                            minute: "2-digit"
-                          })
-                        })}
+                        {t(
+                          s.scope === "materials"
+                            ? "activeResources"
+                            : s.scope === "project"
+                              ? "activeProject"
+                              : "active",
+                          {
+                            scope: t(s.scope),
+                            count: s.scope === "materials" ? s.documentCount : s.count,
+                            time: new Date(s.expires).toLocaleTimeString(i18n.language, {
+                              hour: "2-digit",
+                              minute: "2-digit"
+                            })
+                          }
+                        )}
                       </span>
-                      {(s.requestCode || s.readOnly || s.documentCount || s.liveContext || count > 0) && (
+                      {(s.requestCode ||
+                        s.readOnly ||
+                        s.historyCount ||
+                        s.discussionCount ||
+                        s.documentCount ||
+                        s.liveContext ||
+                        count > 0) && (
                         <span className="text-primary block text-xs wrap-anywhere">
                           {[
                             s.requestCode,
+                            s.historyCount ? t("historyCount", { count: s.historyCount }) : null,
+                            s.historyText ? t("fullBadge") : null,
+                            s.discussionCount ? t("chatCount", { count: s.discussionCount }) : null,
                             s.liveContext ? t("liveBadge") : null,
                             s.documentCount ? t("documentCount", { count: s.documentCount }) : null,
                             s.readOnly ? t("readOnlyBadge") : null,

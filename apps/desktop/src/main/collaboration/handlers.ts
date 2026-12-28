@@ -16,6 +16,7 @@ import { hasExactEntryPath } from "../workspace/exact-entry-path";
 import { readText } from "../file-system/text";
 import { fileSystem } from "../file-system";
 import { writeExistingFile } from "../file-system/guarded-write";
+import { SharedHistory } from "./shared-history";
 import { onSampled, sampleWorkspace, SharedResources } from "./resources";
 import { handleAppIpc, onAppIpc } from "../security/app-ipc";
 import { getCallerWorkspaceScope } from "../security/window-context";
@@ -181,8 +182,9 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
 
   handleAppIpc(
     "collaboration:history",
-    wrapIpcHandlerWithEvent(async (event, before?: number, query?: string) => {
+    wrapIpcHandlerWithEvent(async (event, before?: number, query?: string, forSharing = false) => {
       const history = browse(event);
+      if (forSharing) return history.list(before, query);
       const store = local(history);
       const matched = query?.trim() ? await store.list(query) : [];
       const page = history.list(before, query, new Set(matched.map((row) => row.groupId)));
@@ -283,6 +285,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
 
       const group = activity(request);
       const abort = new AbortController();
+      const historyAccess = new SharedHistory(request, browse(event), local(browse(event)));
       const review = new NoteReview(
         request,
         () => sender.send("collaboration:changed"),
@@ -311,7 +314,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         },
         group.groupId,
         path.basename(workspacePath),
-        new SharedResources(workspacePath, request, sampleWorkspace(sender, abort.signal), valid)
+        new SharedResources(workspacePath, request, sampleWorkspace(sender, abort.signal), valid, historyAccess)
       );
       const tracker = new TurnTracker(workspacePath, request, review, local(browse(event)), valid, () =>
         sender.send("collaboration:changed")
@@ -341,6 +344,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         if (!sender.isDestroyed()) sender.send("collaboration:changed");
       }, 1000);
       try {
+        await historyAccess.prepare();
+        requireInput(valid());
         const files = request.scope === "project" ? [] : [...request.ids, ...(request.references ?? [])];
         for (let pos = 0; pos < files.length; pos += 16) {
           const ids = files.slice(pos, pos + 16);

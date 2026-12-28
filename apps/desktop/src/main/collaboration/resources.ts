@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isMaterial, maxDocuments, type ShareNotes, type WorkspaceSample } from "@shared/collaboration";
+import { validateHistory, type SharedHistory } from "./shared-history";
 import { inspectTarget } from "../git/restore";
 import { numberArg, requireInput } from "./notebook";
 
@@ -38,6 +39,7 @@ export function sampleWorkspace(sender: Electron.WebContents, signal: AbortSigna
 }
 
 export function validateResources(share: ShareNotes) {
+  validateHistory(share);
   const files = share.documents ?? [];
   requireInput(Array.isArray(files) && files.length <= maxDocuments && new Set(files).size === files.length);
   requireInput(files.every((file) => typeof file === "string" && isMaterial(file)));
@@ -54,7 +56,8 @@ export class SharedResources {
     private root: string,
     private share: ShareNotes,
     private sample: ReadSample,
-    private valid: () => boolean
+    private valid: () => boolean,
+    private history?: SharedHistory
   ) {
     validateResources(share);
     this.documents = (share.documents ?? []).map((file, i) => {
@@ -66,7 +69,11 @@ export class SharedResources {
   }
 
   catalog() {
-    return { liveContext: !!this.share.liveContext, documents: this.documents.map(({ ref, file }) => ({ ref, file })) };
+    return {
+      history: this.history?.catalog(),
+      liveContext: !!this.share.liveContext,
+      documents: this.documents.map(({ ref, file }) => ({ ref, file }))
+    };
   }
 
   async read(method: string, args: Record<string, unknown>) {
@@ -74,6 +81,12 @@ export class SharedResources {
     this.busy = true;
     try {
       const offset = numberArg(args.offset, 0, 0);
+      if (method === "history") {
+        requireInput(this.history, "History not shared");
+        const result = await this.history.read(args);
+        requireInput(this.valid(), "Access revoked");
+        return result;
+      }
       if (method === "context") {
         requireInput(this.share.liveContext, "Live context not shared");
         const documents = this.documents.map((x) => x.file);

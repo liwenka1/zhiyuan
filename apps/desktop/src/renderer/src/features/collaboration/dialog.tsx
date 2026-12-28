@@ -23,6 +23,7 @@ import { unwrapIpcResult } from "@/lib/ipc-utils";
 import { joinWorkspacePath, parentFolderId } from "@/lib/workspace-paths";
 import { exportIpc } from "@/ipc";
 import { CodexConnectionPanel } from "./codex-connection";
+import { HistoryAccess, noHistory } from "./history-access";
 import { ScopeList } from "./scope-list";
 import { ReviewWorkspace } from "./workspace-review";
 import { useReviewIndicator } from "./entry";
@@ -80,6 +81,7 @@ export function CollaborationDialog({
       }),
     [root, revision]
   );
+  const [past, setPast] = useState(noHistory);
   const [available, setAvailable] = useState<string[]>([]);
   const [documents, setDocuments] = useState(new Set<string>());
   const [liveContext, setLiveContext] = useState(false);
@@ -137,7 +139,10 @@ export function CollaborationDialog({
   const shareLive = liveContext && scope !== "selection" && !!(total + documents.size);
   const tooMany = documents.size > maxDocuments;
   const canStart =
-    !tooMany && (!!total || (project && includeNewFiles) || (scope === "materials" && documents.size > 0));
+    !tooMany &&
+    (!!total ||
+      (project && includeNewFiles) ||
+      (scope === "materials" && documents.size + past.changes.length + past.chats.length > 0));
   const pending =
     requests.length + sessions.reduce((n, x) => n + x.proposals.filter((p) => p.state === "pending").length, 0);
   useEffect(() => {
@@ -155,6 +160,7 @@ export function CollaborationDialog({
     const options = scopeChoices(folder);
     const { notes, getSelectedNote } = useNoteStore.getState();
     const docs = notes.filter((n) => !!n.filePath && isMaterial(n.id)).map((n) => n.id);
+    setPast(noHistory);
     setAvailable(docs);
     const file = getSelectedNote()?.id;
     const opened = !folder && file && docs.includes(file) ? file : undefined;
@@ -302,6 +308,9 @@ export function CollaborationDialog({
           requestId: approval?.id,
           readOnly: !project && readOnly,
           documents: [...documents],
+          historyIds: past.changes.map((x) => x.id),
+          discussionIds: past.chats.map((x) => x.groupId),
+          historyText: past.full,
           liveContext: shareLive,
           goal,
           saveConversation,
@@ -508,6 +517,7 @@ export function CollaborationDialog({
               {available.length > 0 && (
                 <ScopeList documents references ids={available} changes={documents} onChange={setDocuments} />
               )}
+              <HistoryAccess selection={past} onChange={setPast} />
               {scope !== "selection" && !!(total + documents.size) && (
                 <label className="flex cursor-pointer items-start gap-2 text-sm">
                   <input
@@ -599,6 +609,9 @@ export function CollaborationDialog({
                       : t(scope),
                     chosen.references?.length ? t("readOnlyCount", { count: chosen.references.length }) : null,
                     documents.size ? t("documentCount", { count: documents.size }) : null,
+                    past.changes.length ? t("historyCount", { count: past.changes.length }) : null,
+                    past.full ? t("fullBadge") : null,
+                    past.chats.length ? t("chatCount", { count: past.chats.length }) : null,
                     shareLive && t("liveBadge"),
                     project && includeNewFiles && t("includingNew"),
                     saveConversation && t("savingChat")

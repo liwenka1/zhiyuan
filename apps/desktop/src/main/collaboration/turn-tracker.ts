@@ -27,6 +27,7 @@ interface Watching {
   attempts: number;
   failures: number;
   done: boolean;
+  unavailable?: boolean;
   pending: number;
 }
 
@@ -99,6 +100,9 @@ export class TurnTracker {
       this.tasks.set(task.groupId, task);
       recording.add(task.groupId);
     }
+    // Clients may not persist ephemeral turns. Losing attribution must never
+    // cancel a valid grant, nor allow unverified project changes to be recorded.
+    if (watch.unavailable) return this.review.call(method, args, watch.task.groupId);
     requireInput(!watch.done);
     watch.pending++;
     let result: unknown;
@@ -263,6 +267,7 @@ export class TurnTracker {
         this.schedule(watch);
         return;
       }
+      if (!watch.done) watch.unavailable = true;
       this.finish(watch);
       this.signal("unavailable");
     }

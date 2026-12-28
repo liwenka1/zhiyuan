@@ -170,6 +170,17 @@
     "messageLabel": "Message"
   },
   "collaboration": {
+    "shareHistory": "Read-only history ({{count}} selected)",
+    "pastChanges": "Changes",
+    "pastChats": "Discussions",
+    "chosenHistory": "Selected ({{count}})",
+    "chatWarning": "Shares the saved discussion including earlier messages, which may mention other files. Up to {{count}}.",
+    "pastWarning": "Shares filename, time, request and reason for up to {{count}} changes. Full text is optional.",
+    "pastFull": "Also share the complete files before and after these changes",
+    "historyCount": "{{count}} changes",
+    "chatCount": "{{count}} discussions",
+    "fullBadge": "With file text",
+    "activeResources": "Resources · Until {{time}}",
     "materials": "Selected resources only",
     "pickDocuments": "Read-only documents ({{count}}/{{total}})",
     "documentCount": "{{count}} docs",

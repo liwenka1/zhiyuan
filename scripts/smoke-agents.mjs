@@ -2,7 +2,8 @@
 // use the logged-in CLI only when explicitly enabled, with synthetic data only.
 import { app, clipboard } from "electron";
 import { seedConnection } from "./connection-fixture.mjs";
-import { randomBytes } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { randomUUID, createHash, randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 import { spawn, execFileSync } from "node:child_process";
@@ -33,6 +34,8 @@ writeFileSync(path.join(workspace, "private.md"), "private sample");
 const fixture = (file, data) => writeFileSync(path.join(workspace, file), data);
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
 const docMarker = randomBytes(7).toString("hex");
+const historyMarker = randomBytes(8).toString("hex");
+const chatMarker = randomBytes(8).toString("hex");
 const sheetMarker = randomBytes(7).toString("hex");
 const pdf = await require("pdf-lib").PDFDocument.create();
 pdf.addPage().drawText(docMarker);
@@ -156,6 +159,48 @@ async function exercise(win) {
   const sessions = () => js("window.api.collaboration.inbox().then(({value})=>value.sessions)");
   await wait(() => existsSync(path.join(root, ".agents", ".zhiyuan-inbox")), "request inbox");
   await has("[data-active-note] .cm-content");
+  const call = (method, args) => js("window.api.collaboration." + method + "(" + JSON.stringify(args) + ")");
+  const grant = async (args) => {
+    const result = await call("start", args);
+    assert.ok(result.ok);
+    return { task: result.value.task };
+  };
+  const decide = (task, id) => call("decide", { task, id, batch: [id], decision: "accept" });
+  const seed = await client();
+  const base = await grant({ scope: "note", folder: "", ids: ["private.md"], goal: "Historical decision" });
+  const initial = (await seed("catalog", base)).items[0];
+  const result = await seed("edit", {
+    ...base,
+    ref: initial.ref,
+    version: initial.version,
+    text: "private revision",
+    reason: historyMarker
+  });
+  assert.ok((await decide(base.task, result.id)).ok);
+  await call("stop", base.task);
+  const revision = (await call("history")).value.items[0];
+  const archive = path.join(
+    app.getPath("userData"),
+    "collaboration",
+    createHash("sha256").update(workspace).digest("hex")
+  );
+  mkdirSync(archive, { recursive: true });
+  const archivePath = path.join(archive, revision.groupId + ".gz");
+  writeFileSync(
+    archivePath,
+    gzipSync(
+      JSON.stringify({
+        groupId: revision.groupId,
+        threadId: randomUUID(),
+        turnId: randomUUID(),
+        created: Date.now(),
+        title: "Saved discussion",
+        starred: false,
+        snapshot: "saved",
+        messages: [{ role: "user", text: chatMarker, target: true }]
+      })
+    )
+  );
   await click("[data-collaboration-toggle]");
   const approve = async (name, goal, readOnly = true) => {
     await wait(
@@ -171,6 +216,17 @@ async function exercise(win) {
     assert.equal(await js(query("[data-share-readonly]") + ".checked"), true);
     if (name === "alpha") {
       await click("[data-share-live]");
+      await click("[data-access-history]");
+      await click('[data-share-change="private.md"]');
+      if (!live) {
+        await click("[data-history-mode=chats]");
+        await click("[data-share-chat]");
+        await click("[data-history-mode=picked]");
+        assert.equal(
+          await js('document.querySelectorAll("[data-share-change]:checked,[data-share-chat]:checked").length'),
+          2
+        );
+      }
       for (const file of live ? ["sample.pdf"] : docs) await click('[data-shared-document="' + file + '"]');
     } else if (live) await click('[data-shared-document="table.xlsx"]');
     if (!readOnly) await click("[data-share-readonly]");
@@ -213,6 +269,21 @@ async function exercise(win) {
     catB.items.map((i) => i.file),
     ["beta.md"]
   );
+  assert.deepEqual(cat.history, { changes: 1, discussions: 1, fileText: false });
+  const past = await a("history", { ...A, query: historyMarker });
+  assert.equal(past.items.length, 1);
+  assert.equal(past.items[0].reason, historyMarker);
+  assert.ok(!JSON.stringify(past).includes("private revision"));
+  const chat = await a("history", { ...A, query: chatMarker });
+  assert.equal(chat.items.length, 1);
+  assert.equal(chat.items[0].group, past.items[0].group);
+  const message = await a("history", { ...A, ref: chat.items[0].ref, part: "messages" });
+  assert.ok(message.text.includes(chatMarker));
+  await b("history", B, true);
+  await a("history", { ...A, ref: past.items[0].ref, part: "before" }, true);
+  rmSync(archivePath);
+  await a("history", { ...A, ref: chat.items[0].ref, part: "messages" }, true);
+  assert.equal((await a("history", { ...A, query: chatMarker })).items.length, 0);
   assert.equal(cat.liveContext, true);
   assert.equal(catB.liveContext, false);
   assert.equal(catB.documents.length, 0);
@@ -293,6 +364,33 @@ async function exercise(win) {
   await a("catalog", A, true);
   assert.equal((await b("catalog", B)).count, 1);
   assert.ok(!existsSync(path.join(workspace, "forbidden.md")));
+  const access = await grant({
+    scope: "materials",
+    folder: "",
+    ids: [],
+    readOnly: true,
+    historyIds: [revision.id],
+    historyText: true
+  });
+  assert.equal((await c("history", { ...access, ref: "h1", part: "after" })).text, "private revision");
+  assert.equal((await c("history", { ...access, ref: "h1", part: "before" })).text, "private sample");
+  await c("history", { ...access, ref: "c1", part: "messages" }, true);
+  await call("stop", access.task);
+  const same = { scope: "note", folder: "", ids: ["alpha.md"] };
+  const [left, right] = await Promise.all([grant(same), grant(same)]);
+  const propose = async (client, invitation, text) => {
+    const row = (await client("catalog", invitation)).items[0];
+    const offer = await client("edit", { ...invitation, text, ref: row.ref, version: row.version });
+    return { task: invitation.task, id: offer.id, text };
+  };
+  const offers = await Promise.all([propose(a, left, "proposal A"), propose(c, right, "proposal C")]);
+  const decisions = await Promise.all(offers.map((x) => decide(x.task, x.id)));
+  assert.equal(decisions.filter((x) => x.ok).length, 1);
+  const winner = decisions.findIndex((x) => x.ok);
+  const other = offers[1 - winner];
+  assert.equal((await decide(other.task, other.id)).ok, false);
+  assert.equal(readFileSync(path.join(workspace, "alpha.md"), "utf8"), offers[winner].text);
+  console.log("Verified scoped history, deletion, separate file grants and concurrent same-file conflict protection.");
   console.log(
     "Passed simultaneous approvals, denial, read-only, isolation across connections and threads, review switching and revocation."
   );
@@ -362,9 +460,9 @@ async function runLive(approve, sessions) {
         name +
         "', then call zhiyuan_wait with the ticket until approved. Call zhiyuan_catalog then zhiyuan_read on the only shared note. " +
         (name === "alpha"
-          ? "Call zhiyuan_context to verify the active note and zhiyuan_document to read page 1 of the PDF."
+          ? "Call zhiyuan_context to verify the active note and zhiyuan_document to read page 1 of the PDF. Also call zhiyuan_history with your task key to find the random code in the only reason field and include it in the reply."
           : "Call zhiyuan_document to read sheet 2, row 2 column 2 of the shared spreadsheet.") +
-        " Send both exact random codes (from the second paragraph of the note and the document) through zhiyuan_reply, not in chat. Do not write files or use shell. Finish with DONE. Do not disclose task keys or tickets."
+        " Send all requested exact random codes (including the second paragraph of the note and the document) through zhiyuan_reply, not in chat. Do not write files or use shell. Finish with DONE. Do not disclose task keys or tickets."
     );
     const events = [];
     let error = "";
@@ -379,7 +477,14 @@ async function runLive(approve, sessions) {
       try {
         const ev = JSON.parse(line);
         if (ev.type === "item.completed" && ev.item?.type === "mcp_tool_call") {
-          events.push(ev.item.tool);
+          if (ev.item.status === "completed") events.push(ev.item.tool);
+          else
+            console.log(
+              "Client reported a tool failure",
+              String(ev.item.error?.message ?? "")
+                .replace(/[a-f0-9]{40,}/gi, "[key]")
+                .slice(0, 100)
+            );
           console.log(name, ev.item.tool, ev.item.status);
         } else if (ev.type === "error" || ev.type === "turn.failed")
           error = ev.message ?? ev.error?.message ?? "turn failed";
@@ -404,10 +509,19 @@ async function runLive(approve, sessions) {
   assert.equal(active.length, 2);
   for (const [i, { code, events }] of results.entries()) {
     assert.equal(code, 0);
-    for (const method of ["request", "wait", "catalog", "read", "document", ...(i === 0 ? ["context"] : []), "reply"])
+    for (const method of [
+      "request",
+      "wait",
+      "catalog",
+      "read",
+      "document",
+      ...(i === 0 ? ["context", "history"] : []),
+      "reply"
+    ])
       assert.ok(events.includes("zhiyuan_" + method), method);
     const replies = active.find((s) => s.goal === names[i]).proposals;
     assert.ok(replies.some((r) => r.kind === "reply" && r.replacement.includes(tokens[names[i]])));
+    assert.equal(JSON.stringify(replies).includes(historyMarker), i === 0);
     assert.ok(JSON.stringify(replies).includes(i === 0 ? docMarker : sheetMarker));
     assert.ok(!JSON.stringify(replies).includes(i === 1 ? docMarker : sheetMarker));
     assert.ok(!JSON.stringify(replies).includes(tokens[names[1 - i]]));

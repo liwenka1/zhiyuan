@@ -25,7 +25,7 @@ export function validateScope(share: ShareNotes) {
         Array.isArray(references) &&
         !references.length &&
         !selection &&
-        share.documents?.length
+        (share.documents?.length || share.historyIds?.length || share.discussionIds?.length)
     );
     return;
   }
@@ -161,6 +161,9 @@ export class NoteReview {
       scope: this.share.scope,
       folder: this.share.folder,
       count: this.share.ids.length,
+      historyCount: this.share.historyIds?.length,
+      discussionCount: this.share.discussionIds?.length,
+      historyText: this.share.historyText,
       documentCount: this.share.documents?.length,
       liveContext: this.share.liveContext,
       referenceCount: this.share.references?.length ?? 0,
@@ -177,7 +180,7 @@ export class NoteReview {
       !this.share.readOnly || !["edit", "draft", "create"].includes(String(method)),
       "Read-only collaboration"
     );
-    if (method === "context" || method === "document") {
+    if (method === "context" || method === "document" || method === "history") {
       requireInput(this.resources, "Resource not shared");
       return this.resources.read(method, args);
     }
@@ -193,10 +196,7 @@ export class NoteReview {
           items: this.share.ids.slice(offset, offset + 50).map((file) => ({ file })),
           next: offset + 50 < this.share.ids.length ? offset + 50 : null
         };
-      requireInput(
-        method === "status" || method === "reply",
-        "Project access only provides a catalog, status and replies"
-      );
+      requireInput(method === "status" || method === "reply", "Project access does not authorize note operations");
     }
     switch (method) {
       case "catalog":

@@ -169,6 +169,17 @@
     "messageLabel": "提交说明"
   },
   "collaboration": {
+    "shareHistory": "历史记录 · 只读（已选 {{count}}）",
+    "pastChanges": "文件变更",
+    "pastChats": "对话原文",
+    "chosenHistory": "已选 {{count}}",
+    "chatWarning": "分享选中对话已保存的全部前文，可能包含其他文件的内容。最多 {{count}} 条。",
+    "pastWarning": "仅分享文件名、时间、需求和修改原因。最多 {{count}} 项，可另选共享前后全文。",
+    "pastFull": "同时分享这些变更前后的文件全文",
+    "historyCount": "历史 {{count}}",
+    "chatCount": "对话原文 {{count}}",
+    "fullBadge": "含前后全文",
+    "activeResources": "所选资料 · 至 {{time}}",
     "materials": "仅分享所选资料",
     "pickDocuments": "参考文档 · 只读（{{count}}/{{total}}）",
     "documentCount": "文档 {{count}}",

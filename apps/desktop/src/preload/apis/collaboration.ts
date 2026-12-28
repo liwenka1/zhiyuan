@@ -34,8 +34,12 @@ export const collaborationApi = {
     ipcRenderer.invoke("collaboration:decide", action),
   preview: (task: string, id: number): Promise<IpcResultDTO<ReviewPreview>> =>
     ipcRenderer.invoke("collaboration:preview", task, id),
-  history: (before?: number, query?: string): Promise<IpcResultDTO<{ items: RevisionInfo[]; next: number | null }>> =>
-    ipcRenderer.invoke("collaboration:history", before, query),
+  history: (
+    before?: number,
+    query?: string,
+    forSharing?: boolean
+  ): Promise<IpcResultDTO<{ items: RevisionInfo[]; next: number | null }>> =>
+    ipcRenderer.invoke("collaboration:history", before, query, forSharing),
   conversations: (query: string): Promise<IpcResultDTO<ConversationSummary[]>> =>
     ipcRenderer.invoke("collaboration:conversations", query),
   conversation: (groupId: string, action: ConversationAction): Promise<IpcResultDTO<Conversation>> =>

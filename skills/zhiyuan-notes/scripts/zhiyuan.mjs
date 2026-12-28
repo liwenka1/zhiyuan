@@ -84,8 +84,13 @@ const tools = [
     ["ref"]
   ),
   tool(
+    "history",
+    "Search the explicitly shared past changes, reasons or discussions with optional query. Read one result by ref plus part (before or after if fileText, messages for a discussion). Use next as offset. Never restores files.",
+    { query: text, ref: text, part: { type: "string", enum: ["before", "after", "messages"] }, offset }
+  ),
+  tool(
     "catalog",
-    "List live access, documents and authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
+    "List live access, documents, history permissions and authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
     { offset }
   ),
   tool(
