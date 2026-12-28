@@ -6,6 +6,9 @@ import type {
   GitComparison,
   GitCommitDetails,
   GitLog,
+  GitPushPlan,
+  GitPushRequest,
+  GitPushResult,
   GitRestorePreview,
   GitRestoreRequest,
   GitState,
@@ -33,5 +36,8 @@ export const gitApi = {
     ipcRenderer.invoke("git:compare", hash, area, file),
   previewRestore: (request: GitRestoreRequest): Promise<IpcResultDTO<GitRestorePreview>> =>
     ipcRenderer.invoke("git:preview-restore", request),
+  pushPlan: (head: string, branch: string): Promise<IpcResultDTO<GitPushPlan>> =>
+    ipcRenderer.invoke("git:push-plan", head, branch),
+  push: (request: GitPushRequest): Promise<IpcResultDTO<GitPushResult>> => ipcRenderer.invoke("git:push", request),
   change: (action: GitAction): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("git:change", action)
 };

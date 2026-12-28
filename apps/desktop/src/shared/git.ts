@@ -24,6 +24,29 @@ export type GitSync =
   | { state: "untracked" | "detached" | "unknown" }
   | { state: "tracked"; remote: string; outgoing: string[]; behind: number };
 
+export interface GitPushTarget {
+  remote: string;
+  branch: string;
+  key: string;
+}
+export type GitPushPlan =
+  | { status: "ready"; publish: boolean; targets: GitPushTarget[] }
+  | { status: "noRemote" | "unavailable" | "changed" };
+export interface GitPushRequest {
+  head: string;
+  branch: string;
+  key: string;
+}
+export type GitPushResult =
+  | "pushed"
+  | "trackingFailed"
+  | "changed"
+  | "protected"
+  | "rejected"
+  | "auth"
+  | "network"
+  | "failed";
+
 export interface LocalRepository extends GitLog {
   kind: "repository";
   branch: string;

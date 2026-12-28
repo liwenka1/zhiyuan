@@ -82,9 +82,11 @@ Zhiyuan is designed around a simple content loop:
 
 Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Zhiyuan installs its bundled skill and registers the local MCP server. You’ll choose what to share separately for each task. Open **Markdown collaboration** from a folder or the **More** menu, review the shared notes and paste the copied task into a new Codex conversation. Use the history icon next to Settings to review replies, compare changes and restore earlier content. Agents can create new notes or copies directly. Drafts and edits to existing notes require approval. The hidden `.zhiyuan/` directory contains task history and snapshots. Check its contents before sharing a workspace. See the [setup and review guide in Chinese](docs/markdown-collaboration.md).
 
-## Local Git
+## Git
 
-Open a repository root as your workspace and click the branch icon next to Settings. For a new folder, choose **Initialize repository** to start tracking files. This uses Git installed on your computer. Select **Uncommitted changes** to compare and stage files, unstage them, or commit the staged changes locally. Select a commit and a file to compare its contents before and after that commit. Zhiyuan does not push commits.
+Open a repository root as your workspace and click the branch icon next to Settings. For a new folder, choose **Initialize repository** to start tracking files. This uses Git installed on your computer. Select **Uncommitted changes** to compare and stage files, unstage them, or commit the staged changes locally. Select a commit and a file to compare its contents before and after that commit.
+
+Click **Push** next to the branch name to review the destination and confirm the push. To publish a branch for the first time, click **Publish branch** and select a configured remote. Zhiyuan uses your existing Git credentials. It only pushes the current branch after confirmation and never pulls, force pushes or includes uncommitted changes.
 
 Check the counts below the branch name to see how far ahead or behind it is. Cloud icons in the history show which commits have been pushed. When `git push` or `git fetch` in a terminal or another client updates a local remote-tracking branch, Zhiyuan updates the view automatically without contacting the remote.
 

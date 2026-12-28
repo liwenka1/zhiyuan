@@ -51,6 +51,108 @@ describe("Local repository", () => {
     git("init", "--bare", "-q", bare);
     git("remote", "add", name, bare);
   }
+  async function pushRequest(remote: string) {
+    const { head, branch } = await status();
+    const plan = await repo.pushPlan(head, branch);
+    if (plan.status !== "ready") throw new Error(plan.status);
+    const target = plan.targets.find((target) => target.remote === remote);
+    if (!target) throw new Error("Missing target");
+    return { head, branch, key: target.key };
+  }
+  it("publishes to the chosen remote and pushes only the confirmed branch, preserving the index and drafts", async () => {
+    git("commit", "--allow-empty", "-qm", "新建");
+    const { head, branch } = await status();
+    expect(await repo.pushPlan(head, branch)).toEqual({ status: "noRemote" });
+    addRemote("origin");
+    addRemote("fork");
+    const plan = await repo.pushPlan(head, branch);
+    expect(plan).toMatchObject({ status: "ready", publish: true, targets: [{ remote: "fork" }, { remote: "origin" }] });
+    expect(JSON.stringify(plan)).not.toContain(root);
+    expect(await repo.push(await pushRequest("fork"))).toBe("pushed");
+    expect(git("rev-parse", "--abbrev-ref", "@{upstream}")).toBe("fork/" + branch);
+    expect(git("ls-remote", "origin")).toBe("");
+    git("commit", "--allow-empty", "-qm", "新稿");
+    git("branch", "keep-local");
+    git("tag", "-am", "local", "v1");
+    git("config", "push.followTags", "true");
+    write("稿件.md", "已暂存");
+    git("add", "--", "稿件.md");
+    write("稿件.md", "未暂存");
+    const request = await pushRequest("fork");
+    expect(await repo.push(request)).toBe("pushed");
+    expect(git("ls-remote", "--refs", "fork")).toBe(request.head + "\trefs/heads/" + branch);
+    expect(git("show", ":稿件.md")).toBe("已暂存");
+    expect(readFileSync(path.join(root, "稿件.md"), "utf8")).toBe("未暂存");
+    expect((await status()).sync).toMatchObject({ outgoing: [] });
+  });
+  it("rejects a stale confirmation if HEAD, branch, remote URL or destination changed", async () => {
+    git("commit", "--allow-empty", "-qm", "本地");
+    addRemote("origin");
+    const request = await pushRequest("origin");
+    expect(await repo.push({ ...request, key: "not-a-target" })).toBe("changed");
+    git("checkout", "-qb", "same-tip");
+    expect(await repo.push(request)).toBe("changed");
+    git("checkout", "-q", request.branch);
+    const url = git("remote", "get-url", "origin");
+    addRemote("other");
+    git("remote", "set-url", "origin", git("remote", "get-url", "other"));
+    expect(await repo.push(request)).toBe("changed");
+    git("remote", "set-url", "origin", url);
+    git("commit", "--allow-empty", "-qm", "新提交");
+    expect(await repo.push(request)).toBe("changed");
+    expect(git("ls-remote", "origin")).toBe("");
+    expect(git("ls-remote", "other")).toBe("");
+    git("checkout", "-q", "--detach");
+    const detached = await status();
+    expect(await repo.pushPlan(detached.head, detached.branch)).toEqual({ status: "changed" });
+  });
+  it("honors a renamed upstream and never force pushes or pulls on rejection", async () => {
+    git("commit", "--allow-empty", "-qm", "起点");
+    addRemote("origin");
+    git("push", "-qu", "origin", "HEAD:refs/heads/review/main");
+    const { head, branch } = await status();
+    expect(await repo.pushPlan(head, branch)).toMatchObject({
+      status: "ready",
+      publish: false,
+      targets: [{ remote: "origin", branch: "review/main" }]
+    });
+    git("checkout", "-qb", "other");
+    git("commit", "--allow-empty", "-qm", "远端");
+    git("push", "-q", "origin", "HEAD:refs/heads/review/main");
+    const peer = git("rev-parse", "HEAD");
+    git("checkout", "-q", branch);
+    git("commit", "--allow-empty", "-qm", "本地");
+    git("config", "remote.origin.push", "+refs/heads/" + branch + ":refs/heads/review/main");
+    const request = await pushRequest("origin");
+    expect(await repo.push(request)).toBe("rejected");
+    expect(git("rev-parse", "HEAD")).toBe(request.head);
+    expect(git("ls-remote", "--refs", "origin")).toBe(peer + "\trefs/heads/review/main");
+    git("merge", "-qm", "合并", "other");
+    const merged = await pushRequest("origin");
+    expect(await repo.push(merged)).toBe("pushed");
+    expect(git("ls-remote", "--refs", "origin")).toBe(merged.head + "\trefs/heads/review/main");
+  });
+  it("refuses to publish to multiple push URLs behind one remote name", async () => {
+    git("commit", "--allow-empty", "-qm", "稿件");
+    addRemote("origin");
+    const request = await pushRequest("origin");
+    git("remote", "set-url", "--push", "origin", git("remote", "get-url", "origin"));
+    git("remote", "set-url", "--push", "--add", "origin", path.join(root, "second.git"));
+    expect(await repo.pushPlan(request.head, request.branch)).toEqual({ status: "unavailable" });
+    expect(await repo.push(request)).toBe("changed");
+    expect(git("ls-remote", "origin")).toBe("");
+  });
+  it("does not send private archives even if a later commit removed them", async () => {
+    addRemote("origin");
+    mkdirSync(path.join(root, ".zhiyuan"));
+    write(".zhiyuan/notes", "仅限本机");
+    git("add", ".zhiyuan/notes");
+    git("commit", "-qm", "添加");
+    git("rm", "-q", ".zhiyuan/notes");
+    git("commit", "-qm", "移除");
+    expect(await repo.push(await pushRequest("origin"))).toBe("protected");
+    expect(git("ls-remote", "origin")).toBe("");
+  });
   it("rechecks remote refs without scanning the worktree until the branch or HEAD changes", async () => {
     git("commit", "--allow-empty", "-qm", "初稿");
     addRemote("origin");
@@ -154,7 +256,10 @@ describe("Local repository", () => {
     git("config", "remote.pushDefault", "fork");
     git("config", "push.default", "current");
     git("commit", "--allow-empty", "-qm", "修改");
-    git("push", "-q", "fork", "HEAD");
+    const request = await pushRequest("fork");
+    expect(await repo.push(request)).toBe("pushed");
+    expect(git("rev-parse", "--abbrev-ref", "@{upstream}")).toBe("origin/" + request.branch);
+    expect(git("ls-remote", "--refs", "origin")).not.toContain(request.head);
     const info = await status();
     expect(info.sync).toEqual({ state: "tracked", remote: "fork/" + info.branch, outgoing: [], behind: 0 });
   });

@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { handleAppIpc } from "../security/app-ipc";
 import { getCallerWorkspaceScope } from "../security/window-context";
 import { wrapIpcHandlerWithEvent } from "../ipc/ipc-result";
-import type { GitArea, GitAction, GitRestoreRequest } from "@shared/git";
+import type { GitArea, GitAction, GitPushRequest, GitRestoreRequest } from "@shared/git";
 import { WorkspaceGit } from "./repository";
 import { watchReferences } from "./watch-refs";
 
@@ -19,6 +19,16 @@ export function registerGitHandlers() {
     const root = await realpath(workspacePath);
     if (scannedWorkspacePath && root !== (await realpath(scannedWorkspacePath))) throw new Error("Workspace moved");
     return { root, git: new WorkspaceGit(root, valid), valid };
+  }
+  async function write<T>(event: Electron.IpcMainInvokeEvent, operation: (git: WorkspaceGit) => Promise<T>) {
+    const { root, git } = await repo(event);
+    if (writing.has(root)) throw new Error("Repository busy");
+    writing.add(root);
+    try {
+      return await operation(git);
+    } finally {
+      writing.delete(root);
+    }
   }
   handleAppIpc(
     "git:state",
@@ -88,16 +98,17 @@ export function registerGitHandlers() {
     )
   );
   handleAppIpc(
+    "git:push-plan",
+    wrapIpcHandlerWithEvent(async (event, head: string, branch: string) =>
+      (await repo(event)).git.pushPlan(head, branch)
+    )
+  );
+  handleAppIpc(
+    "git:push",
+    wrapIpcHandlerWithEvent((event, request: GitPushRequest) => write(event, (git) => git.push(request)))
+  );
+  handleAppIpc(
     "git:change",
-    wrapIpcHandlerWithEvent(async (event, action: GitAction) => {
-      const { root, git } = await repo(event);
-      if (writing.has(root)) throw new Error("Repository busy");
-      writing.add(root);
-      try {
-        await git.change(action);
-      } finally {
-        writing.delete(root);
-      }
-    })
+    wrapIpcHandlerWithEvent((event, action: GitAction) => write(event, (git) => git.change(action)))
   );
 }

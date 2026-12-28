@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import {
   Check,
   CheckCircle2,
@@ -13,7 +14,15 @@ import {
   Plus,
   RefreshCw
 } from "lucide-react";
-import type { GitAction, GitCommitDetails, GitComparison, GitFile, GitState, GitSync } from "@shared/git";
+import type {
+  GitAction,
+  GitCommitDetails,
+  GitComparison,
+  GitFile,
+  GitPushRequest,
+  GitState,
+  GitSync
+} from "@shared/git";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
@@ -21,6 +30,7 @@ import { flushAllDebouncedSaves, useNoteStore, useWorkspaceStore } from "@/store
 import { isEditableFile } from "@shared/workspace-files";
 import { joinWorkspacePath } from "@/lib/workspace-paths";
 import { CommitComparison } from "./commit-comparison";
+import { PushButton } from "./push-button";
 import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { Comparison } from "../versions/comparison";
 import { ChangeHeading, RecordSummary } from "../versions/record-summary";
@@ -105,7 +115,9 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const [comparison, setComparison] = useState<{ file: GitFile; diff: GitComparison }>();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [pushing, setPushing] = useState(false);
+  const busy = loading || pushing;
   const [loadingMore, setLoadingMore] = useState(false);
   const loadedHead = useRef<string | null>(null);
   const refreshId = useRef<symbol | null>(null);
@@ -113,6 +125,8 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const checkedChange = useRef(0);
   const repo = snapshot?.kind === "repository" ? snapshot : undefined;
   const sync = repo?.sync;
+  const showPush =
+    !!repo?.head && sync?.state !== "detached" && (sync?.state !== "tracked" || sync.outgoing.length > 0);
   // The remote can advance without HEAD changing. Re-evaluate all retained log pages.
   const outgoing = useMemo(() => (sync?.state === "tracked" ? new Set(sync.outgoing) : undefined), [sync]);
   const working = hash === null;
@@ -146,7 +160,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     async (initial = false) => {
       const request = Symbol();
       refreshId.current = request;
-      setBusy(true);
+      setLoading(true);
       setError("");
       try {
         await flushAllDebouncedSaves(useNoteStore.getState);
@@ -161,7 +175,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           setError("loadError");
         }
       } finally {
-        if (request === refreshId.current) setBusy(false);
+        if (request === refreshId.current) setLoading(false);
       }
     },
     [acceptState]
@@ -217,13 +231,20 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   useEffect(() => {
     if (!active) return;
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || busy) return;
+      if (
+        e.key !== "Escape" ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        loading ||
+        document.querySelector("[data-git-push-panel]")
+      )
+        return;
       if (cancelRestore.current) cancelRestore.current.click();
       else onBack();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [active, onBack, busy]);
+  }, [active, onBack, loading]);
   useEffect(() => {
     if (!active || !hash || entry?.hash === hash) return;
     let alive = true;
@@ -292,7 +313,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       setError("changed");
       return false;
     }
-    setBusy(true);
+    setLoading(true);
     setError("");
     try {
       await flushAllDebouncedSaves(useNoteStore.getState);
@@ -317,7 +338,24 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       return false;
     } finally {
       release();
-      setBusy(false);
+      setLoading(false);
+    }
+  }
+  async function push(request: GitPushRequest, target: string) {
+    if (busy) return;
+    const { revision } = useWorkspaceStore.getState();
+    setPushing(true);
+    try {
+      const result = unwrapIpcResult(await window.api.git.push(request));
+      if (useWorkspaceStore.getState().revision !== revision) return;
+      if (result === "pushed") toast.success(t("push.pushed", { target }));
+      else if (result === "trackingFailed") toast.warning(t("push.trackingFailed", { target }));
+      else toast.error(t(`push.${result}`));
+    } catch {
+      if (useWorkspaceStore.getState().revision === revision) toast.error(t("push.failed"));
+    } finally {
+      setPushing(false);
+      setRefChange((version) => version + 1);
     }
   }
   const canCommit = !!repo && !busy && !repo.blocked && staged > 0 && !!message.trim();
@@ -328,7 +366,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           type="button"
           data-version-row
           data-git-working
-          disabled={busy}
+          disabled={loading}
           aria-current={working}
           aria-label={t("changes") + " (" + count + ")"}
           className="hover:bg-muted aria-current:bg-selection aria-current:text-primary focus-visible:ring-ring/50 mb-1 flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset @max-[144px]/left:gap-0.5 @max-[144px]/left:px-1 @max-[144px]/left:text-xs"
@@ -377,7 +415,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             maxLength={5000}
             className="border-border bg-background focus-visible:border-ring placeholder:text-muted-foreground [field-sizing:content] max-h-[min(24vh,10rem)] min-h-9 w-full resize-none overflow-y-auto rounded-md border px-2 py-1.5 text-[13px] leading-5 wrap-anywhere outline-none"
             value={message}
-            disabled={busy}
+            disabled={loading}
             onChange={(e) => setMessage(e.target.value)}
             placeholder={t("placeholder")}
             aria-label={t("messageLabel")}
@@ -428,7 +466,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             className={rowClass}
             data-version-row
             data-git-commit={c.hash}
-            disabled={busy}
+            disabled={loading}
             aria-current={c.hash === hash}
             key={c.hash}
             onClick={() => choose(c.hash)}
@@ -456,7 +494,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             data-git-more
             size="sm"
             variant="ghost"
-            disabled={loadingMore || busy}
+            disabled={loadingMore || loading}
             onClick={() => void loadMore()}
           >
             {t("more")}
@@ -484,7 +522,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
             data-version-row
             data-git-file={row.file}
             data-change={row.code}
-            disabled={busy}
+            disabled={loading}
             aria-current={selected === row}
             className={cn(rowClass, working && "scroll-mt-7")}
             onClick={() => {
@@ -500,7 +538,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   });
   const statusText = error
     ? ""
-    : busy
+    : loading
       ? "loading"
       : !working && entry?.hash !== hash
         ? "loading"
@@ -525,7 +563,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       title="Git"
       action={
         <IconButton aria-label={t("refresh")} data-git-refresh disabled={busy} onClick={() => void refresh()}>
-          <RefreshCw className={busy ? "animate-spin" : undefined} />
+          <RefreshCw className={loading ? "animate-spin" : undefined} />
         </IconButton>
       }
       timeline={timeline}
@@ -541,9 +579,12 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       }
       filesTitle={
         <span className="@container/changes flex min-w-0 flex-1 items-center gap-2">
-          <span className="shrink-0 @max-[180px]/changes:hidden">{t("commitFiles")}</span>
-          <span className="hidden shrink-0 @max-[180px]/changes:block">{t("shortFiles")}</span>
+          <span className="shrink-0 @max-[248px]/changes:hidden">{t("commitFiles")}</span>
+          <span className="hidden shrink-0 @max-[248px]/changes:block">{t("shortFiles")}</span>
           {repo && <BranchStatus branch={repo.branch} sync={repo.sync} />}
+          {repo && showPush && (
+            <PushButton key={repo.branch + repo.head} repo={repo} busy={busy} pushing={pushing} onPush={push} />
+          )}
         </span>
       }
       files={repo && <>{changed}</>}
@@ -628,7 +669,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           className="m-auto flex max-w-sm flex-col items-center gap-4 p-6 text-center"
         >
           <GitBranch className="text-muted-foreground size-8" />
-          <p className="text-muted-foreground leading-6">{snapshot ? t(snapshot.kind) : busy ? t("loading") : ""}</p>
+          <p className="text-muted-foreground leading-6">{snapshot ? t(snapshot.kind) : loading ? t("loading") : ""}</p>
           {snapshot?.kind === "uninitialized" && (
             <Button data-git-init size="sm" disabled={busy} onClick={() => void apply({ type: "init" })}>
               {t("init")}

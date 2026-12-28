@@ -12,6 +12,9 @@ import type {
   GitComparison,
   GitFile,
   GitLog,
+  GitPushPlan,
+  GitPushRequest,
+  GitPushResult,
   GitRestorePreview,
   GitRestoreRequest,
   GitState,
@@ -19,6 +22,7 @@ import type {
 } from "@shared/git";
 
 import { applyRestore, inspectTarget, planRestore, type RestorePlan } from "./restore";
+import { branchRefs, preparePush, pushCommit } from "./push";
 
 const run = promisify(execFile);
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
@@ -111,7 +115,7 @@ export class WorkspaceGit {
         cwd: this.root,
         encoding: "buffer",
         windowsHide: true,
-        timeout: 20000,
+        timeout: args[0] === "push" ? 120000 : 20000,
         maxBuffer,
         env: gitEnv()
       }
@@ -181,10 +185,11 @@ export class WorkspaceGit {
     return this.page(head, offset);
   }
   private async branch() {
-    return this.text(["symbolic-ref", "--short", "-q", "HEAD"]).catch((e) => {
+    const name = await this.text(["symbolic-ref", "-q", "HEAD"]).catch((e) => {
       if (e.code === 1) return "";
       throw e;
     });
+    return name.startsWith("refs/heads/") ? name.slice("refs/heads/".length) : "";
   }
   private async changes() {
     const [ref, status, index] = await Promise.all([
@@ -209,19 +214,7 @@ export class WorkspaceGit {
     if (!branch) return { state: "detached" };
     if (!head) return { state: "untracked" };
     try {
-      const [local, upstream, push, upstreamRemote, pushRemote] = (
-        await this.text([
-          "for-each-ref",
-          "--count=1",
-          "--format=%(objectname)%00%(upstream)%00%(push)%00%(upstream:remotename)%00%(push:remotename)",
-          "refs/heads/" + branch
-        ])
-      ).split("\0");
-      if (local !== head) return { state: "unknown" };
-      // A fork may push and pull from different remotes. Don't substitute the pull
-      // branch when Git cannot resolve the configured push destination.
-      if (!push && pushRemote && pushRemote !== upstreamRemote && upstream) return { state: "unknown" };
-      const target = push || upstream;
+      const { tracking: target } = await branchRefs((args) => this.text(args), head, branch);
       if (!target?.startsWith("refs/remotes/")) return { state: "untracked" };
       const remote = target.slice("refs/remotes/".length);
       const [shallow, tip] = (
@@ -270,6 +263,27 @@ export class WorkspaceGit {
     if (current !== head || (ref || current.slice(0, 8)) !== branch) return this.state();
     // A push or fetch only changes tracking data. Avoid scanning the worktree or reading the log.
     return { kind: "sync" as const, sync: await this.syncStatus(current, ref) };
+  }
+  async pushPlan(head: string, branch: string): Promise<GitPushPlan> {
+    try {
+      await this.requireRoot();
+      const [current, ref] = await Promise.all([this.head(), this.branch()]);
+      if (!current || !ref || current !== head || ref !== branch) return { status: "changed" };
+      return await preparePush((args) => this.text(args), this.root, current, ref);
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+  async push(request: GitPushRequest): Promise<GitPushResult> {
+    try {
+      const plan = await this.pushPlan(request.head, request.branch);
+      if (plan.status !== "ready") return "changed";
+      const target = plan.targets.find((entry) => entry.key === request.key);
+      if (!target) return "changed";
+      return await pushCommit((args) => this.text(args), request, target, plan.publish);
+    } catch {
+      return "failed";
+    }
   }
   // Merge commits are compared to their first parent. The root commit has an empty left side.
   private async revision(hash: string) {

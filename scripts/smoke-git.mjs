@@ -63,6 +63,8 @@ async function test(win) {
   };
   const shot = async (name) => {
     if (!process.env.ZHIYUAN_SHOTS) return;
+    // The transparent test window can lose its last rendered surface after reload.
+    web.invalidate();
     await delay(250);
     writeFileSync(path.join(process.env.ZHIYUAN_SHOTS, name + ".png"), (await web.capturePage()).toPNG());
   };
@@ -160,13 +162,50 @@ async function test(win) {
   await has("[data-git-group=commit] [data-change=A]");
   await has("[data-git-sync=untracked]");
   assert.equal(await js("document.querySelectorAll('[data-git-push]').length"), 0);
+  const openPush = () => click("[data-git-push-trigger]:enabled");
+  const closePreview = () => wait(() => js("!" + find("[data-git-push-panel]")), "push preview closed");
+  await openPush();
+  await has("[data-git-push-state=noRemote]");
+  assert.equal(await js("!!" + find("[data-git-push-confirm]")), false);
+  await press("[data-git-push-cancel]", "Escape");
+  await closePreview();
+  await checkLayout("git");
   const remote = path.join(root, "remote.git");
   git("init", "-q", "--bare", remote);
   git("remote", "add", "origin", remote);
-  git("push", "-qu", "origin", "HEAD");
+  const fork = path.join(root, "fork.git");
+  git("init", "-q", "--bare", fork);
+  git("remote", "add", "fork", fork);
+  await openPush();
+  await has("[data-git-push-select]");
+  await has("[data-git-push-confirm]:disabled");
+  await js(`(el => {
+    el.value = [...el.options].find(o => o.text === "origin").value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  })(${find("[data-git-push-select]")})`);
+  await has("[data-git-push-confirm]:enabled");
+  const upstream = "origin/" + git("branch", "--show-current").trim();
+  assert.equal(await js(find("[data-git-push-destination]") + ".textContent"), upstream);
+  assert.equal(git("ls-remote", "origin"), "");
+  await shot("git-publish");
+  await click("[data-git-push-confirm]:enabled");
   await has("[data-git-sync=tracked]");
   await has("[data-git-push=pushed]");
+  assert.equal(git("rev-parse", "--abbrev-ref", "@{upstream}").trim(), upstream);
+  assert.equal(git("rev-parse", "@{upstream}").trim(), initial);
+  assert.equal(git("ls-remote", "fork"), "");
+  assert.equal(await js("!!" + find("[data-git-push-trigger]")), false);
   assert.equal(await js(find("[data-git-sync]") + ".textContent"), "已同步");
+  await wait(
+    () =>
+      js(
+        `[...document.querySelectorAll("[data-sonner-toast]")].some(el => el.textContent.includes(${JSON.stringify("已推送到 " + upstream)}))`
+      ),
+    "publish notification"
+  );
+  if (process.env.ZHIYUAN_SHOTS) {
+    await wait(() => js("!" + find("[data-sonner-toast]")), "publish notification dismissed");
+  }
   writeFileSync(start, staged);
   git("add", "--", file);
   writeFileSync(start, working);
@@ -286,6 +325,14 @@ async function test(win) {
   await has("[data-git-restore-before]");
   await has("[data-git-restore-after]");
   await shot("git-history");
+  await openPush();
+  await has("[data-git-push-confirm]:enabled");
+  assert.equal(await js(find("[data-git-push-destination]") + ".textContent"), upstream);
+  assert.ok(await js(find("[data-git-push-panel]") + ".textContent.includes('推送 1 条提交')"));
+  await shot("git-push");
+  await click("[data-git-push-cancel]");
+  await closePreview();
+  assert.equal(git("rev-parse", "@{upstream}").trim(), initial);
   assert.equal(await js("document.querySelectorAll('[data-diff-change=\"1\"][data-highlighted]').length"), 2);
   assert.equal(await js("getComputedStyle(document.querySelector('[data-record-text] p')).whiteSpace"), "normal");
   assert.equal(await js(find("[data-record-text] p") + ".textContent"), draft);
@@ -519,11 +566,58 @@ async function test(win) {
   assert.equal(await js(find("[data-git-sync]") + ".textContent"), "Synced");
   assert.equal(await js(find("[data-git-message]") + ".value"), "Check the final draft");
   await shot("git-synced");
+  const indexBeforePush = git("write-tree");
+  git("commit", "--allow-empty", "--only", "-qm", "Ready");
+  const newest = git("rev-parse", "HEAD").trim();
+  await has("[data-git-commit='" + newest + "'] [data-git-push=pending]");
+  await openPush();
+  await has("[data-git-push-confirm]:enabled");
+  assert.ok(await js(find("[data-git-push-panel]") + ".textContent.includes('Push 1 commit')"));
+  await shot("git-push-en");
+  // Hold the receive hook until the UI checks finish, then reject the first push.
+  const hook = path.join(remote, "hooks", "pre-receive");
+  writeFileSync(
+    hook,
+    `#!/bin/sh
+i=0
+while [ ! -f release ] && [ "$i" -lt 80 ]; do
+  sleep 0.1
+  i=$((i+1))
+done
+exit 1
+`,
+    { mode: 0o755 }
+  );
+  await click("[data-git-push-confirm]:enabled");
+  await has("[data-git-push-trigger]:disabled");
+  await has("[data-git-save]:disabled");
+  await has("[data-git-message]:enabled");
+  await click("[data-git-commit='" + newest + "']:enabled");
+  await has("[data-git-commit='" + newest + "'][aria-current=true]");
+  await click("[data-git-working]:enabled");
+  await has("[data-git-file]:enabled");
+  await has("[data-git-stage]:disabled");
+  writeFileSync(path.join(remote, "release"), "");
+  await wait(
+    () =>
+      js(`[...document.querySelectorAll("[data-sonner-toast]")].some(el => el.textContent.includes("Push rejected"))`),
+    "remote rejection"
+  );
+  assert.ok(!git("ls-remote", "--heads", "origin").includes(newest));
+  await has("[data-git-commit='" + newest + "'] [data-git-push=pending]");
+  rmSync(hook);
+  await openPush();
+  await click("[data-git-push-confirm]:enabled");
+  await has("[data-git-commit='" + newest + "'] [data-git-push=pushed]");
+  assert.equal(git("rev-parse", "@{upstream}").trim(), newest);
+  assert.ok(git("ls-remote", "--heads", "origin").includes(newest));
+  assert.equal(git("write-tree"), indexBeforePush);
+  assert.equal(await js(find("[data-git-message]") + ".value"), "Check the final draft");
   await click("[data-collaboration-toggle]");
   await has("[data-new-task]");
   assert.ok(await labelsFit("#workspace-folders h2, [data-chat-tab] span"));
   console.log(
-    "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, push status across log pages, working/index/history comparisons, protected file and hunk restores, and isolated collaboration."
+    "Passed shared panels, retained drafts, global search, keyboard focus, Git entry, init, private archive exclusion, stage, unstage, commit, publish, push, push status across log pages, working/index/history comparisons, protected file and hunk restores, and isolated collaboration."
   );
 }
 function fail(error) {
