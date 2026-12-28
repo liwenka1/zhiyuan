@@ -109,6 +109,8 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const [loadingMore, setLoadingMore] = useState(false);
   const loadedHead = useRef<string | null>(null);
   const refreshId = useRef<symbol | null>(null);
+  const [refChange, setRefChange] = useState(0);
+  const checkedChange = useRef(0);
   const repo = snapshot?.kind === "repository" ? snapshot : undefined;
   const sync = repo?.sync;
   // The remote can advance without HEAD changing. Re-evaluate all retained log pages.
@@ -125,39 +127,45 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     if (active && historyOpen && historyList.current) historyList.current.scrollTop = scrollPosition.current;
   }, [active, historyOpen]);
 
-  const refresh = useCallback(async (initial = false) => {
-    const request = Symbol();
-    refreshId.current = request;
-    setBusy(true);
-    setError("");
-    try {
-      await flushAllDebouncedSaves(useNoteStore.getState);
-      if (request !== refreshId.current) return;
-      const state = unwrapIpcResult(await window.api.git.state());
-      if (request !== refreshId.current) return;
-      const sameHead = state.kind === "repository" && loadedHead.current === state.head;
-      loadedHead.current = state.kind === "repository" ? state.head : null;
-      // Refresh the working tree without dropping older commit pages on a round trip.
-      setSnapshot((prior) =>
-        sameHead && prior?.kind === "repository" && prior.commits.length > state.commits.length
-          ? { ...state, commits: prior.commits, more: prior.more }
-          : state
-      );
-      setHash((previous) => {
-        if (state.kind !== "repository") return null;
-        if (initial && !state.files.length) return state.commits[0]?.hash ?? null;
-        return sameHead || state.commits.some((c) => c.hash === previous) ? previous : null;
-      });
-    } catch {
-      if (request === refreshId.current) {
-        loadedHead.current = null;
-        setSnapshot(undefined);
-        setError("loadError");
-      }
-    } finally {
-      if (request === refreshId.current) setBusy(false);
-    }
+  const acceptState = useCallback((state: GitState, initial = false) => {
+    const sameHead = state.kind === "repository" && loadedHead.current === state.head;
+    loadedHead.current = state.kind === "repository" ? state.head : null;
+    // Refresh the working tree without dropping older commit pages on a round trip.
+    setSnapshot((prior) =>
+      sameHead && prior?.kind === "repository" && prior.commits.length > state.commits.length
+        ? { ...state, commits: prior.commits, more: prior.more }
+        : state
+    );
+    setHash((previous) => {
+      if (state.kind !== "repository") return null;
+      if (initial && !state.files.length) return state.commits[0]?.hash ?? null;
+      return sameHead || state.commits.some((c) => c.hash === previous) ? previous : null;
+    });
   }, []);
+  const refresh = useCallback(
+    async (initial = false) => {
+      const request = Symbol();
+      refreshId.current = request;
+      setBusy(true);
+      setError("");
+      try {
+        await flushAllDebouncedSaves(useNoteStore.getState);
+        if (request !== refreshId.current) return;
+        const state = unwrapIpcResult(await window.api.git.state());
+        if (request !== refreshId.current) return;
+        acceptState(state, initial);
+      } catch {
+        if (request === refreshId.current) {
+          loadedHead.current = null;
+          setSnapshot(undefined);
+          setError("loadError");
+        }
+      } finally {
+        if (request === refreshId.current) setBusy(false);
+      }
+    },
+    [acceptState]
+  );
   useEffect(() => {
     if (!active) return;
     void refresh(loadedHead.current === null);
@@ -165,6 +173,47 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       refreshId.current = null;
     };
   }, [active, refresh]);
+  const watching = active && !!repo;
+  useEffect(() => {
+    if (!watching) return;
+    const changed = () => setRefChange((version) => version + 1);
+    const unsubscribe = window.api.git.onRefsChanged(changed);
+    window.addEventListener("focus", changed);
+    return () => {
+      window.removeEventListener("focus", changed);
+      unsubscribe();
+    };
+  }, [watching]);
+  useEffect(() => {
+    // Defer during writes and paging. A tracking update never disables the editor,
+    // flushes a draft or replaces the selected file and its diff.
+    if (!active || !repo || busy || loadingMore || checkedChange.current === refChange) return;
+    let alive = true;
+    const request = refreshId.current;
+    window.api.git
+      .refreshRefs(repo.head, repo.branch)
+      .then((result) => {
+        if (!alive || refreshId.current !== request) return;
+        checkedChange.current = refChange;
+        if (!result.ok) return;
+        const state = result.value;
+        if (state.kind === "sync") {
+          setSnapshot((current) =>
+            current?.kind === "repository" && current.head === repo.head && current.branch === repo.branch
+              ? { ...current, sync: state.sync }
+              : current
+          );
+        } else {
+          acceptState(state);
+        }
+      })
+      .catch(() => {
+        // Keep the last successful view on an interrupted IPC call. Focus also rechecks refs.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [active, repo, busy, loadingMore, refChange, acceptState]);
   useEffect(() => {
     if (!active) return;
     const escape = (e: KeyboardEvent) => {
@@ -213,7 +262,11 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     setLoadingMore(true);
     try {
       const log = unwrapIpcResult(await window.api.git.log(repo.head, repo.commits.length));
-      setSnapshot((s) => (s === repo ? { ...repo, commits: [...repo.commits, ...log.commits], more: log.more } : s));
+      setSnapshot((s) =>
+        s?.kind === "repository" && s.commits === repo.commits
+          ? { ...s, commits: [...s.commits, ...log.commits], more: log.more }
+          : s
+      );
     } catch {
       setError("changed");
     } finally {

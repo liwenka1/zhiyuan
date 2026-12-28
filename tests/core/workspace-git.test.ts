@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { WorkspaceGit } from "../../apps/desktop/src/main/git/repository";
+import { watchReferences } from "../../apps/desktop/src/main/git/watch-refs";
 import { textChanges } from "../../apps/desktop/src/shared/text-changes";
 import type { GitRestoreRequest } from "../../apps/desktop/src/shared/git";
 
@@ -50,6 +51,59 @@ describe("Local repository", () => {
     git("init", "--bare", "-q", bare);
     git("remote", "add", name, bare);
   }
+  it("rechecks remote refs without scanning the worktree until the branch or HEAD changes", async () => {
+    git("commit", "--allow-empty", "-qm", "初稿");
+    addRemote("origin");
+    const { head, branch } = await status();
+    const fullRead = vi.spyOn(repo, "state");
+    git("push", "-qu", "origin", "HEAD");
+    expect(await repo.refreshRefs(head, branch)).toEqual({
+      kind: "sync",
+      sync: { state: "tracked", remote: "origin/" + branch, outgoing: [], behind: 0 }
+    });
+    expect(fullRead).not.toHaveBeenCalled();
+    git("checkout", "-qb", "other");
+    expect(await repo.refreshRefs(head, branch)).toMatchObject({ kind: "repository", head, branch: "other" });
+    git("commit", "--allow-empty", "-qm", "新提交");
+    expect(await repo.refreshRefs(head, "other")).toMatchObject({
+      kind: "repository",
+      head: git("rev-parse", "HEAD"),
+      branch: "other"
+    });
+  });
+  it("watches shared packed refs and the linked worktree HEAD, ignoring unrelated writes and disposal", async () => {
+    git("commit", "--allow-empty", "-qm", "初稿");
+    addRemote("origin");
+    const linked = path.join(root, "linked");
+    git("worktree", "add", "-q", "-b", "topic/nested", linked);
+    git("-C", linked, "push", "-qu", "origin", "HEAD");
+    git("pack-refs", "--all");
+    const worktree = new WorkspaceGit(linked);
+    const dirs = await worktree.referenceDirectories();
+    expect(dirs).toHaveLength(2);
+    const changed = vi.fn();
+    const stop = watchReferences(dirs, changed);
+    const waitForEvent = () => vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 2500 });
+    try {
+      await waitForEvent();
+      changed.mockClear();
+      write("linked/example.md", "未提交");
+      git("-C", linked, "add", "example.md");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(changed).not.toHaveBeenCalled();
+      git("update-ref", "-d", "refs/remotes/origin/topic/nested");
+      await waitForEvent();
+      changed.mockClear();
+      git("-C", linked, "checkout", "-q", "--detach");
+      await waitForEvent();
+    } finally {
+      stop();
+    }
+    changed.mockClear();
+    git("-C", linked, "checkout", "-q", "topic/nested");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(changed).not.toHaveBeenCalled();
+  }, 10000);
   it("reads local push status without counting working files or assuming a remote is available", async () => {
     expect((await status()).sync.state).toBe("untracked");
     git("commit", "--allow-empty", "-qm", "初稿");

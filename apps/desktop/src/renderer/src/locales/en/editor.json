@@ -40,7 +40,7 @@
       "detached": "Detached",
       "unknown": "Unknown",
       "unavailable": "Cannot determine push status. Check the local remote-tracking branch.",
-      "hint": "{{ahead}} ahead of {{remote}}, {{behind}} behind.\nBased on local tracking data. Refresh does not contact the remote."
+      "hint": "{{ahead}} ahead of {{remote}}, {{behind}} behind.\nUpdates automatically when local tracking data changes, without contacting the remote."
     },
     "noHistory": "No commits yet",
     "more": "Show more",

@@ -180,12 +180,15 @@ export class WorkspaceGit {
     if (!head || head !== (await this.head())) throw new Error("Branch changed");
     return this.page(head, offset);
   }
+  private async branch() {
+    return this.text(["symbolic-ref", "--short", "-q", "HEAD"]).catch((e) => {
+      if (e.code === 1) return "";
+      throw e;
+    });
+  }
   private async changes() {
     const [ref, status, index] = await Promise.all([
-      this.text(["symbolic-ref", "--short", "-q", "HEAD"]).catch((e) => {
-        if (e.code === 1) return "";
-        throw e;
-      }),
+      this.branch(),
       this.git([
         "status",
         "--porcelain=v1",
@@ -251,6 +254,22 @@ export class WorkspaceGit {
     const [{ ref, ...changes }, log] = await Promise.all([this.changes(), this.page(head, 0)]);
     const sync = await this.syncStatus(head, ref);
     return { kind, head, branch: ref || head.slice(0, 8), sync, ...changes, ...log };
+  }
+  async referenceDirectories() {
+    await this.requireRoot();
+    // A linked worktree has its own HEAD but shares branch refs with the main checkout.
+    const dirs = (await this.text(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])).split(
+      "\n"
+    );
+    if (dirs.length !== 2 || !dirs.every((dir) => path.isAbsolute(dir))) throw new Error("Invalid Git directories");
+    return [...new Set(dirs)];
+  }
+  async refreshRefs(head: string, branch: string) {
+    await this.requireRoot();
+    const [current, ref] = await Promise.all([this.head(), this.branch()]);
+    if (current !== head || (ref || current.slice(0, 8)) !== branch) return this.state();
+    // A push or fetch only changes tracking data. Avoid scanning the worktree or reading the log.
+    return { kind: "sync" as const, sync: await this.syncStatus(current, ref) };
   }
   // Merge commits are compared to their first parent. The root commit has an empty left side.
   private async revision(hash: string) {

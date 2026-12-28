@@ -164,7 +164,6 @@ async function test(win) {
   git("init", "-q", "--bare", remote);
   git("remote", "add", "origin", remote);
   git("push", "-qu", "origin", "HEAD");
-  await click("[data-git-refresh]:enabled");
   await has("[data-git-sync=tracked]");
   await has("[data-git-push=pushed]");
   assert.equal(await js(find("[data-git-sync]") + ".textContent"), "已同步");
@@ -497,7 +496,7 @@ async function test(win) {
   // Push externally after paging through history. HEAD stays put, but both pages
   // and the selected commit's status must update without losing the draft.
   for (let i = 0; i < 40; i++) git("commit", "--allow-empty", "--only", "-qm", "Review " + i);
-  await click("[data-git-refresh]:enabled");
+  await has("[data-git-commit='" + git("rev-parse", "HEAD").trim() + "']");
   await click("[data-git-more]:enabled");
   await has("[data-git-commit='" + second + "']:enabled");
   await js(find("[data-git-commit='" + second + "']") + ".scrollIntoView({block:'nearest'})");
@@ -508,9 +507,13 @@ async function test(win) {
   assert.equal(await js(find("[data-git-sync]") + ".textContent"), "41 unpushed");
   assert.ok(await labelsFit("[data-git-sync], [data-git-push], [data-git-branch]"));
   await shot("git-pending-en");
+  const scroll = await js(find("[data-git-history]") + ".scrollTop");
+  assert.ok(scroll > 0);
+  await js(find("[data-git-commit][aria-current=true]") + ".focus({preventScroll:true})");
   git("push", "-q", "origin", "HEAD");
-  await click("[data-git-refresh]:enabled");
   await has("[data-git-commit='" + second + "'][aria-current=true] [data-git-push=pushed]");
+  assert.equal(await js(find("[data-git-history]") + ".scrollTop"), scroll);
+  assert.ok(await js("document.activeElement === " + find("[data-git-commit][aria-current=true]")));
   assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "Pushed");
   assert.equal(await js("document.querySelectorAll('[data-git-push=pushed]').length"), 42);
   assert.equal(await js(find("[data-git-sync]") + ".textContent"), "Synced");

@@ -21,7 +21,15 @@ delete process.env.ZHIYUAN_SMOKE_TEST;
 if (process.platform !== "win32") process.env.SHELL = "/bin/sh";
 const workspace = path.join(root, "项目 A");
 mkdirSync(workspace);
-execFileSync("git", ["init", "-q"], { cwd: workspace });
+const git = (...args) => execFileSync("git", args, { cwd: workspace, encoding: "utf8" }).trim();
+const remote = path.join(root, "remote.git");
+git("init", "-q");
+git("config", "user.name", "Tester");
+git("config", "user.email", "test@example.invalid");
+git("config", "commit.gpgsign", "false");
+git("init", "--bare", "-q", remote);
+git("remote", "add", "origin", remote);
+git("commit", "--allow-empty", "-qm", "Initial");
 const note = path.join(workspace, "项目笔记.md");
 writeFileSync(note, "# 项目笔记\n\n这个工作区只用于验证终端。\n");
 process.argv = [process.execPath, fileURLToPath(import.meta.url), note];
@@ -136,6 +144,25 @@ async function test(win) {
   await visible();
   assert.ok(await js("document.activeElement===window.firstShell"));
   assert.ok(Math.abs((await js(term + ".clientHeight")) - resizedHeight) <= 2);
+  // Push through the real shell without changing views, returning focus or clicking Refresh.
+  await wait(q("[data-git-sync=untracked]"));
+  await run("git push -qu origin HEAD");
+  await wait(q("[data-git-push=pushed]"));
+  await run("git commit -qm Next --allow-empty");
+  await wait(q("[data-git-push=pending]"));
+  const head = git("rev-parse", "HEAD");
+  await run("git -c protocol.file.allow=never push -q || echo PUSH_FAILED");
+  await wait("window.ptyOutput.includes('\\nPUSH_FAILED\\r')");
+  await delay(450);
+  assert.notEqual(git("rev-parse", "@{upstream}"), head);
+  assert.ok(await js(q("[data-git-commit='" + head + "'] [data-git-push=pending]") + " !== null"));
+  const started = Date.now();
+  await run("git push -q");
+  await wait(q("[data-git-commit='" + head + "'] [data-git-push=pushed]"));
+  console.log("Local push and automatic status update took", Date.now() - started, "ms");
+  assert.equal(git("rev-parse", "@{upstream}"), head);
+  assert.ok(await js("document.activeElement===window.firstShell"));
+  assert.equal(await js(draft + ".value"), "未提交的草稿");
   await press("Escape", "Escape", 27);
   await wait(q("[data-workspace-mode=git]"));
   await toggle();
@@ -238,7 +265,9 @@ async function test(win) {
   await closed();
   assert.deepEqual(await js("window.rendererErrors"), []);
   web.debugger.detach();
-  console.log("Passed real shell, shared tabs, focus, files, history, Git draft, settings and shortcut recorder.");
+  console.log(
+    "Passed real shell, shared tabs, focus, files, history, automatic push status, Git draft, settings and shortcut recorder."
+  );
 }
 function fail(error) {
   console.error(error);

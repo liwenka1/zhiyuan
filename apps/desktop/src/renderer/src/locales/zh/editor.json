@@ -40,7 +40,7 @@
       "detached": "HEAD 已分离",
       "unknown": "状态未知",
       "unavailable": "无法确认推送状态，请检查远端分支的本地记录。",
-      "hint": "对比 {{remote}}，本地有 {{ahead}} 条待推送，落后 {{behind}} 条。\n仅依据本机的远端记录，刷新不会联网。"
+      "hint": "对比 {{remote}}，本地有 {{ahead}} 条待推送，落后 {{behind}} 条。\n本机的远端记录变化时自动更新，不主动联网。"
     },
     "noHistory": "还没有提交",
     "more": "显示更多",
