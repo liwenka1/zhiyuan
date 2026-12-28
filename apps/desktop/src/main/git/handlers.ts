@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { handleAppIpc } from "../security/app-ipc";
 import { getCallerWorkspaceScope } from "../security/window-context";
 import { wrapIpcHandlerWithEvent } from "../ipc/ipc-result";
-import type { GitArea, GitAction, GitPushRequest, GitRestoreRequest } from "@shared/git";
+import type { GitArea, GitAction, GitPushRequest, GitPullRequest, GitRestoreRequest } from "@shared/git";
 import { WorkspaceGit } from "./repository";
 import { watchReferences } from "./watch-refs";
 
@@ -96,6 +96,26 @@ export function registerGitHandlers() {
     wrapIpcHandlerWithEvent(async (event, request: GitRestoreRequest) =>
       (await repo(event)).git.previewRestore(request)
     )
+  );
+  handleAppIpc(
+    "git:file-status",
+    wrapIpcHandlerWithEvent(async (event) => (await repo(event)).git.fileStatus())
+  );
+  handleAppIpc(
+    "git:preview-pull",
+    wrapIpcHandlerWithEvent((event, head: string, branch: string, resumeKey?: string) =>
+      write(event, (git) => git.previewPull(head, branch, resumeKey))
+    )
+  );
+  handleAppIpc(
+    "git:compare-pull",
+    wrapIpcHandlerWithEvent(async (event, head: string, branch: string, key: string, file: string) =>
+      (await repo(event)).git.comparePull(head, branch, key, file)
+    )
+  );
+  handleAppIpc(
+    "git:pull",
+    wrapIpcHandlerWithEvent((event, request: GitPullRequest) => write(event, (git) => git.pull(request)))
   );
   handleAppIpc(
     "git:push-plan",

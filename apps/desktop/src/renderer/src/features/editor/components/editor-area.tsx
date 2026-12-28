@@ -20,6 +20,8 @@ import {
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
 import type { Note } from "@/types";
 import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
+import { useGitMarks } from "@/features/git/git-marks";
+import { FileConflict } from "@/features/git/conflict-editor";
 
 // 与 workspace.tsx 中的 NOTE_DRAG_PREFIX 保持一致，
 // 用于区分内部笔记拖拽与其他可能的 draggable。
@@ -109,13 +111,18 @@ export function EditorArea({
   );
 
   const activeFile = openNotes.find((note) => note.id === noteId);
+  const git = useGitMarks();
+  const mark = noteId && git.files.get(noteId);
+  const conflict = mark === "!" || mark === "✓";
   const attachment = activeFile && isAttachment(activeFile.id) ? activeFile : undefined;
   const editorMainContent =
     !hasNote && !content && notesToRender.length === 0 ? (
       <EmptyEditor />
     ) : (
       <>
-        {attachment &&
+        {conflict && <FileConflict file={noteId!} key={noteId} content={content} />}
+        {!conflict &&
+          attachment &&
           (workspaceFileKind(attachment.id) === "text" && !attachment.deferred ? (
             <SourceEditor
               key={attachment.filePath ?? attachment.id}
@@ -129,7 +136,7 @@ export function EditorArea({
             <AttachmentPreview key={attachment.filePath ?? attachment.id} file={attachment} fileTools={fileTools} />
           ))}
         {notesToRender
-          .filter((note) => !isAttachment(note.id))
+          .filter((note) => !isAttachment(note.id) && !(conflict && note.id === noteId))
           .map((note) => (
             <OpenNotePanels
               key={note.id}
@@ -156,7 +163,7 @@ export function EditorArea({
       {/* 路径空间不足时移到工具栏下方，工具按钮保持在右上角。 */}
       <div className="flex min-w-0 shrink-0 flex-wrap-reverse items-center justify-end">
         {activeFile && <FileBreadcrumbs id={activeFile.id} symbolRef={setSymbolSlot} />}
-        {attachment ? (
+        {conflict ? null : attachment ? (
           <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
             <div ref={setFileTools} className="flex shrink-0 items-center gap-1" />
           </FileToolbar>

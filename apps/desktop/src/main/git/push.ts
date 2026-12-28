@@ -50,15 +50,21 @@ export async function preparePush(git: Git, root: string, head: string, branch: 
   return { status: "ready", publish: refs.publish, targets };
 }
 
-function pushFailure(error: unknown): GitPushResult {
-  const { stdout, stderr } = error as { stdout?: Buffer; stderr?: Buffer };
-  const message = String(stderr ?? "");
-  if (/^!\t/m.test(String(stdout ?? "")) || /non-fast-forward|fetch first/i.test(message)) return "rejected";
+export function transferFailure(error: unknown): "auth" | "network" | "failed" {
+  const message = String((error as { stderr?: Buffer }).stderr ?? "");
   if (/authentication|permission denied|could not read (username|password)|access denied|403|401/i.test(message))
     return "auth";
   if (/could not resolve|unable to access|connection (refused|timed out)|network is unreachable/i.test(message))
     return "network";
   return "failed";
+}
+
+function pushFailure(error: unknown): GitPushResult {
+  const { stdout, stderr } = error as { stdout?: Buffer; stderr?: Buffer };
+  const output = String(stdout ?? "");
+  if (/non-fast-forward|fetch first/i.test(output + String(stderr ?? ""))) return "outdated";
+  if (/^!\t/m.test(output)) return "rejected";
+  return transferFailure(error);
 }
 
 export async function pushCommit(

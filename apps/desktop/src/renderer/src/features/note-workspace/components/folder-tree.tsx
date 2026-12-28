@@ -1,3 +1,4 @@
+import { GitMark } from "@/features/git/git-marks";
 import {
   BookOpenCheck,
   ChevronRight,
@@ -364,7 +365,10 @@ export function FolderTree({
                         label={folder.name}
                         trailing={
                           folder.noteCount !== undefined ? (
-                            <span className="text-tertiary-foreground text-xs tabular-nums">{folder.noteCount}</span>
+                            <span className="text-tertiary-foreground flex items-center gap-1.5 text-xs tabular-nums">
+                              <GitMark folder={folder.id} />
+                              {folder.noteCount}
+                            </span>
                           ) : null
                         }
                       />

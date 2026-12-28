@@ -124,7 +124,7 @@ describe("Local repository", () => {
     git("commit", "--allow-empty", "-qm", "本地");
     git("config", "remote.origin.push", "+refs/heads/" + branch + ":refs/heads/review/main");
     const request = await pushRequest("origin");
-    expect(await repo.push(request)).toBe("rejected");
+    expect(await repo.push(request)).toBe("outdated");
     expect(git("rev-parse", "HEAD")).toBe(request.head);
     expect(git("ls-remote", "--refs", "origin")).toBe(peer + "\trefs/heads/review/main");
     git("merge", "-qm", "合并", "other");
@@ -190,9 +190,11 @@ describe("Local repository", () => {
       await waitForEvent();
       changed.mockClear();
       write("linked/example.md", "未提交");
-      git("-C", linked, "add", "example.md");
       await new Promise((resolve) => setTimeout(resolve, 400));
       expect(changed).not.toHaveBeenCalled();
+      git("-C", linked, "add", "example.md");
+      await waitForEvent();
+      changed.mockClear();
       git("update-ref", "-d", "refs/remotes/origin/topic/nested");
       await waitForEvent();
       changed.mockClear();

@@ -86,7 +86,13 @@ Choose **Settings → AI collaboration → Connect Codex** in the desktop app. Z
 
 Open a repository root as your workspace and click the branch icon next to Settings. For a new folder, choose **Initialize repository** to start tracking files. This uses Git installed on your computer. Select **Uncommitted changes** to compare and stage files, unstage them, or commit the staged changes locally. Select a commit and a file to compare its contents before and after that commit.
 
-Click **Push** next to the branch name to review the destination and confirm the push. To publish a branch for the first time, click **Publish branch** and select a configured remote. Zhiyuan uses your existing Git credentials. It only pushes the current branch after confirmation and never pulls, force pushes or includes uncommitted changes.
+Click **Push** next to the branch name to review the destination and confirm the push. To publish a branch for the first time, click **Publish branch** and select a configured remote. Zhiyuan uses your existing Git credentials. It only pushes the current branch after confirmation and never force pushes or includes uncommitted changes.
+
+Click **Pull** to fetch the current branch’s upstream commits. Take care of local edits, staged changes and untracked files first. A fast-forward updates files and open editors. If both branches have new commits, review a merge preview. Canceling the preview leaves the working tree and index untouched.
+
+The file list marks additions with `A`, modifications with `M` and conflicts with `!`. Open a conflicted file and click **Resolve conflicts** to compare each block in the Git pane. Choose either side, keep both or type a resolution. A check mark indicates a resolved draft. Once all files are ready, click **Apply and stage**, review the diff and click **Commit merge**. Push separately when ready.
+
+Zhiyuan saves preview choices locally and checks the branch and files again when you reopen the workspace. For an existing terminal merge, resolve ordinary text conflicts and save and stage each file individually. Use the terminal for binary, structural or oversized conflicts.
 
 Check the counts below the branch name to see how far ahead or behind it is. Cloud icons in the history show which commits have been pushed. When `git push` or `git fetch` in a terminal or another client updates a local remote-tracking branch, Zhiyuan updates the view automatically without contacting the remote.
 

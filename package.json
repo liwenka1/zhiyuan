@@ -22,6 +22,7 @@
     "test:core": "node scripts/test-core.mjs",
     "smoke:terminal": "electron scripts/smoke-terminal.mjs",
     "smoke:git": "electron scripts/smoke-git.mjs",
+    "smoke:git-pull": "electron scripts/smoke-git-pull.mjs",
     "smoke:project": "electron scripts/smoke-project.mjs",
     "smoke:collaboration": "electron scripts/smoke-collaboration.mjs",
     "test:unit": "vitest run",

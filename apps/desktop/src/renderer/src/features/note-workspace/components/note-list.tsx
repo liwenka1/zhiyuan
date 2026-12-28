@@ -1,6 +1,7 @@
 import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
+import { GitMark, useGitMarks } from "@/features/git/git-marks";
 import { Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
 import { motion } from "motion/react";
 import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
@@ -164,6 +165,7 @@ export function NoteList({
   onSelectionChange,
   ...fileActions
 }: NoteListProps) {
+  const git = useGitMarks();
   const { t, i18n } = useTranslation("note");
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const { layout, setLayout } = useFileListLayout(workspacePath);
@@ -529,7 +531,16 @@ export function NoteList({
                               {!compact && pin}
                             </>
                           }
-                          trailing={compact && pin}
+                          trailing={
+                            git.files.has(note.id) ? (
+                              <span className="flex items-center gap-1.5">
+                                {compact && pin}
+                                <GitMark file={note.id} />
+                              </span>
+                            ) : (
+                              compact && pin
+                            )
+                          }
                           label={note.title}
                           labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
                           descriptionClassName={cn(

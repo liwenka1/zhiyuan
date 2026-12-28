@@ -15,6 +15,7 @@ type Props = {
   after: string | null;
   left?: string;
   right: string;
+  hideNavigation?: boolean;
   editable?: boolean;
   onChange?: (text: string) => void;
   initial?: string;
@@ -29,6 +30,7 @@ export function Comparison({
   after,
   left,
   right,
+  hideNavigation,
   editable,
   onChange,
   initial,
@@ -169,21 +171,25 @@ export function Comparison({
           <span className="min-w-0 flex-1 truncate" dir="auto">
             {aLabel}
           </span>
-          <span role="status" className="shrink-0 tabular-nums">
-            {position ? position + " / " : ""}
-            {t("changeCount", { count })}
-          </span>
-          <IconButton
-            data-previous-change
-            aria-label={t("previousChange")}
-            disabled={!count}
-            onClick={() => navigate(-1)}
-          >
-            <ChevronUp />
-          </IconButton>
-          <IconButton data-next-change aria-label={t("nextChange")} disabled={!count} onClick={() => navigate(1)}>
-            <ChevronDown />
-          </IconButton>
+          {!hideNavigation && (
+            <>
+              <span role="status" className="shrink-0 tabular-nums">
+                {position ? position + " / " : ""}
+                {t("changeCount", { count })}
+              </span>
+              <IconButton
+                data-previous-change
+                aria-label={t("previousChange")}
+                disabled={!count}
+                onClick={() => navigate(-1)}
+              >
+                <ChevronUp />
+              </IconButton>
+              <IconButton data-next-change aria-label={t("nextChange")} disabled={!count} onClick={() => navigate(1)}>
+                <ChevronDown />
+              </IconButton>
+            </>
+          )}
         </div>
         <div className="border-border flex min-w-0 items-center gap-2 border-l px-4">
           <span className="flex-1 truncate">{right}</span>

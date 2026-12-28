@@ -9,12 +9,22 @@ import type {
   GitPushPlan,
   GitPushRequest,
   GitPushResult,
+  GitPullPreview,
+  GitPullRequest,
+  GitPullResult,
+  GitFileStatus,
   GitRestorePreview,
   GitRestoreRequest,
   GitState,
   GitSync
 } from "@shared/git";
 export const gitApi = {
+  fileStatus: (): Promise<IpcResultDTO<GitFileStatus | null>> => ipcRenderer.invoke("git:file-status"),
+  previewPull: (head: string, branch: string, resumeKey?: string): Promise<IpcResultDTO<GitPullPreview>> =>
+    ipcRenderer.invoke("git:preview-pull", head, branch, resumeKey),
+  comparePull: (head: string, branch: string, key: string, file: string): Promise<IpcResultDTO<GitComparison>> =>
+    ipcRenderer.invoke("git:compare-pull", head, branch, key, file),
+  pull: (request: GitPullRequest): Promise<IpcResultDTO<GitPullResult>> => ipcRenderer.invoke("git:pull", request),
   state: (): Promise<IpcResultDTO<GitState>> => ipcRenderer.invoke("git:state"),
   refreshRefs: (head: string, branch: string): Promise<IpcResultDTO<GitState | { kind: "sync"; sync: GitSync }>> =>
     ipcRenderer.invoke("git:refresh-refs", head, branch),

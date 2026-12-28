@@ -420,6 +420,10 @@ function App(): React.JSX.Element | null {
         <div className="relative min-h-0 flex-1">
           {workspacePath ? (
             <NoteWorkspace
+              onOpenGit={() => {
+                useViewStore.getState().setShowFolderSidebar(true);
+                selectMode("git");
+              }}
               mainOverlay={settings}
               onOpenNote={openNote}
               onOpenImportedNote={openImportedNote}

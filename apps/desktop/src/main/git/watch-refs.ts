@@ -1,11 +1,11 @@
 import path from "node:path";
 import chokidar from "chokidar";
 
-// Follow ref renames and first pushes without watching the object database, logs or index.
+// Follow index changes, ref renames and first pushes without watching object data or logs.
 function isReference(relative: string) {
   if (relative.endsWith(".lock")) return false;
   return (
-    /^(?:HEAD|config|config\.worktree|packed-refs|reftable(?:\/tables\.list)?)?$/.test(relative) ||
+    /^(?:HEAD|MERGE_HEAD|index|config|config\.worktree|packed-refs|reftable(?:\/tables\.list)?)?$/.test(relative) ||
     /^refs(?:\/(?:heads|remotes)(?:\/.*)?)?$/.test(relative)
   );
 }

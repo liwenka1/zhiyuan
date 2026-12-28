@@ -50,6 +50,9 @@ vi.mock("@/features/note-workspace/components/folder-tree", () => ({ FolderTree:
 vi.mock("@/features/note-workspace/components/note-dialogs", () => ({ NoteDialogs: () => null }));
 vi.mock("@/features/note-workspace/components/note-list", () => ({ NoteList: noteList }));
 vi.mock("@/features/editor", () => ({ EditorArea: () => null }));
+vi.mock("@/features/git/git-activity", () => ({
+  GitActivity: ({ children }: { children: ReactNode }) => children
+}));
 
 const first = "source/first.md";
 const second = "source/second.md";
@@ -90,7 +93,15 @@ describe.each([
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
     await act(() =>
-      root.render(createElement(NoteWorkspace, { onOpenNote: () => {}, mode: "files", navigation: null, views: null }))
+      root.render(
+        createElement(NoteWorkspace, {
+          onOpenGit: () => {},
+          onOpenNote: () => {},
+          mode: "files",
+          navigation: null,
+          views: null
+        })
+      )
     );
   });
 

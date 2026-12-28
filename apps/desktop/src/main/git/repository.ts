@@ -15,6 +15,9 @@ import type {
   GitPushPlan,
   GitPushRequest,
   GitPushResult,
+  GitPullPreview,
+  GitPullRequest,
+  GitPullResult,
   GitRestorePreview,
   GitRestoreRequest,
   GitState,
@@ -23,6 +26,9 @@ import type {
 
 import { applyRestore, inspectTarget, planRestore, type RestorePlan } from "./restore";
 import { branchRefs, preparePush, pushCommit } from "./push";
+import { applyPull, planPull, type PullContext } from "./pull";
+import { conflictBlocks, resolveBlocks } from "@shared/git-conflicts";
+import { writeExistingFile } from "../file-system/guarded-write";
 
 const run = promisify(execFile);
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
@@ -115,7 +121,7 @@ export class WorkspaceGit {
         cwd: this.root,
         encoding: "buffer",
         windowsHide: true,
-        timeout: args[0] === "push" ? 120000 : 20000,
+        timeout: ["push", "fetch"].includes(args[0]) ? 120000 : 20000,
         maxBuffer,
         env: gitEnv()
       }
@@ -192,7 +198,7 @@ export class WorkspaceGit {
     return name.startsWith("refs/heads/") ? name.slice("refs/heads/".length) : "";
   }
   private async changes() {
-    const [ref, status, index] = await Promise.all([
+    const [ref, status, index, merge] = await Promise.all([
       this.branch(),
       this.git([
         "status",
@@ -203,11 +209,27 @@ export class WorkspaceGit {
         "--ignore-submodules=none",
         "--"
       ]),
-      this.git(["diff", "--cached", "--raw", "--no-abbrev", "--no-ext-diff", "--no-textconv", "-z", "--"])
+      this.git(["diff", "--cached", "--raw", "--no-abbrev", "--no-ext-diff", "--no-textconv", "-z", "--"]),
+      this.text(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).catch((e) => {
+        if (e.code === 1) return "";
+        throw e;
+      })
     ]);
     // Two branches can point to the same commit with the same staged tree.
-    const stagedKey = createHash("sha256").update(ref).update("\0").update(index).digest("hex");
-    return { ...workingFiles(status), ref, stagedKey };
+    const stagedKey = createHash("sha256")
+      .update(ref)
+      .update("\0")
+      .update(merge)
+      .update("\0")
+      .update(index)
+      .digest("hex");
+    return { ...workingFiles(status), ref, stagedKey, merging: !!merge };
+  }
+  async fileStatus() {
+    if (!(await lstat(path.join(this.root, ".git")).catch(() => null))) return null;
+    if ((await this.location()) !== "repository") return null;
+    const [{ files, stagedKey, merging, ref }, head] = await Promise.all([this.changes(), this.head()]);
+    return { files, stagedKey, merging, branch: ref, head };
   }
   // Use only local remote-tracking refs. Reading history must never fetch or prompt for credentials.
   private async syncStatus(head: string, branch: string): Promise<GitSync> {
@@ -269,9 +291,51 @@ export class WorkspaceGit {
       await this.requireRoot();
       const [current, ref] = await Promise.all([this.head(), this.branch()]);
       if (!current || !ref || current !== head || ref !== branch) return { status: "changed" };
+      const state = await this.changes();
+      if (state.merging || state.blocked) return { status: "unavailable" };
       return await preparePush((args) => this.text(args), this.root, current, ref);
     } catch {
       return { status: "unavailable" };
+    }
+  }
+  private pullContext(): PullContext {
+    return {
+      root: this.root,
+      git: this.git.bind(this),
+      text: this.text.bind(this),
+      current: async () => ({ head: await this.head(), branch: await this.branch() }),
+      validPath: validFile,
+      resolve: this.resolveConflict.bind(this)
+    };
+  }
+  async previewPull(head: string, branch: string, resumeKey?: string): Promise<GitPullPreview> {
+    try {
+      await this.requireRoot();
+      const preview = await planPull(this.pullContext(), head, branch, resumeKey === undefined);
+      if (resumeKey !== undefined && (preview.status !== "ready" || preview.key !== resumeKey))
+        return { status: "changed" };
+      return preview;
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+  async comparePull(head: string, branch: string, key: string, file: string): Promise<GitComparison> {
+    // Reproduce the preview from local refs. Never take an arbitrary tree or
+    // blob ID from the renderer, and never fetch to display a comparison.
+    if (typeof key !== "string" || !key || !validFile(file)) throw Error("Invalid comparison");
+    const plan = await this.previewPull(head, branch, key);
+    if (plan.status !== "ready" || plan.key !== key || !plan.ahead || plan.conflicts.some((c) => c.file === file))
+      throw Error("Preview changed");
+    const row = plan.files.find((row) => row.file === file);
+    if (!row) throw Error("File list changed");
+    return this.readComparison(plan.tree, head, row);
+  }
+  async pull(request: GitPullRequest): Promise<GitPullResult> {
+    try {
+      await this.requireRoot();
+      return await applyPull(this.pullContext(), request);
+    } catch {
+      return "failed";
     }
   }
   async push(request: GitPushRequest): Promise<GitPushResult> {
@@ -364,7 +428,10 @@ export class WorkspaceGit {
   }
   private async readComparison(hash: string | null, parent: string, row: GitFile): Promise<GitComparison> {
     const { area, file } = row;
-    if (row.code === "U") return { kind: "conflict" };
+    if (row.code === "U") {
+      const preview = await this.liveConflict(file).catch(() => null);
+      return preview ? { kind: "conflict", text: preview.text, worktreeKey: preview.key } : { kind: "conflict" };
+    }
     const worktreeKey = area === "working" ? await this.worktreeKey(row) : undefined;
     const blob = (tree: string, name: string) => this.git(["cat-file", "blob", tree + ":" + name], maxText);
     try {
@@ -385,6 +452,37 @@ export class WorkspaceGit {
         return { kind: "large", worktreeKey };
       return { kind: e instanceof TypeError ? "binary" : "unsupported", worktreeKey };
     }
+  }
+  private async liveConflict(file: string) {
+    if (!validFile(file)) throw Error("Invalid file");
+    const { identity } = inspectTarget(this.root, file);
+    const stages = fields(await this.git(["ls-files", "-u", "-z", "--", file]));
+    if (
+      !stages.every((s) => /^100(644|755) [a-f0-9]+ [123]\t/.test(s)) ||
+      ![2, 3].every((stage) => stages.some((s) => s.endsWith(" " + stage + "\t" + file)))
+    )
+      throw Error("Unsupported conflict");
+    const text = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(await this.disk(file));
+    if (text.includes("\0") || !conflictBlocks(text).length) throw Error("Unsupported conflict");
+    const key = createHash("sha256")
+      .update(JSON.stringify([identity, stages, text]))
+      .digest("hex");
+    return { text, key, identity, stages };
+  }
+  private async resolveConflict(file: string, expected: string, next: string) {
+    const { text, identity, stages } = await this.liveConflict(file);
+    if (text.replaceAll("\r\n", "\n") !== expected.replaceAll("\r\n", "\n") || Buffer.byteLength(next) > maxText)
+      throw Error("Conflict changed");
+    const result = text.includes("\r\n") ? next.replace(/\r?\n/g, "\r\n") : next;
+    const verify = () => {
+      if (!this.valid() || inspectTarget(this.root, file).identity !== identity) throw Error("File changed");
+    };
+    verify();
+    await writeExistingFile(path.join(this.root, file), result, text, verify);
+    const current = fields(await this.git(["ls-files", "-u", "-z", "--", file]));
+    if (JSON.stringify(stages) !== JSON.stringify(current) || !(await this.disk(file)).equals(Buffer.from(result)))
+      throw Error("File changed");
+    await this.git(["add", "--", file]);
   }
   private async restorePlan(request: GitRestoreRequest): Promise<RestorePlan> {
     const { hash, file, side, chunk } = request;
@@ -426,7 +524,7 @@ export class WorkspaceGit {
       inspectTarget(this.root, file).identity !== target.identity
     )
       throw new Error("Repository changed");
-    if (state.files.some((f) => f.file === file && f.code === "U")) return { status: "unavailable" };
+    if (state.merging || state.blocked) return { status: "unavailable" };
     // Never overwrite a new file that happens to occupy a historical path, even if ignored.
     if (current !== null && !/^100(644|755) [a-f0-9]+ 0\t/.test(index)) return { status: "unstaged" };
     let dirty = current !== null && state.files.some((f) => f.area === "working" && f.file === file);
@@ -464,12 +562,19 @@ export class WorkspaceGit {
       return;
     }
     await this.requireRoot();
-    const [head, { stagedKey, files, blocked }] = await Promise.all([this.head(), this.changes()]);
+    const [head, { stagedKey, files, blocked, merging }] = await Promise.all([this.head(), this.changes()]);
     if (action.head !== head || action.stagedKey !== stagedKey) throw new Error("Index changed");
+    if (action.type === "resolve") {
+      const live = await this.liveConflict(action.file);
+      if (live.key !== action.worktreeKey || !Array.isArray(action.choices)) throw Error("Conflict changed");
+      await this.resolveConflict(action.file, live.text, resolveBlocks(live.text, action.choices));
+      return;
+    }
     if (action.type === "commit") {
       if (
         blocked ||
-        !files.some((r) => r.area === "staged") ||
+        merging !== !!action.merging ||
+        (!merging && !files.some((r) => r.area === "staged")) ||
         typeof action.message !== "string" ||
         !action.message.trim() ||
         action.message.length > 5000 ||
@@ -482,7 +587,7 @@ export class WorkspaceGit {
     if (!["stage", "unstage"].includes(action.type)) throw new Error("Unknown action");
     const stage = action.type === "stage";
     const item = files.find((row) => row.file === action.file && row.area === (stage ? "working" : "staged"));
-    if (!item || item.code === "U") throw new Error("File changed");
+    if (merging || !item || item.code === "U") throw new Error("File changed");
     const paths = item.code === "R" && item.previous ? [item.previous, item.file] : [item.file];
     if (stage) {
       if (action.worktreeKey !== (await this.worktreeKey(item))) throw new Error("Working file changed");
