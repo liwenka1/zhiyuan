@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Box, Boxes, ChevronRight, Eye, SquareFunction, Variable } from "lucide-react";
@@ -17,7 +17,8 @@ import { editorSearchExtension, useEditorSearch } from "../hooks/use-editor-sear
 import { createCustomTheme } from "../hooks/codemirror-extensions/theme";
 import { sourceSymbol, type SourceSymbol } from "../hooks/source-symbol";
 import { SearchPanel } from "./search-panel";
-import { FileLoading, PreviewBoundary } from "./file-preview/file-unavailable";
+import { PreviewBoundary } from "./file-preview/file-unavailable";
+import SourcePreview from "./file-preview/source-preview";
 
 const symbolIcons = {
   function: { icon: Box, className: "text-(--palette-4)" },
@@ -30,8 +31,6 @@ function SymbolIcon({ kind }: { kind: SourceSymbol["kind"] }) {
   const { icon: Icon, className } = symbolIcons[kind];
   return <Icon aria-hidden className={`size-4 shrink-0 ${className}`} strokeWidth={1.6} />;
 }
-
-const SourcePreview = lazy(() => import("./file-preview/source-preview"));
 
 // 使用与其他编辑器控件一致的折叠箭头，避免浏览器自带的悬停提示。
 const sourceFolding = [
@@ -184,9 +183,7 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
         )}
       {preview && (
         <PreviewBoundary file={file}>
-          <Suspense fallback={<FileLoading />}>
-            <SourcePreview source={content} ext={ext} />
-          </Suspense>
+          <SourcePreview source={content} ext={ext} />
         </PreviewBoundary>
       )}
       <div className={preview ? "hidden" : "h-full"}>

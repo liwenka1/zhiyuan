@@ -73,6 +73,7 @@ export default function PdfReader({ data, tools, onError }: Props) {
     let width = 0;
     let frame = 0;
     let generation = 0;
+    let resetScroll = true;
     async function draw() {
       const token = ++generation;
       render?.cancel();
@@ -97,10 +98,13 @@ export default function PdfReader({ data, tools, onError }: Props) {
       const container = document.createElement("div");
       container.className = "pdf-text";
       pageBox.append(canvas, container);
-      host!.replaceChildren(pageBox);
       render = sheet.render({ canvas, viewport, transform: [dpr, 0, 0, dpr, 0, 0] });
       await render.promise;
       if (disposed || token !== generation) return;
+      // Keep the current page visible while a new page or zoom level is rendering.
+      host!.replaceChildren(pageBox);
+      if (resetScroll) host!.scrollTop = 0;
+      resetScroll = false;
       canvas.dataset.pdfPage = String(page);
       layer = new TextLayer({ container, viewport, textContentSource: sheet.streamTextContent() });
       await layer.render().catch(() => {
@@ -120,7 +124,6 @@ export default function PdfReader({ data, tools, onError }: Props) {
         });
       });
     });
-    host.scrollTop = 0;
     observer.observe(host);
     return () => {
       disposed = true;

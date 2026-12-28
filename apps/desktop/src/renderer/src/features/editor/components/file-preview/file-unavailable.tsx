@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Note } from "@/types";
 import { FileQuestion, AppWindow } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DelayedProgress } from "@/components/ui/delayed-progress";
 import { chooseApplication } from "@/lib/open-workspace-file";
 
 // A failed chunk load or malformed source must not unmount other open drafts.
@@ -50,9 +51,5 @@ export function FileUnavailable({ file, failed = false }: { file: Note; failed?:
 
 export function FileLoading() {
   const { t } = useTranslation("note");
-  return (
-    <div role="status" className="text-muted-foreground m-auto text-sm">
-      {t("fileView.loading")}
-    </div>
-  );
+  return <DelayedProgress label={t("fileView.loading")} className="m-auto" />;
 }

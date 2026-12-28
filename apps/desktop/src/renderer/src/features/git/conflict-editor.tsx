@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import type { GitComparison, GitPullPlan } from "@shared/git";
-import { unwrapIpcResult } from "@/lib/ipc-utils";
+import { useMemo, useState } from "react";
+import type { GitComparison } from "@shared/git";
+import { useGitComparison } from "./use-git-comparison";
+import { PreviewPane } from "../versions/preview-pane";
 import { ChangeFile, rowClass } from "../versions/columns";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight } from "lucide-react";
@@ -301,25 +302,9 @@ export function MergeFiles({ selected, select }: { selected: string; select: (fi
   );
 }
 
-function AutomaticChange({ plan, file }: { plan: GitPullPlan; file: string }) {
+function AutomaticChange({ diff }: { diff?: GitComparison }) {
   const { t } = useTranslation("editor", { keyPrefix: "git" });
-  const [diff, setDiff] = useState<GitComparison | "changed">();
-  useEffect(() => {
-    let live = true;
-    window.api.git
-      .comparePull(plan.head, plan.branch, plan.key, file)
-      .then(unwrapIpcResult)
-      .then((data) => {
-        if (live) setDiff(data);
-      })
-      .catch(() => {
-        if (live) setDiff("changed");
-      });
-    return () => {
-      live = false;
-    };
-  }, [plan, file]);
-  if (diff && diff !== "changed" && diff.kind === "text")
+  if (diff?.kind === "text")
     return (
       <Comparison
         before={diff.before}
@@ -328,11 +313,7 @@ function AutomaticChange({ plan, file }: { plan: GitPullPlan; file: string }) {
         right={diff.after === null ? t("deleted") : t("pull.result")}
       />
     );
-  return (
-    <div className="text-muted-foreground m-auto p-6 text-center text-sm">
-      {t(diff === "changed" ? "pull.changed" : (diff?.kind ?? "loading"))}
-    </div>
-  );
+  return <div className="text-muted-foreground m-auto p-6 text-center text-sm">{t(diff?.kind ?? "pull.changed")}</div>;
 }
 
 export function MergeReview({
@@ -350,41 +331,45 @@ export function MergeReview({
 }) {
   const { t } = useTranslation("editor", { keyPrefix: "git.pull" });
   const { pending, save } = useGitActivity();
+  const current = pending?.plan.conflicts.find((c) => c.file === selected);
+  const row = current ? undefined : pending?.plan.files.find((f) => f.file === selected);
+  const preview = useGitComparison({ row, plan: pending?.plan });
   if (!pending) return null;
   const { plan, drafts } = pending;
-  const current = plan.conflicts.find((c) => c.file === selected);
   const next = plan.conflicts.find((c) => !drafts.get(c.file)?.done);
   return (
     <article data-merge-review className="flex min-h-0 flex-1 flex-col">
-      <div className={bar}>
-        {selected ? <ChangeHeading key={selected} file={selected} /> : <strong>{t("merge")}</strong>}
-        <span className="text-muted-foreground ml-auto min-w-0 truncate" title={plan.upstream}>
-          {plan.upstream}
-        </span>
-      </div>
-      <div className={bar + " " + warning}>{t("diverged", { ahead: plan.ahead, behind: plan.behind })}</div>
-      {current ? (
-        <ConflictEditor
-          key={current.file}
-          text={current.text}
-          busy={busy}
-          draft={drafts.get(current.file)}
-          update={(value) => {
-            const changed = new Map(drafts).set(current.file, value);
-            save({ plan, drafts: changed });
-            if (value.done) {
-              const next = plan.conflicts.find((c) => !changed.get(c.file)?.done);
-              if (next) select(next.file);
-            }
-          }}
-        />
-      ) : selected ? (
-        <AutomaticChange key={plan.key + selected} plan={plan} file={selected} />
-      ) : (
-        <div className="text-muted-foreground m-auto max-w-lg p-6 text-center text-sm leading-relaxed">
-          {t("cleanMerge", { branch: plan.branch, upstream: plan.upstream })}
+      <PreviewPane pending={preview.pending} key={plan.key}>
+        <div className={bar}>
+          {selected ? <ChangeHeading key={selected} file={selected} /> : <strong>{t("merge")}</strong>}
+          <span className="text-muted-foreground ml-auto min-w-0 truncate" title={plan.upstream}>
+            {plan.upstream}
+          </span>
         </div>
-      )}
+        <div className={bar + " " + warning}>{t("diverged", { ahead: plan.ahead, behind: plan.behind })}</div>
+        {current ? (
+          <ConflictEditor
+            key={current.file}
+            text={current.text}
+            busy={busy}
+            draft={drafts.get(current.file)}
+            update={(value) => {
+              const changed = new Map(drafts).set(current.file, value);
+              save({ plan, drafts: changed });
+              if (value.done) {
+                const next = plan.conflicts.find((c) => !changed.get(c.file)?.done);
+                if (next) select(next.file);
+              }
+            }}
+          />
+        ) : selected ? (
+          <AutomaticChange key={selected} diff={preview.view} />
+        ) : (
+          <div className="text-muted-foreground m-auto max-w-lg p-6 text-center text-sm leading-relaxed">
+            {t("cleanMerge", { branch: plan.branch, upstream: plan.upstream })}
+          </div>
+        )}
+      </PreviewPane>
       <footer className="border-divider flex flex-wrap items-center justify-end gap-2 border-t p-3">
         <Button data-merge-cancel variant="outline" size="sm" disabled={busy} onClick={cancel}>
           {t("cancel")}

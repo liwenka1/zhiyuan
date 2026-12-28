@@ -18,15 +18,7 @@ import {
   Plus,
   RefreshCw
 } from "lucide-react";
-import type {
-  GitAction,
-  GitCommitDetails,
-  GitComparison,
-  GitFile,
-  GitPushRequest,
-  GitState,
-  GitSync
-} from "@shared/git";
+import type { GitAction, GitCommitDetails, GitFile, GitPushRequest, GitState, GitSync } from "@shared/git";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
@@ -38,8 +30,11 @@ import { PushButton } from "./push-button";
 import { useGitActivity, type Resolution } from "./git-activity";
 import { ConflictEditor, MergeFiles, MergeReview } from "./conflict-editor";
 import { usePull } from "./use-pull";
+import { useGitComparison } from "./use-git-comparison";
+import { DelayedProgress } from "@/components/ui/delayed-progress";
 import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { Comparison } from "../versions/comparison";
+import { PreviewPane, RetainedContent } from "../versions/preview-pane";
 import { ChangeHeading, RecordSummary } from "../versions/record-summary";
 import { activeClass, ChangeFile, rowClass, VersionColumns } from "../versions/columns";
 
@@ -119,7 +114,6 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const cancelRestore = useRef<HTMLButtonElement>(null);
   const scrollPosition = useRef(0);
   const [key, setKey] = useState("");
-  const [comparison, setComparison] = useState<{ file: GitFile; diff: GitComparison }>();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -142,7 +136,6 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const commit = hash ? repo?.commits.find((c) => c.hash === hash) : undefined;
   const files = working ? (repo?.files ?? noFiles) : entry?.hash === hash ? entry.files : noFiles;
   const selected = files.find((file) => keyOf(file) === key) ?? files[0];
-  const view = selected && comparison?.file === selected ? comparison.diff : undefined;
   const staged = repo?.files.filter((r) => r.area === "staged").length ?? 0;
   const count = new Set(repo?.files.map((r) => r.file)).size;
 
@@ -200,10 +193,15 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     setHash(null);
     setKey("");
     setComposerOpen(true);
-    setComparison(undefined);
   });
   const busy = loading || pushing || pull.pulling;
   const reviewing = !!repo && pull.review;
+  const { view, pending, failed } = useGitComparison({
+    row: active && !reviewing ? selected : undefined,
+    hash,
+    status: git.status
+  });
+  const waitingForEntry = !reviewing && !!hash && entry?.hash !== hash && !error;
   const pendingKey = git.pending?.plan.key;
   const lastTarget = useRef<typeof git.target>(undefined);
   const { setReview, select } = pull;
@@ -224,7 +222,6 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     } else {
       setHash(null);
       setKey("working:" + file);
-      setComparison(undefined);
     }
   }, [git.target, pendingKey, select, setReview]);
   useEffect(() => {
@@ -280,7 +277,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
         document.querySelector("[data-git-push-panel]")
       )
         return;
-      if (cancelRestore.current) cancelRestore.current.click();
+      if (cancelRestore.current && !cancelRestore.current.closest("[inert]")) cancelRestore.current.click();
       else onBack();
     };
     window.addEventListener("keydown", escape);
@@ -302,22 +299,6 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       alive = false;
     };
   }, [active, hash, entry?.hash, repo?.files]);
-  useEffect(() => {
-    if (!active || !selected || comparison?.file === selected) return;
-    let alive = true;
-    window.api.git
-      .compare(hash, selected.area, selected.file)
-      .then(unwrapIpcResult)
-      .then((diff) => {
-        if (alive) setComparison({ file: selected, diff });
-      })
-      .catch(() => {
-        if (alive) setError("changed");
-      });
-    return () => {
-      alive = false;
-    };
-  }, [active, hash, selected, comparison?.file]);
   if (!active) return null;
   async function loadMore() {
     if (loadingMore || !repo) return;
@@ -341,7 +322,6 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     setHash(next);
     setKey("");
     setError("");
-    setComparison(undefined);
   }
   async function apply(action: GitAction) {
     if (busy || git.pending) return false;
@@ -618,17 +598,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       </section>
     );
   });
-  const statusText = error
-    ? ""
-    : loading
-      ? "loading"
-      : !working && entry?.hash !== hash
-        ? "loading"
-        : working
-          ? repo?.merging
-            ? "pull.staged"
-            : "clean"
-          : "emptyCommit";
+  const statusText = working ? (repo?.merging ? "pull.staged" : "clean") : "emptyCommit";
   const left = selected?.area === "working" ? t("index") : selected?.area === "staged" ? t("previous") : t("before");
   const right = selected?.area === "working" ? t("disk") : selected?.area === "staged" ? t("index") : t("after");
   const revision = hash && (
@@ -652,15 +622,15 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       }
       timeline={timeline}
       record={
-        !reviewing &&
-        commit &&
-        entry?.hash === hash && (
-          <RecordSummary
-            key={commit.hash}
-            text={entry.message || commit.subject || commit.hash.slice(0, 8)}
-            detail={commit.author + " · " + new Date(commit.time).toLocaleString(i18n.language)}
-          />
-        )
+        <RetainedContent pending={waitingForEntry}>
+          {!reviewing && commit && entry?.hash === hash && (
+            <RecordSummary
+              key={commit.hash}
+              text={entry.message || commit.subject || commit.hash.slice(0, 8)}
+              detail={commit.author + " · " + new Date(commit.time).toLocaleString(i18n.language)}
+            />
+          )}
+        </RetainedContent>
       }
       filesTitle={
         <span className="@container/changes flex min-w-0 flex-1 items-center gap-2">
@@ -710,7 +680,13 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           )}
         </span>
       }
-      files={reviewing ? <MergeFiles selected={mergeFile} select={pull.select} /> : repo && <>{changed}</>}
+      files={
+        reviewing ? (
+          <MergeFiles selected={mergeFile} select={pull.select} />
+        ) : (
+          repo && <RetainedContent pending={waitingForEntry}>{changed}</RetainedContent>
+        )
+      }
     >
       {!busy && git.suspended && (
         <div
@@ -741,9 +717,9 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           </IconButton>
         </div>
       )}
-      {error && (
+      {(error || failed) && (
         <p role="alert" className="bg-destructive/5 text-destructive px-4 py-2 text-xs">
-          {t(error)}
+          {t(error || "changed")}
         </p>
       )}
       {reviewing && git.pending ? (
@@ -755,7 +731,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           cancel={pull.cancel}
         />
       ) : repo ? (
-        <article className="flex min-h-0 min-w-0 flex-1 flex-col" data-git-detail={selected?.file}>
+        <PreviewPane pending={pending || waitingForEntry} data-git-detail={view && selected?.file}>
           {selected ? (
             <>
               <header className="border-divider flex min-h-12 shrink-0 items-center gap-2 border-b px-4 py-2">
@@ -827,27 +803,31 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
                   left={left}
                   right={view.after === null ? t("deleted") : right}
                 />
-              ) : (
-                <div data-git-preview={view?.kind} className="text-muted-foreground m-auto max-w-md p-6 text-center">
-                  {!view && error ? null : t(view?.kind ?? "loading")}
+              ) : view ? (
+                <div data-git-preview={view.kind} className="text-muted-foreground m-auto max-w-md p-6 text-center">
+                  {t(view.kind)}
                 </div>
-              )}
+              ) : null}
             </>
-          ) : (
+          ) : !error ? (
             <div className="text-muted-foreground m-auto flex flex-col items-center gap-3 p-6 text-center">
               {statusText === "clean" ? <CheckCircle2 className="size-7" /> : <GitBranch className="size-7" />}
-              {statusText && t(statusText)}
+              {t(statusText)}
               {statusText === "emptyCommit" && revision}
             </div>
-          )}
-        </article>
+          ) : null}
+        </PreviewPane>
       ) : (
         <div
           data-git-state={snapshot?.kind}
           className="m-auto flex max-w-sm flex-col items-center gap-4 p-6 text-center"
         >
-          <GitBranch className="text-muted-foreground size-8" />
-          <p className="text-muted-foreground leading-6">{snapshot ? t(snapshot.kind) : loading ? t("loading") : ""}</p>
+          {snapshot && <GitBranch className="text-muted-foreground size-8" />}
+          {snapshot ? (
+            <p className="text-muted-foreground leading-6">{t(snapshot.kind)}</p>
+          ) : (
+            loading && <DelayedProgress label={t("loading")} />
+          )}
           {snapshot?.kind === "uninitialized" && (
             <Button data-git-init size="sm" disabled={busy} onClick={() => void apply({ type: "init" })}>
               {t("init")}

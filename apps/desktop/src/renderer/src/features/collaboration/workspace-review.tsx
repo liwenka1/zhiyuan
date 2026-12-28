@@ -30,6 +30,7 @@ import { ConversationPanel } from "./conversation-panel";
 import { useLocalDay } from "../note-workspace/hooks/use-local-day";
 import { createFileDateFormatter } from "../note-workspace/lib/file-date";
 import { Comparison } from "../versions/comparison";
+import { PreviewPane } from "../versions/preview-pane";
 import { ChangeHeading, RecordSummary } from "../versions/record-summary";
 import { rowClass, activeClass, ChangeFile, VersionColumns } from "../versions/columns";
 
@@ -288,7 +289,8 @@ export function ReviewWorkspace(props: Props) {
     if (pending) setConfirm(null);
     return null;
   }
-  const waitingForDetail = !item && !version && (showChats ? fetching : !session && (fetching || !!selected));
+  const waitingForDetail =
+    !item && !version && (showChats ? fetching : !!selected || !!active || (!session && fetching));
   const noMatches = !!query && !fetching && (showChats ? !archives.length : !selected && !session);
   const resultName = answer
     ? t("reply")
@@ -603,7 +605,7 @@ export function ReviewWorkspace(props: Props) {
                   type="button"
                   key={row.file}
                   className={rowClass}
-                  aria-current={!previewChat && (item || version) && row.file === file ? true : undefined}
+                  aria-current={!previewChat && row.file === (selected?.file ?? chosen?.file) ? true : undefined}
                   data-proposal={row.live ? row.id : undefined}
                   data-revision={!row.live ? row.id : undefined}
                   data-state={row.state}
@@ -622,8 +624,9 @@ export function ReviewWorkspace(props: Props) {
         </>
       }
     >
-      <article
-        className="flex min-h-0 min-w-0 flex-1 flex-col"
+      <PreviewPane
+        key={previewChat ? "chat" : "files"}
+        pending={waitingForDetail && !previewChat && !error && !loadError}
         data-result={item?.id}
         data-history-detail={version?.id}
       >
@@ -847,7 +850,7 @@ export function ReviewWorkspace(props: Props) {
             )}
           </div>
         )}
-      </article>
+      </PreviewPane>
     </VersionColumns>
   );
 }

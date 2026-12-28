@@ -191,7 +191,7 @@ async function test(win) {
   await has("[data-merge-file='" + note + "'][aria-current=true]");
   await click("[data-use-local]:enabled");
   await click("[data-merge-automatic='" + file + "']");
-  await has("[data-merge-review] [data-comparison]");
+  await has("[data-merge-review] [aria-busy=false] [data-comparison]");
   assert.ok(await js(find("[data-merge-review] [data-comparison]") + ".textContent.includes('复核')"));
   await click("[data-merge-file='" + note + "']");
   git("switch", "-qc", "same-commit");

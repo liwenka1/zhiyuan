@@ -302,6 +302,13 @@ async function exercise(win) {
     await wait(
       `${query("[data-file-stem]")}.clientWidth > 0 && ${query("[data-file-name]")}.getBoundingClientRect().right <= ${nav}.getBoundingClientRect().right`
     );
+    await evaluate(`{
+      window.blankPage = false;
+      window.watchPage = new MutationObserver(() => {
+        if (!document.querySelector("[data-pdf-reader] canvas[data-pdf-page]")) window.blankPage = true;
+      });
+      window.watchPage.observe(document.querySelector("[data-pdf-reader]"), { childList: true });
+    }`);
     await click('button[aria-label="下一页"]');
     await wait(`${query(".pdf-text")}?.textContent.includes("Second page")`);
     await evaluate(nav + '.parentElement.style.removeProperty("width")');
@@ -309,6 +316,7 @@ async function exercise(win) {
     const width = await evaluate(query("[data-pdf-page]") + ".width");
     await click('button[aria-label="放大"]');
     await wait(query("[data-pdf-page]") + "?.width>" + width);
+    assert.equal(await evaluate("window.watchPage.disconnect(); window.blankPage"), false);
 
     for (const ext of ["xml", "yaml", "yml"]) {
       await open("plain." + ext);

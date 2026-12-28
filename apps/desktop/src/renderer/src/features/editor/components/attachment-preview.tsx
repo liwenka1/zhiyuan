@@ -1,12 +1,11 @@
-import { useState, lazy, Suspense } from "react";
-import { FileLoading, FileUnavailable, PreviewBoundary } from "./file-preview/file-unavailable";
+import { useState } from "react";
+import { FileUnavailable, PreviewBoundary } from "./file-preview/file-unavailable";
+import DocumentPreview from "./file-preview/document-preview";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { workspaceMediaUrl } from "@/lib/local-resource";
 import { useViewStore } from "@/stores";
 import type { Note } from "@/types";
 import { ImagePreview } from "./image-preview";
-
-const DocumentPreview = lazy(() => import("./file-preview/document-preview"));
 
 function restoreVolume(media: HTMLMediaElement | null) {
   if (!media) return;
@@ -36,9 +35,7 @@ export function AttachmentPreview({ file, fileTools }: { file: Note; fileTools?:
     >
       {kind === "document" ? (
         <PreviewBoundary key={file.updatedAt} file={file}>
-          <Suspense fallback={<FileLoading />}>
-            <DocumentPreview file={file} tools={fileTools} />
-          </Suspense>
+          <DocumentPreview file={file} tools={fileTools} />
         </PreviewBoundary>
       ) : kind === "archive" || kind === "text" || !kind ? (
         <FileUnavailable file={file} failed={!!file.unavailable} />

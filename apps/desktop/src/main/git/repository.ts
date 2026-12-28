@@ -197,18 +197,21 @@ export class WorkspaceGit {
     });
     return name.startsWith("refs/heads/") ? name.slice("refs/heads/".length) : "";
   }
+  private status() {
+    return this.git([
+      "status",
+      "--porcelain=v1",
+      "--renames",
+      "-z",
+      "--untracked-files=all",
+      "--ignore-submodules=none",
+      "--"
+    ]);
+  }
   private async changes() {
     const [ref, status, index, merge] = await Promise.all([
       this.branch(),
-      this.git([
-        "status",
-        "--porcelain=v1",
-        "--renames",
-        "-z",
-        "--untracked-files=all",
-        "--ignore-submodules=none",
-        "--"
-      ]),
+      this.status(),
       this.git(["diff", "--cached", "--raw", "--no-abbrev", "--no-ext-diff", "--no-textconv", "-z", "--"]),
       this.text(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).catch((e) => {
         if (e.code === 1) return "";
@@ -421,7 +424,9 @@ export class WorkspaceGit {
     if (!validFile(file) || (hash === null ? !["staged", "working"].includes(area) : area !== "commit"))
       throw new Error("Invalid comparison");
     await this.requireRoot();
-    const source = hash === null ? { files: (await this.changes()).files, parent: "HEAD" } : await this.revision(hash);
+    // A preview needs the file pair only. Writes still check the full index and branch in change().
+    const source =
+      hash === null ? { files: workingFiles(await this.status()).files, parent: "HEAD" } : await this.revision(hash);
     const row = source.files.find((r) => r.file === file && r.area === area);
     if (!row) throw new Error("File list changed");
     return this.readComparison(hash, source.parent, row);

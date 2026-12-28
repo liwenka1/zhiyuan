@@ -3,6 +3,7 @@ import { ExternalLink, GitFork, RefreshCw, Star, Trash2, MessageSquareText } fro
 import { useTranslation } from "react-i18next";
 import type { Conversation, ConversationAction } from "@shared/collaboration";
 import { Button, IconButton } from "@/components/ui/button";
+import { DelayedProgress } from "@/components/ui/delayed-progress";
 import { cn } from "@/lib/utils";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
 import { toast } from "sonner";
@@ -123,11 +124,7 @@ export function ConversationPanel({
             {t("chat.loadFailed")}
           </p>
         )}
-        {!loaded && busy && (
-          <p role="status" className="text-muted-foreground text-sm">
-            {t("chat.loading")}
-          </p>
-        )}
+        {!loaded && busy && <DelayedProgress label={t("chat.loading")} />}
         {record && !hasSnapshot && <p className="text-muted-foreground text-sm">{t("chat.empty")}</p>}
         {record?.messages.map((line, i) => {
           const start = line.target && !record.messages[i - 1]?.target;

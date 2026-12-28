@@ -216,7 +216,7 @@ async function test(win) {
   await click("[data-git-group=staged] [data-change=M]");
   await has("[data-git-stage=staged]:enabled");
   const text = async (col) => {
-    const selector = "[data-diff-side=" + col + "]";
+    const selector = "[data-git-detail] [data-diff-side=" + col + "]";
     await has(selector);
     return js(find(selector) + ".textContent");
   };
@@ -225,14 +225,24 @@ async function test(win) {
   assert.equal(await js(find("[data-git-working]") + ".lastElementChild.textContent"), "2");
   await shot("git-working");
   const selectedRow = "[data-git-file][aria-current=true]";
+  // Catch even a one-frame replacement of a file with an empty/loading panel.
+  await js(`{
+    window.missingDiff = false;
+    window.watchDiff = new MutationObserver(() => {
+      if (!document.querySelector("[data-comparison], [data-single-result]")) window.missingDiff = true;
+    });
+    window.watchDiff.observe(document.body, { childList: true, subtree: true });
+  }`);
   await press(selectedRow, "ArrowDown");
   await has("[data-git-group=working] [data-change=M][aria-current=true]");
   assert.equal(await text("after"), working);
   await press(selectedRow, "End");
   await has("[data-git-group=working] [data-change=A][aria-current=true]");
+  await has("[data-git-detail='素材/摘录.md'] [data-single-result]");
   await press(selectedRow, "Home");
   await has("[data-git-group=staged] [data-change=M][aria-current=true]");
   assert.equal(await text("after"), staged);
+  assert.equal(await js("window.watchDiff.disconnect(); window.missingDiff"), false);
   const draft = "调整访谈范围和初稿日期\n\n核对走访计划。\n\n" + "long-unbroken-text".repeat(120) + "\n收尾。";
   const inputHeight = () => js(find("[data-git-message]") + ".clientHeight");
   const initialHeight = await inputHeight();
@@ -304,13 +314,23 @@ async function test(win) {
   assert.equal(readFileSync(start, "utf8"), latest);
   await click("[data-git-commit='" + initial + "']");
   await has("[data-git-group=commit] [data-change=A]");
+  await has("[data-git-detail] [data-single-result]");
   assert.equal(await js(find("[data-record-text] p") + ".textContent"), "记录本周写作计划");
   assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "已推送");
+  await js(`{
+    window.emptyRevision = false;
+    window.watchRevision = new MutationObserver(() => {
+      if (!document.querySelector("[data-git-file]") || !document.querySelector("[data-record-summary]") ||
+          !document.querySelector("[data-single-result], [data-comparison]")) window.emptyRevision = true;
+    });
+    window.watchRevision.observe(document.body, { childList: true, subtree: true });
+  }`);
   await press("[data-git-commit][aria-current=true]", "ArrowUp");
   await has("[data-git-commit='" + second + "'][aria-current=true]");
   await has("[data-git-group=commit] [data-change=M]");
+  await has("[data-git-detail] [data-diff-side=after]");
+  assert.equal(await js("window.watchRevision.disconnect(); window.emptyRevision"), false);
   assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "未推送");
-  await has("[data-comparison] [data-diff-side=after]");
   assert.equal(await text("before"), before);
   assert.equal(await text("after"), staged);
   assert.equal(await js("document.querySelectorAll('[data-git-file]').length"), 1);
@@ -491,6 +511,7 @@ async function test(win) {
   await click("[data-git-toggle]");
   await click("[data-git-working]:enabled");
   await click("[data-git-file='" + nested.join("/") + "']:enabled");
+  await has("[data-git-detail='" + nested.join("/") + "']");
   await click("[data-path-toggle]");
   await has("[data-path-toggle][aria-expanded=true]");
   const pathLabel = find("[data-change-path]");

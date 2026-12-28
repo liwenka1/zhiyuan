@@ -1,13 +1,14 @@
-import { lazy, Suspense, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { extension } from "@shared/workspace-files";
 import { fileIpc } from "@/ipc";
 import type { Note } from "@/types";
 import { FileLoading, FileUnavailable } from "./file-unavailable";
+import { ParsedPreview } from "./parsed-preview";
 
-const ParsedPreview = lazy(() => import("./parsed-preview").then((module) => ({ default: module.ParsedPreview })));
-const PdfReader = lazy(() => import("./pdf-reader"));
+type DocumentSource = { data: Uint8Array; PdfReader?: typeof import("./pdf-reader").default };
+
 export default function DocumentPreview({ file, tools }: { file: Note; tools?: HTMLElement | null }) {
-  const [data, setData] = useState<Uint8Array>();
+  const [source, setSource] = useState<DocumentSource>();
   const [failed, setFailed] = useState(false);
   const pdf = extension(file.id) === "pdf";
   useEffect(() => {
@@ -15,8 +16,9 @@ export default function DocumentPreview({ file, tools }: { file: Note; tools?: H
     let active = true;
     async function read(path: string) {
       try {
-        const result = await fileIpc.readPreview(path);
-        if (active) setData(result);
+        // Start the disk read immediately, in parallel with the on-demand PDF engine.
+        const [data, reader] = await Promise.all([fileIpc.readPreview(path), pdf ? import("./pdf-reader") : undefined]);
+        if (active) setSource({ data, PdfReader: reader?.default });
       } catch {
         if (active) setFailed(true);
       }
@@ -25,16 +27,13 @@ export default function DocumentPreview({ file, tools }: { file: Note; tools?: H
     return () => {
       active = false;
     };
-  }, [file.filePath]);
+  }, [file.filePath, pdf]);
   if (!file.filePath || failed) return <FileUnavailable file={file} failed={failed} />;
-  if (!data) return <FileLoading />;
-  return (
-    <Suspense fallback={<FileLoading />}>
-      {pdf ? (
-        <PdfReader data={data} tools={tools} onError={setFailed} />
-      ) : (
-        <ParsedPreview file={file} ext={extension(file.id)} source={data} tools={tools} />
-      )}
-    </Suspense>
+  if (!source) return <FileLoading />;
+  const { data, PdfReader } = source;
+  return PdfReader ? (
+    <PdfReader data={data} tools={tools} onError={setFailed} />
+  ) : (
+    <ParsedPreview file={file} ext={extension(file.id)} source={data} tools={tools} />
   );
 }

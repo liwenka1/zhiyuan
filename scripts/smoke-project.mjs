@@ -271,8 +271,9 @@ async function exercise(win) {
   );
   await click("[data-chat-tab=false]");
   await click("[data-history-task]");
-  await click("[data-revision='" + updated.find((r) => r.file === "main.ts").id + "']");
-  await has("[data-restore-before]");
+  const revisionId = updated.find((r) => r.file === "main.ts").id;
+  await click("[data-revision='" + revisionId + "']");
+  await has("[data-history-detail='" + revisionId + "'] [data-restore-before]");
   await js('window.api.theme.set("light")');
   await shot("project-diff");
   await click("[data-restore-before]");

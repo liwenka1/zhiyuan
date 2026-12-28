@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DelayedProgress } from "@/components/ui/delayed-progress";
 
 interface ExportPreviewProps {
   previewDoc: string;
@@ -105,9 +106,7 @@ export function ExportPreview({ previewDoc, isRendering, isActive }: ExportPrevi
           />
         ) : null}
         {isActive && (isRendering || (previewDoc && !isReady)) && (
-          <div className="bg-background/80 text-muted-foreground absolute inset-0 flex items-center justify-center text-xs">
-            {t("toolbar.exportPreviewOpening")}
-          </div>
+          <DelayedProgress edge label={t("toolbar.exportPreviewOpening")} />
         )}
       </div>
     </div>
