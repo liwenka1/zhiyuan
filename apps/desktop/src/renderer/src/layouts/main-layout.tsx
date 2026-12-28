@@ -51,6 +51,7 @@ export function MainLayout({
 
   // 标记是否是编程触发的变化（用于区分拖拽和按钮点击）
   const isProgrammaticRef = useRef(false);
+  const previousSidebarVisibility = useRef(showFolderSidebar);
 
   // 设置过渡动画
   const enableTransitions = () => {
@@ -74,7 +75,9 @@ export function MainLayout({
 
     // 标记为编程触发，启用动画
     isProgrammaticRef.current = true;
-    enableTransitions();
+    // 首次布局直接使用各栏的默认宽度，避免从等宽状态开始的动画卡在后台窗口。
+    if (previousSidebarVisibility.current !== showFolderSidebar) enableTransitions();
+    previousSidebarVisibility.current = showFolderSidebar;
 
     if (showFolderSidebar) {
       folderPanel.expand();
