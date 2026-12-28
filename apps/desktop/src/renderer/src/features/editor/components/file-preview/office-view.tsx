@@ -6,6 +6,7 @@ import type { Note } from "@/types";
 import { staticDocument } from "./safe-html";
 import { PageControls } from "./page-controls";
 import { FileUnavailable } from "./file-unavailable";
+import { usePreviewReady } from "./preview-transition";
 
 function pagesFor(html: string, ext: string) {
   if (ext === "pptx" || ext === "odp") {
@@ -20,6 +21,8 @@ function pagesFor(html: string, ext: string) {
 export function OfficeView({ html, file, tools }: { html: string; file: Note; tools?: HTMLElement | null }) {
   const { t } = useTranslation("note");
   const [page, setPage] = useState(1);
+  const [loaded, setLoaded] = useState(false);
+  usePreviewReady(loaded);
   const pages = useMemo(() => pagesFor(html, extension(file.id)), [html, file.id]);
   const source = useMemo(() => {
     try {
@@ -42,6 +45,7 @@ export function OfficeView({ html, file, tools }: { html: string; file: Note; to
         aria-label={file.title}
         className="min-h-0 w-full flex-1 border-0"
         srcDoc={source}
+        onLoad={() => setLoaded(true)}
       />
     </div>
   );

@@ -32,6 +32,7 @@ const script = 'const articles = [\n  "Item 1",\n  "Item 2"\n];\n//' + " wide".r
 write("articles.js", script);
 write("grid.csv", 'name,score\r\n"Hello, world",001\r\n');
 write("tabs.tsv", "a\tb\tc\n1\t2\t3");
+write("pages.csv", "row,content\n".repeat(240));
 write("web.html", '<h1>Static example</h1><script>window.danger = true</script><img src="https://invalid.test/pixel">');
 write("example.HTM", "<p>Example page</p>");
 write("post.mdx", "# Post title\n\n<Widget />");
@@ -146,6 +147,32 @@ async function exercise(win) {
   const checkDirectEditor = async () => {
     await wait(`${cm}?.isContentEditable && ${query("[data-source-file] .cm-lineNumbers")}`);
     assert.equal(await evaluate(`!!${query("[data-source-mode], [data-source-preview]")}`), false);
+  };
+  // Sample actual visible bodies. A hidden editor or a PDF reader without a
+  // painted canvas must not count as a ready preview.
+  const switchPreview = async (name, selector, text = name) => {
+    await evaluate(`{
+      window.previewFrames = { blank: 0, label: 0, frames: 0 };
+      const sample = () => {
+        const body = document.querySelectorAll(
+          "[data-active-note] .cm-content, [data-note-preview] h1, iframe[title=export-preview], [data-table-preview] table, canvas[data-pdf-page], [data-office-preview] iframe, [data-file-unavailable]"
+        );
+        const visible = el => el.checkVisibility({visibilityProperty:true, opacityProperty:true}) &&
+          el.clientHeight > 0 && (el.closest('[data-slot=resizable-panel]')?.clientWidth ?? 1) > 0;
+        const counts = window.previewFrames;
+        counts.frames++;
+        if (!Array.from(body).some(visible)) counts.blank++;
+        if (document.querySelector("[data-preview-progress][role=status]")) counts.label++;
+        counts.frame = requestAnimationFrame(sample);
+      };
+      sample();
+    }`);
+    await open(name, text);
+    await wait(`!${query("[data-preview-switch]")} &&
+      ${query("[data-file-name]")}?.textContent===${JSON.stringify(path.basename(name))} &&
+      ${query(selector)}?.checkVisibility({visibilityProperty:true, opacityProperty:true})`);
+    const frames = await evaluate("cancelAnimationFrame(window.previewFrames.frame); window.previewFrames");
+    assert.ok(frames.frames && !frames.blank && !frames.label, name + " " + JSON.stringify(frames));
   };
   web.debugger.attach();
   try {
@@ -291,7 +318,28 @@ async function exercise(win) {
     await wait(cm + '?.textContent.includes("Widget")');
     await click('[data-source-mode="preview"]');
     await wait(`${query("[data-static-mdx] h1")}?.textContent==="Post title"`);
-    await open(pdfPath, "book.pdf");
+    await open("start.markdown");
+    await wait(`${query("[data-active-note] .cm-content")}?.textContent.includes("Start here")`);
+    await switchPreview("grid.csv", "[data-table-preview] td");
+    await switchPreview(pdfPath, "[data-pdf-page]", "book.pdf");
+    await switchPreview("read.docx", "[data-office-preview] iframe");
+    await renderedFrame("Local Sample");
+    await switchPreview("multi.xlsx", "[data-table-preview] td");
+    await switchPreview("tabs.tsv", "[data-table-preview] td");
+    await switchPreview("read.docx", "[data-office-preview] iframe");
+    await renderedFrame("Local Sample");
+    await switchPreview("start.markdown", "[data-active-note] .cm-content");
+    await click("button:has(.lucide-eye)");
+    await wait(`${query("[data-note-preview] h1")}?.clientWidth > 0`);
+    await switchPreview(pdfPath, "[data-pdf-page]", "book.pdf");
+    await switchPreview("start.markdown", "[data-note-preview] h1");
+    await click("[data-file-more-trigger]");
+    await click('[data-file-more-menu] [role="menuitemcheckbox"]');
+    await wait(`${query("iframe[title=export-preview]")}?.clientHeight > 0`);
+    await switchPreview(pdfPath, "[data-pdf-page]", "book.pdf");
+    await switchPreview("start.markdown", "iframe[title=export-preview]");
+    await wait(`${query("iframe[title=export-preview]")}?.contentDocument?.body?.textContent.includes("Start here")`);
+    await switchPreview(pdfPath, "[data-pdf-page]", "book.pdf");
     await wait(query('canvas[data-pdf-page="1"]'));
     await wait(`${query(".pdf-text")}?.textContent.includes("First page")`);
     // With both sidebars at their widest, the editor has about 449px at the minimum window size.
@@ -331,6 +379,19 @@ async function exercise(win) {
       );
       await wait(`${query("[data-table-preview] td")}?.textContent==="Second sheet"`);
     }
+    const changed = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(changed, xlsx.utils.aoa_to_sheet([["Fresh value"]]), "Refreshed");
+    write("multi.ods", xlsx.write(changed, { type: "buffer", bookType: "ods" }));
+    await wait(`${query("[data-table-preview] td")}?.textContent==="Fresh value"`);
+    await switchPreview("broken.xls", "[data-file-unavailable]");
+    await switchPreview("multi.ods", "[data-table-preview] td");
+    assert.equal(await evaluate(`${query("[data-table-preview] td")}.textContent`), "Fresh value");
+    await switchPreview("pages.csv", "[data-table-preview] td");
+    await click('[data-table-preview] button[aria-label="下一页"]');
+    await wait(`${query("[data-table-preview] tbody th")}?.textContent==="101"`);
+    write("pages.csv", "Changed,value\nTest,value");
+    await wait(`${query("[data-table-preview] td")}?.textContent==="Changed"`);
+    assert.equal(await evaluate(`${query("[data-table-preview] tbody th")}.textContent`), "1");
     for (const ext of documents) {
       const name = "read." + ext;
       await open(name);
@@ -360,7 +421,10 @@ function fail(error) {
   app.exit(1);
 }
 setTimeout(() => fail(new Error("Document smoke timed out")), 90000).unref();
+if (process.platform === "darwin") app.setActivationPolicy("accessory");
 app.once("browser-window-created", (_event, win) => {
+  win.setFocusable(false);
+  win.setOpacity(0);
   win.webContents.on("console-message", (details) => {
     if (details.level === "error" || details.level === "warning") console.warn(details.message.slice(0, 280));
   });

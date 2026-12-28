@@ -172,6 +172,11 @@ function App(): React.JSX.Element | null {
             previousFocus.value
           )
             return;
+          const switching = document.querySelector<HTMLElement>("[data-preview-switch]");
+          if (switching) {
+            switching.focus({ preventScroll: true });
+            return;
+          }
           const editor = note?.querySelector<HTMLElement>(".cm-content");
           const view = useViewStore.getState();
           const editorCollapsed =

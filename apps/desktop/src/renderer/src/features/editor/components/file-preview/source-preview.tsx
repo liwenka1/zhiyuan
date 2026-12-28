@@ -1,9 +1,10 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { staticDocument } from "./safe-html";
 import { ParsedPreview } from "./parsed-preview";
+import { PreviewReady, usePreviewReady } from "./preview-transition";
 
 export default function SourcePreview({
   ext,
@@ -13,6 +14,8 @@ export default function SourcePreview({
   source: string;
 }) {
   const { t } = useTranslation("note");
+  const ready = useContext(PreviewReady);
+  usePreviewReady(ext === "mdx");
   const html = useMemo(() => (ext === "html" || ext === "htm" ? staticDocument(source) : null), [ext, source]);
   if (ext === "csv" || ext === "tsv") return <ParsedPreview ext={ext} source={source} />;
   return (
@@ -26,6 +29,7 @@ export default function SourcePreview({
           referrerPolicy="no-referrer"
           aria-label={t("fileView.preview")}
           srcDoc={html}
+          onLoad={ready}
         />
       ) : (
         <div data-static-mdx className="min-h-0 flex-1 overflow-auto">

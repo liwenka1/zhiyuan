@@ -3,6 +3,9 @@ import { SourceEditor } from "./source-editor";
 import { FileToolbar } from "./file-toolbar";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
 import { AttachmentPreview } from "./attachment-preview";
+import { PreviewReady, previewKey, usePreviewTransition } from "./file-preview/preview-transition";
+import { PreviewCache, PreviewCacheContext } from "./file-preview/preview-cache";
+import { FileLoading } from "./file-preview/file-unavailable";
 import { useEffect, useLayoutEffect, useMemo, useCallback, memo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { EditorToolbar } from "./editor-toolbar";
@@ -63,6 +66,7 @@ export function EditorArea({
   const setSplitLayout = useViewStore((state) => state.setSplitLayout);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
   const [fileTools, setFileTools] = useState<HTMLDivElement | null>(null);
+  const [previewCache] = useState(() => new PreviewCache());
   const [symbolSlot, setSymbolSlot] = useState<HTMLSpanElement | null>(null);
   const {
     setNodeRef: setEditorDropNodeRef,
@@ -102,76 +106,116 @@ export function EditorArea({
     [notes, openNoteIds]
   );
 
-  // 智能过滤：只渲染必要的笔记实例
-  // 1. 当前活跃的笔记（正在编辑）
-  // 2. 正在播放媒体的笔记（后台播放）
-  const notesToRender = useMemo(
-    () => openNotes.filter((note) => note.id === noteId || playingNoteIds.includes(note.id)),
-    [openNotes, noteId, playingNoteIds]
-  );
-
   const activeFile = openNotes.find((note) => note.id === noteId);
   const git = useGitMarks();
   const mark = noteId && git.files.get(noteId);
   const conflict = mark === "!" || mark === "✓";
-  const attachment = activeFile && isAttachment(activeFile.id) ? activeFile : undefined;
+  const { visible, preparing, pending, onReady } = usePreviewTransition(
+    conflict ? undefined : activeFile,
+    notes,
+    editorMode === "preview"
+  );
+  const displayed = conflict ? activeFile : visible;
+  const attachment = visible && isAttachment(visible.id) ? visible : undefined;
+  // Keep at most two foreground layers. Background playback belongs to its original Markdown panel.
+  const backgroundNotes = openNotes.filter(
+    (note) =>
+      note.id !== visible?.id && note.id !== noteId && playingNoteIds.includes(note.id) && !isAttachment(note.id)
+  );
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!preparing && viewport.current === document.activeElement) {
+      const target = viewport.current?.querySelector<HTMLElement>("[data-active-note]");
+      const focus = target?.querySelector<HTMLElement>("[data-note-preview]") ?? target;
+      focus?.focus({ preventScroll: true });
+    }
+  }, [preparing]);
+
   const editorMainContent =
-    !hasNote && !content && notesToRender.length === 0 ? (
+    !hasNote && !content && backgroundNotes.length === 0 ? (
       <EmptyEditor />
     ) : (
       <>
         {conflict && <FileConflict file={noteId!} key={noteId} content={content} />}
-        {!conflict &&
-          attachment &&
-          (workspaceFileKind(attachment.id) === "text" && !attachment.deferred ? (
-            <SourceEditor
-              key={attachment.filePath ?? attachment.id}
-              file={attachment}
-              content={content}
-              tools={fileTools}
-              symbolSlot={symbolSlot}
-              onChange={onChange}
-            />
-          ) : (
-            <AttachmentPreview key={attachment.filePath ?? attachment.id} file={attachment} fileTools={fileTools} />
-          ))}
-        {notesToRender
-          .filter((note) => !isAttachment(note.id) && !(conflict && note.id === noteId))
-          .map((note) => (
-            <OpenNotePanels
-              key={note.id}
-              noteId={note.id}
-              noteTitle={note.title}
-              content={note.content}
-              notePath={note.filePath}
-              isActive={note.id === noteId}
-              editorMode={editorMode}
-              splitLayout={splitLayout}
-              setSplitLayout={(sizes) => setSplitLayout([sizes[0] ?? 50, sizes[1] ?? 50])}
-              onChange={onChange}
-            />
-          ))}
+        {[visible, preparing, ...backgroundNotes].map((file) => {
+          if (!file) return null;
+          const incoming = file === preparing;
+          const background = file !== visible && !incoming;
+          const tools = incoming ? null : fileTools;
+          return (
+            <div
+              key={previewKey(file)}
+              className={background ? "hidden" : incoming ? "pointer-events-none absolute inset-0 opacity-0" : "h-full"}
+            >
+              <PreviewReady value={file === activeFile ? onReady : undefined}>
+                {!isAttachment(file.id) ? (
+                  <OpenNotePanels
+                    noteId={file.id}
+                    noteTitle={file.title}
+                    content={file.content}
+                    notePath={file.filePath}
+                    isActive={!background}
+                    editorMode={editorMode}
+                    splitLayout={splitLayout}
+                    setSplitLayout={(sizes) => setSplitLayout([sizes[0] ?? 50, sizes[1] ?? 50])}
+                    onChange={onChange}
+                  />
+                ) : workspaceFileKind(file.id) === "text" && !file.deferred ? (
+                  <SourceEditor
+                    file={file}
+                    content={file === activeFile ? content : file.content}
+                    tools={tools}
+                    symbolSlot={incoming ? null : symbolSlot}
+                    onChange={onChange}
+                  />
+                ) : (
+                  <AttachmentPreview file={file} fileTools={tools} />
+                )}
+              </PreviewReady>
+            </div>
+          );
+        })}
       </>
     );
 
   return (
-    <div ref={setEditorDropNodeRef} className="relative flex h-full flex-col" {...dragHandlers}>
+    <div
+      ref={setEditorDropNodeRef}
+      className="relative flex h-full flex-col"
+      onClickCapture={preparing ? (event) => event.stopPropagation() : undefined}
+      {...dragHandlers}
+    >
       {/* 外部文件 / 内部笔记拖到编辑区时的提示遮罩：
           作为编辑区根节点的子元素，自动跟随面板位置和尺寸。 */}
       <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
       {/* 路径空间不足时移到工具栏下方，工具按钮保持在右上角。 */}
-      <div className="flex min-w-0 shrink-0 flex-wrap-reverse items-center justify-end">
-        {activeFile && <FileBreadcrumbs id={activeFile.id} symbolRef={setSymbolSlot} />}
+      <div className="flex min-w-0 shrink-0 flex-wrap-reverse items-center justify-end" inert={!!preparing}>
+        {displayed && <FileBreadcrumbs id={displayed.id} symbolRef={setSymbolSlot} />}
         {conflict ? null : attachment ? (
           <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
             <div ref={setFileTools} className="flex shrink-0 items-center gap-1" />
           </FileToolbar>
         ) : (
-          <EditorToolbar content={content} covered={covered} {...fileActions} />
+          <EditorToolbar
+            content={preparing ? (visible?.content ?? "") : content}
+            covered={covered || !!preparing}
+            {...fileActions}
+          />
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden">{editorMainContent}</div>
+      <div
+        ref={viewport}
+        data-preview-switch={preparing?.id}
+        aria-busy={pending}
+        tabIndex={-1}
+        className="relative min-h-0 flex-1 overflow-hidden outline-none"
+      >
+        <div className="h-full" inert={!!preparing}>
+          <PreviewCacheContext value={previewCache}>{editorMainContent}</PreviewCacheContext>
+        </div>
+        {pending && <FileLoading />}
+      </div>
     </div>
   );
 }

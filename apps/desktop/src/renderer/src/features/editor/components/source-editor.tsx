@@ -17,8 +17,9 @@ import { editorSearchExtension, useEditorSearch } from "../hooks/use-editor-sear
 import { createCustomTheme } from "../hooks/codemirror-extensions/theme";
 import { sourceSymbol, type SourceSymbol } from "../hooks/source-symbol";
 import { SearchPanel } from "./search-panel";
-import { PreviewBoundary } from "./file-preview/file-unavailable";
+import { FileLoading, PreviewBoundary } from "./file-preview/file-unavailable";
 import SourcePreview from "./file-preview/source-preview";
+import { PreviewReady, usePreviewReady } from "./file-preview/preview-transition";
 
 const symbolIcons = {
   function: { icon: Box, className: "text-(--palette-4)" },
@@ -88,9 +89,12 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
   const table = ext === "csv" || ext === "tsv";
   // 只有能渲染表格或排版内容的文件才提供预览。
   const canPreview = table || ext === "html" || ext === "htm" || ext === "mdx";
-  const [showPreview, setShowPreview] = useState(table);
-  const preview = canPreview && showPreview;
+  const [mode, setMode] = useState<"edit" | "opening" | "preview">(table ? "opening" : "edit");
+  const preview = canPreview && mode !== "edit";
+  const opening = mode === "opening";
+  const reveal = useCallback(() => setMode("preview"), []);
   const [view, setView] = useState<EditorView | null>(null);
+  const switchingFile = usePreviewReady(preview ? !opening : !!view);
   const [symbol, setSymbol] = useState<SourceSymbol | null>(null);
   const updateSymbol = useCallback((update: ViewUpdate) => {
     if (update.selectionSet || update.docChanged || syntaxTree(update.state) !== syntaxTree(update.startState)) {
@@ -115,7 +119,7 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
   const blocked = useOperationStore((state) => state.fileOperationCount > 0 || state.closeRequestCount > 0);
   const search = useEditorSearch(view);
   const pending = useHasPendingMatch(file.id);
-  if (pending && preview) setShowPreview(false);
+  if (pending && preview) setMode("edit");
   useWorkspaceMatch(view, file.id, !preview);
   const open = search.open;
   const extensions = useMemo(
@@ -175,18 +179,23 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
             aria-label={t("toolbar.preview")}
             data-source-mode={preview ? "edit" : "preview"}
             pressed={preview}
-            onPressedChange={setShowPreview}
+            onPressedChange={(pressed) => setMode(pressed ? "opening" : "edit")}
           >
             <Eye />
           </Toggle>,
           tools
         )}
       {preview && (
-        <PreviewBoundary file={file}>
-          <SourcePreview source={content} ext={ext} />
-        </PreviewBoundary>
+        <div className={opening ? "invisible absolute inset-0" : "h-full"}>
+          <PreviewReady value={opening ? reveal : undefined}>
+            <PreviewBoundary file={file}>
+              <SourcePreview source={content} ext={ext} />
+            </PreviewBoundary>
+          </PreviewReady>
+        </div>
       )}
-      <div className={preview ? "hidden" : "h-full"}>
+      {opening && !switchingFile && <FileLoading />}
+      <div className={mode === "preview" ? "hidden" : "h-full"} inert={opening}>
         <SearchPanel search={search} />
         <CodeMirror
           className="h-full"

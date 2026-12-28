@@ -5,6 +5,12 @@ import { FileQuestion, AppWindow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DelayedProgress } from "@/components/ui/delayed-progress";
 import { chooseApplication } from "@/lib/open-workspace-file";
+import { usePreviewReady } from "./preview-transition";
+
+export function FileLoading() {
+  const { t } = useTranslation("note");
+  return <DelayedProgress label={t("fileView.loading")} edge />;
+}
 
 // A failed chunk load or malformed source must not unmount other open drafts.
 export class PreviewBoundary extends Component<{ file: Note; children: ReactNode }> {
@@ -24,6 +30,7 @@ export class PreviewBoundary extends Component<{ file: Note; children: ReactNode
 }
 
 export function FileUnavailable({ file, failed = false }: { file: Note; failed?: boolean }) {
+  usePreviewReady();
   const { t } = useTranslation("note");
   return (
     <div data-file-unavailable className="mx-auto flex max-w-sm flex-col items-center text-center">
@@ -47,9 +54,4 @@ export function FileUnavailable({ file, failed = false }: { file: Note; failed?:
       </Button>
     </div>
   );
-}
-
-export function FileLoading() {
-  const { t } = useTranslation("note");
-  return <DelayedProgress label={t("fileView.loading")} className="m-auto" />;
 }

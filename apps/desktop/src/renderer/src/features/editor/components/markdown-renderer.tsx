@@ -12,6 +12,7 @@ import { shellIpc } from "@/ipc";
 import { exportIpc } from "@/ipc/export";
 import { useMediaRefresh } from "../hooks/use-media-refresh";
 import { markdownToHTML } from "@/lib/markdown-processor";
+import { usePreviewReady } from "./file-preview/preview-transition";
 
 interface MarkdownRendererProps {
   content: string;
@@ -53,7 +54,9 @@ export function MarkdownRenderer({
   const workspacePath = useWorkspaceStore((state) => state.workspacePath);
   const isDark = theme === "dark";
   const httpImageWarning = t("errors.httpImage");
-  const [htmlContent, setHtmlContent] = useState("");
+  const [rendered, setHtmlContent] = useState<string>();
+  const htmlContent = rendered ?? "";
+  usePreviewReady(rendered !== undefined || !content.trim());
   const renderedHtml = useMemo(() => ({ __html: htmlContent }), [htmlContent]);
   const contentRef = useRef<HTMLDivElement>(null);
   useMediaRefresh(contentRef, htmlContent, workspacePath, onMediaRefresh);

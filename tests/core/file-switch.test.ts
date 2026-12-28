@@ -6,6 +6,8 @@ import type { GitFile, GitFileStatus } from "@shared/git";
 import { useGitComparison } from "@/features/git/use-git-comparison";
 import { PreviewPane } from "@/features/versions/preview-pane";
 import { FileLoading } from "@/features/editor/components/file-preview/file-unavailable";
+import { PreviewReady } from "@/features/editor/components/file-preview/preview-transition";
+import { ExportPreview } from "@/features/editor/components/export-preview";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/open-workspace-file", () => ({ chooseApplication: vi.fn() }));
@@ -103,10 +105,23 @@ it("separates index and disk, invalidates on a new snapshot and releases the pre
 it("does not flash a progress label for quick document previews or leave a timer after closing", async () => {
   await act(async () => root.render(createElement(FileLoading)));
   act(() => vi.advanceTimersByTime(120));
-  expect(host.textContent).toBe("");
+  expect(host.querySelector("[data-preview-progress]")).toBeNull();
   act(() => root.render(null));
   expect(vi.getTimerCount()).toBe(0);
   await act(async () => root.render(createElement(FileLoading)));
   act(() => vi.advanceTimersByTime(300));
-  expect(host.textContent).toBe("fileView.loading");
+  expect(host.textContent).toBe("");
+  expect(host.querySelector("[role=progressbar]")?.getAttribute("aria-label")).toBe("fileView.loading");
+});
+
+it("uses a single progress indicator for a slow switch and for in-place export rendering", () => {
+  const preview = createElement(ExportPreview, { previewDoc: "", isRendering: true, isActive: true });
+  const switching = createElement(PreviewReady, { value: vi.fn() }, preview);
+  act(() => root.render(createElement("div", null, createElement(FileLoading), switching)));
+  act(() => vi.advanceTimersByTime(400));
+  expect(host.querySelectorAll("[role=progressbar]")).toHaveLength(1);
+  expect(host.querySelector("[role=progressbar]")?.getAttribute("aria-label")).toBe("fileView.loading");
+  act(() => root.render(preview));
+  act(() => vi.advanceTimersByTime(400));
+  expect(host.querySelector("[role=progressbar]")?.getAttribute("aria-label")).toBe("toolbar.exportPreviewOpening");
 });

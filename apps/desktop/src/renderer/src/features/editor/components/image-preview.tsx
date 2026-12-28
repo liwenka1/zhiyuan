@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "@/components/ui/button";
+import { usePreviewReady } from "./file-preview/preview-transition";
 
 const MAX_SCALE = 8;
 const ZOOM_STEP = 1.25;
@@ -61,6 +62,7 @@ export function ImagePreview({ src, alt, onError, toolbar }: ImagePreviewProps) 
   const drag = useRef<(Point & { id: number }) | null>(null);
   const [view, setView] = useState<View>({ image: empty, frame: empty, scale: null, ...center });
   const { ready, zoom, min, maxX, maxY } = bounds(view);
+  usePreviewReady(ready);
   const canPan = ready && (maxX > 0 || maxY > 0);
   const fit = () => setView((prev) => ({ ...prev, scale: null, ...center }));
 

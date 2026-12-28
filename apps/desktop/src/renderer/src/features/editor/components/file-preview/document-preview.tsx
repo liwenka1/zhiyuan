@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { extension } from "@shared/workspace-files";
 import { fileIpc } from "@/ipc";
 import type { Note } from "@/types";
-import { FileLoading, FileUnavailable } from "./file-unavailable";
+import { FileUnavailable } from "./file-unavailable";
 import { ParsedPreview } from "./parsed-preview";
 
 type DocumentSource = { data: Uint8Array; PdfReader?: typeof import("./pdf-reader").default };
@@ -29,7 +29,7 @@ export default function DocumentPreview({ file, tools }: { file: Note; tools?: H
     };
   }, [file.filePath, pdf]);
   if (!file.filePath || failed) return <FileUnavailable file={file} failed={failed} />;
-  if (!source) return <FileLoading />;
+  if (!source) return null;
   const { data, PdfReader } = source;
   return PdfReader ? (
     <PdfReader data={data} tools={tools} onError={setFailed} />

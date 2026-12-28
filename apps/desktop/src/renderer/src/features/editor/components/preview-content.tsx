@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ExportPreview } from "./export-preview";
 import { MarkdownPreview } from "./markdown-preview";
+import { PreviewReady, usePreviewReady } from "./file-preview/preview-transition";
 import { renderNoteExportPreviewHtml } from "@/features/export/lib";
 import { useExportLayoutStore, useExportThemeStore, useViewStore } from "@/stores";
 
@@ -27,8 +28,11 @@ export function PreviewContent({ content, notePath, noteId, noteTitle, isActive 
   const exportLayout = useExportLayoutStore((state) => state.exportLayout);
   const [mediaRevision, setMediaRevision] = useState(0);
   const refreshExport = useCallback(() => setMediaRevision((value) => value + 1), []);
-  const [exportPreviewDoc, setExportPreviewDoc] = useState("");
+  const [exportPreviewDoc, setExportPreviewDoc] = useState<string>();
   const [isPreparingExportPreview, setIsPreparingExportPreview] = useState(false);
+  const ready = useContext(PreviewReady);
+  const failed = exportPreview && exportPreviewDoc === "";
+  usePreviewReady(failed);
 
   useEffect(() => {
     if (!exportPreview) return;
@@ -79,15 +83,21 @@ export function PreviewContent({ content, notePath, noteId, noteTitle, isActive 
       )}
     >
       <div style={{ display: exportPreview ? "none" : "block" }}>
-        <MarkdownPreview
-          onMediaRefresh={exportPreview ? refreshExport : undefined}
-          content={content}
-          notePath={notePath}
-          noteId={noteId}
-        />
+        <PreviewReady value={exportPreview ? undefined : ready}>
+          <MarkdownPreview
+            onMediaRefresh={exportPreview ? refreshExport : undefined}
+            content={content}
+            notePath={notePath}
+            noteId={noteId}
+          />
+        </PreviewReady>
       </div>
 
-      {exportPreview || exportPreviewDoc ? (
+      {failed ? (
+        <p role="status" className="text-muted-foreground p-6 text-center text-sm">
+          {t("note:previewFailed")}
+        </p>
+      ) : exportPreview || exportPreviewDoc ? (
         <div
           aria-hidden={!exportPreview}
           style={
@@ -102,7 +112,7 @@ export function PreviewContent({ content, notePath, noteId, noteTitle, isActive 
           }
         >
           <ExportPreview
-            previewDoc={exportPreviewDoc}
+            previewDoc={exportPreviewDoc ?? ""}
             isRendering={isPreparingExportPreview}
             isActive={exportPreview}
           />

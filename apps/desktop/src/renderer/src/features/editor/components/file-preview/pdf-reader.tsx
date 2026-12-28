@@ -5,7 +5,7 @@ import { Minus, Plus } from "lucide-react";
 import { getDocument, PDFWorker, TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { IconButton } from "@/components/ui/button";
-import { FileLoading } from "./file-unavailable";
+import { usePreviewReady } from "./preview-transition";
 import { PageControls } from "./page-controls";
 import "./pdf-reader.css";
 
@@ -17,6 +17,8 @@ export default function PdfReader({ data, tools, onError }: Props) {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(100);
   const holder = useRef<HTMLDivElement>(null);
+  const [drawn, setDrawn] = useState(false);
+  usePreviewReady(drawn);
 
   useEffect(() => {
     let active = true;
@@ -106,6 +108,7 @@ export default function PdfReader({ data, tools, onError }: Props) {
       if (resetScroll) host!.scrollTop = 0;
       resetScroll = false;
       canvas.dataset.pdfPage = String(page);
+      setDrawn(true);
       layer = new TextLayer({ container, viewport, textContentSource: sheet.streamTextContent() });
       await layer.render().catch(() => {
         /* A scanned page may have no usable text layer. */
@@ -134,7 +137,7 @@ export default function PdfReader({ data, tools, onError }: Props) {
     };
   }, [pdf, page, zoom, onError]);
 
-  if (!pdf) return <FileLoading />;
+  if (!pdf) return null;
   return (
     <>
       {tools &&

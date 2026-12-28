@@ -20,7 +20,7 @@ import { fileIpc, shellIpc } from "@/ipc";
 
 vi.mock("@/ipc", () => ({
   configIpc: {},
-  fileIpc: { delete: vi.fn(), read: vi.fn(), write: vi.fn(), canRead: vi.fn(async () => true) },
+  fileIpc: { delete: vi.fn(), read: vi.fn(), readPreview: vi.fn(), write: vi.fn(), canRead: vi.fn(async () => true) },
   folderIpc: {},
   watcherIpc: {},
   workspaceIpc: {},
@@ -901,6 +901,75 @@ it("provides exactly the attachment commands for the active file and keeps the c
     expect(handler).toHaveBeenCalledExactlyOnceWith(target);
   }
   expect(actions.onPushToGitHub).not.toHaveBeenCalled();
+});
+
+it("keeps the visible document and its toolbar together through a slow read, cancellation and replacement", async () => {
+  const word = file("read.docx");
+  const book = file("table.xlsx");
+  const previous = file("previous.zip");
+  const select = async (target: typeof word) => {
+    const notes = [previous, target.id === word.id ? target : word, book];
+    const openNoteIds = notes.map((f) => f.id);
+    await act(async () => {
+      useNoteStore.setState({ notes, openNoteIds, selectedNoteId: target.id });
+      root.render(createElement(EditorArea, { notes, openNoteIds, noteId: target.id, hasNote: true }));
+    });
+  };
+  const workers: { onmessage: (msg: { data: object }) => void; terminate: ReturnType<typeof vi.fn> }[] = [];
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage = vi.fn();
+      terminate = vi.fn();
+      postMessage() {
+        workers.push(this);
+      }
+    }
+  );
+  const slow = Promise.withResolvers<Uint8Array>();
+  const read = vi.mocked(fileIpc.readPreview);
+  read.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(Uint8Array.of(1));
+  const name = () => host.querySelector("[data-file-name]")?.textContent;
+  const frame = () => host.querySelector("iframe")!;
+  await select(previous);
+  const original = host.querySelector("[data-file-unavailable]")!;
+  await select(book);
+  expect(original.closest("[inert]")).toBeTruthy();
+  expect(host.querySelector("[data-workspace-toolbar]")?.closest("[inert]")).toBeTruthy();
+  await select(word);
+  // Inspect the committed iframe before the DOM schedules its load event.
+  act(() => workers[0].onmessage({ data: { html: "<p>First draft</p>" } }));
+  expect(frame().srcdoc).toContain("First draft");
+  expect(name()).toBe(previous.title);
+  expect(original.isConnected).toBe(true);
+  const loadedFrame = frame();
+  await act(() => {
+    loadedFrame.dispatchEvent(new Event("load"));
+  });
+  expect(name()).toBe(word.title);
+  expect(original.isConnected).toBe(false);
+  expect(frame()).toBe(loadedFrame);
+  expect(host.querySelector("[data-preview-switch], [inert]")).toBeNull();
+  await act(async () => slow.resolve(Uint8Array.of(3)));
+  expect(workers).toHaveLength(1);
+  expect(name()).toBe(word.title);
+
+  read.mockResolvedValueOnce(Uint8Array.of(2));
+  await select({ ...word, updatedAt: "2026-01-03" });
+  expect(loadedFrame.closest("[inert]")).toBeTruthy();
+  act(() => workers[1].onmessage({ data: { html: "<p>New version</p>" } }));
+  const replacement = host.querySelectorAll("iframe")[1];
+  expect(loadedFrame.isConnected).toBe(true);
+  await act(() => {
+    replacement.dispatchEvent(new Event("load"));
+  });
+  expect(loadedFrame.isConnected).toBe(false);
+  expect(frame().srcdoc).toContain("New version");
+  read.mockRejectedValueOnce(new Error("gone"));
+  await select(book);
+  expect(name()).toBe(book.title);
+  expect(host.querySelector("[data-file-unavailable]")?.textContent).toContain(book.title);
+  expect(host.querySelector("[data-preview-switch], iframe")).toBeNull();
 });
 
 async function showImage(item = picture, width = 1600, height = 1200) {

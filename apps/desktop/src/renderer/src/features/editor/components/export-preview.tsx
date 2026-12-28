@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DelayedProgress } from "@/components/ui/delayed-progress";
+import { usePreviewReady } from "./file-preview/preview-transition";
 
 interface ExportPreviewProps {
   previewDoc: string;
@@ -17,42 +18,23 @@ export function ExportPreview({ previewDoc, isRendering, isActive }: ExportPrevi
   const [iframeHeight, setIframeHeight] = useState(0);
   const previewSession = useMemo(() => Symbol(previewDoc ? "export-preview" : "empty-export-preview"), [previewDoc]);
   const [readySession, setReadySession] = useState<symbol | null>(null);
-  const [measuredSession, setMeasuredSession] = useState<symbol | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
 
-  const isReady = readySession === previewSession;
-  const hasMeasured = measuredSession === previewSession;
-  const currentIframeHeight = isReady ? iframeHeight : 0;
+  const isReady = readySession === previewSession && iframeHeight > 0;
+  const switchingFile = usePreviewReady(isActive && isReady);
 
-  useEffect(() => {
-    observerRef.current?.disconnect();
-    observerRef.current = null;
-    if (animationFrameRef.current !== null) {
-      window.cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-  }, [previewDoc]);
-
-  // 清理 ResizeObserver
-  useEffect(() => {
+  useLayoutEffect(() => {
     return () => {
       observerRef.current?.disconnect();
       observerRef.current = null;
-      if (animationFrameRef.current !== null) {
-        window.cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
     };
-  }, []);
+  }, [previewDoc]);
 
   // 同步 iframe 高度
   const handleIframeLoad = () => {
     const doc = iframeRef.current?.contentDocument;
     if (!doc) return;
-    const currentPreviewSession = previewSession;
-
     const syncHeight = () => {
       const shell = doc.querySelector(".export-layout-shell") as HTMLElement | null;
       const contentHeight = shell?.offsetHeight ?? 0;
@@ -64,19 +46,10 @@ export function ExportPreview({ previewDoc, isRendering, isActive }: ExportPrevi
       setIframeHeight(Math.max(320, measured || fallback));
     };
 
+    // Reveal at the measured height. Animating from zero can expose an empty
+    // frame even after the document has loaded and the previous file is gone.
     syncHeight();
-    if (readySession !== currentPreviewSession) {
-      setReadySession(currentPreviewSession);
-    }
-    if (measuredSession !== currentPreviewSession) {
-      if (animationFrameRef.current !== null) {
-        window.cancelAnimationFrame(animationFrameRef.current);
-      }
-      animationFrameRef.current = window.requestAnimationFrame(() => {
-        setMeasuredSession(currentPreviewSession);
-        animationFrameRef.current = null;
-      });
-    }
+    setReadySession(previewSession);
     observerRef.current?.disconnect();
     const nextObserver = new ResizeObserver(syncHeight);
     nextObserver.observe(doc.documentElement);
@@ -97,15 +70,14 @@ export function ExportPreview({ previewDoc, isRendering, isActive }: ExportPrevi
             onLoad={handleIframeLoad}
             className="w-full border-0 bg-transparent"
             style={{
-              height: `${currentIframeHeight}px`,
-              transition: hasMeasured ? "height 200ms ease-out" : "none",
-              visibility: isReady ? "visible" : "hidden"
+              height: iframeHeight,
+              visibility: iframeHeight > 0 ? "visible" : "hidden"
             }}
             sandbox="allow-same-origin"
             scrolling="no"
           />
         ) : null}
-        {isActive && (isRendering || (previewDoc && !isReady)) && (
+        {isActive && !switchingFile && (isRendering || (previewDoc && !isReady)) && (
           <DelayedProgress edge label={t("toolbar.exportPreviewOpening")} />
         )}
       </div>

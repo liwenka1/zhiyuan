@@ -10,6 +10,9 @@ export function TableView({ sheets }: { sheets: Sheet[] }) {
   const sheet = sheets[index];
   const { rows, columns, truncated } = sheet;
   const size = Math.min(100, Math.floor(5000 / Math.max(columns, 1)));
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  // The current CSV/TSV can shrink while it is open on a later page.
+  if (page > pages) setPage(pages);
   const start = (page - 1) * size;
   const end = Math.min(start + size, rows.length);
   const headers = Array.from({ length: columns }, (_, i) => columnName(i));
@@ -75,7 +78,7 @@ export function TableView({ sheets }: { sheets: Sheet[] }) {
           {rows.length > 0 && t("fileView.rows", { start: start + 1, end, count: rows.length })}{" "}
           {truncated && t("fileView.truncated")}
         </span>
-        {rows.length > size && <PageControls page={page} count={Math.ceil(rows.length / size)} onPage={setPage} />}
+        {pages > 1 && <PageControls page={page} count={pages} onPage={setPage} />}
       </footer>
     </div>
   );
