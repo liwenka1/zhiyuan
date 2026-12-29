@@ -62,6 +62,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  // The toast exit animation schedules a removal even if its root is unmounted.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   vi.clearAllMocks();
   vi.spyOn(toast, "success");
   vi.spyOn(toast, "error");
@@ -87,6 +89,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(() => root.unmount());
+  vi.clearAllTimers();
+  vi.useRealTimers();
   host.remove();
   localStorage.removeItem("file-filter:/workspace");
   useFolderStore.setState(useFolderStore.getInitialState());
@@ -550,6 +554,12 @@ async function findViewButton(label: string) {
   );
 }
 
+async function finishDismissal() {
+  // Let both dismissal frames and their microtasks settle before running the exit timer.
+  await act(() => vi.advanceTimersByTimeAsync(50));
+  await act(() => vi.runOnlyPendingTimersAsync());
+}
+
 async function clickViewButton(button: HTMLButtonElement) {
   await act(() => {
     button.focus();
@@ -808,7 +818,7 @@ it("opens the chosen saved copy from the original batch when a middle copy never
     return true;
   });
   await clickViewButton(rows[2]);
-  await vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith("__all__/周报 (2).MD"));
+  await act(() => vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith("__all__/周报 (2).MD")));
   expect(dialog.isConnected).toBe(false);
   expect(document.activeElement).toBe(editor);
   expect(fileIpc.canRead).toHaveBeenCalledExactlyOnceWith(paths[2]);
@@ -868,7 +878,7 @@ it("matches original and saved filenames and uses Enter only for a single availa
   expect(dialog.hasAttribute("data-open")).toBe(true);
   expect(fileIpc.canRead).not.toHaveBeenCalled();
   await enter();
-  await vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith(ids[2]));
+  await act(() => vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith(ids[2])));
   expect(fileIpc.canRead).toHaveBeenCalledExactlyOnceWith("/workspace/" + ids[2]);
 });
 
@@ -893,10 +903,9 @@ it("clears a cancelled note-list filter for the next batch and preserves the act
   expect(Array.from(dialog.querySelectorAll("li"), (row) => row.textContent)).toEqual(["first.md", "second.md"]);
   await typeNoteFilter(dialog.querySelector("input")!, "first");
   await clickViewButton(dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button')!);
-  await vi.waitFor(() => {
-    expect(dialog.isConnected).toBe(false);
-    expect(firstAction.isConnected).toBe(false);
-  });
+  await finishDismissal();
+  expect(dialog.isConnected).toBe(false);
+  expect(firstAction.isConnected).toBe(false);
   await dropFiles(list, "third.md", "fourth.md");
   await clickViewButton(await findViewButton(i18n.t("note:externalDrop.chooseNote")));
   const nextDialog = document.querySelector('[role="dialog"]')!;
@@ -927,7 +936,9 @@ it.each(["imported", "existing"])(
       useWorkspaceStore.getState().setLoading(false);
     });
     await clickViewButton(pick);
-    await vi.waitFor(() => expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.noteUnavailable")));
+    await act(() =>
+      vi.waitFor(() => expect(toast.info).toHaveBeenCalledWith(i18n.t("note:externalDrop.noteUnavailable")))
+    );
     expect(fileIpc.canRead).not.toHaveBeenCalled();
     expect(openImportedNote).not.toHaveBeenCalled();
   }
@@ -1065,10 +1076,8 @@ it("shows every skip from a mixed drop and keeps its report readable after the t
   await act(() => {
     toast.dismiss();
   });
-  await vi.waitFor(async () => {
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    expect(originalToast.isConnected).toBe(false);
-  });
+  await finishDismissal();
+  expect(originalToast.isConnected).toBe(false);
   expect(dialog.isConnected).toBe(true);
   await act(() => dialog.querySelector<HTMLButtonElement>("button")!.click());
   expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
@@ -1102,7 +1111,8 @@ it("filters same-named existing notes by relative path and keeps each drop in th
     ["draft.md", "missing.md", "draft.md", "draft.md"].map((name) => name + reason)
   );
   await clickViewButton(report.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button')!);
-  await vi.waitFor(() => expect(report.isConnected).toBe(false));
+  await finishDismissal();
+  expect(report.isConnected).toBe(false);
   await clickViewButton(choose);
   const picker = document.querySelector('[role="dialog"]')!;
   const rows = () => Array.from(picker.querySelectorAll<HTMLButtonElement>("li button"));
@@ -1111,7 +1121,7 @@ it("filters same-named existing notes by relative path and keeps each drop in th
   expect(rows().map((row) => row.textContent)).toEqual([clientDraft.id]);
   expect(fileIpc.canRead).not.toHaveBeenCalled();
   await clickViewButton(rows()[0]);
-  await vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith(clientDraft.id));
+  await act(() => vi.waitFor(() => expect(openImportedNote).toHaveBeenCalledExactlyOnceWith(clientDraft.id)));
   expect(fileIpc.canRead).toHaveBeenCalledExactlyOnceWith("/workspace/Clients/2026/draft.md");
   expect(useFolderStore.getState().selectedFolderId).toBe("Writing");
 });
@@ -1125,7 +1135,8 @@ it("lets a user cancel a multi-file drop with just one indexed existing note", a
   const picker = document.querySelector('[role="dialog"]')!;
   expect(Array.from(picker.querySelectorAll("li button"), (row) => row.textContent)).toEqual([archivedDraft.id]);
   await clickViewButton(picker.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button')!);
-  await vi.waitFor(() => expect(picker.isConnected).toBe(false));
+  await finishDismissal();
+  expect(picker.isConnected).toBe(false);
   expect(fileIpc.canRead).not.toHaveBeenCalled();
   expect(openImportedNote).not.toHaveBeenCalled();
   expect(useNoteStore.getState()).toMatchObject({ selectedNoteId: draft.id, editorContent: draft.content });
