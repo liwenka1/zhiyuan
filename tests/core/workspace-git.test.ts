@@ -276,17 +276,17 @@ describe("Local repository", () => {
   }
   it("restores either side of an older commit to the working file without changing history or the index", async () => {
     const file = "-a [读书].md";
-    write(file, "初稿");
-    await update("stage", file);
-    const first = await commit("新建");
-    write(file, "二稿");
-    await update("stage", file);
-    const second = await commit("修改");
-    write(file, "三稿");
-    await update("stage", file);
-    const head = await commit("定稿");
+    function revision(body: string) {
+      write(file, body);
+      git("--literal-pathspecs", "add", "--", file);
+      git("commit", "-qm", body);
+      return git("rev-parse", "HEAD");
+    }
+    const first = revision("初稿");
+    const second = revision("二稿");
+    const head = revision("三稿");
     write(file, "暂存草稿");
-    await update("stage", file);
+    git("--literal-pathspecs", "add", "--", file);
     const index = git("write-tree");
     for (const [hash, side, expected] of [
       [second, "before", "初稿"],
@@ -301,7 +301,7 @@ describe("Local repository", () => {
       expect(git("rev-parse", "HEAD")).toBe(head);
       expect((await repo.previewRestore(request)).status).toBe("same");
       await expect(repo.change(action)).rejects.toThrow();
-      git("restore", "--", file);
+      git("--literal-pathspecs", "restore", "--", file);
     }
   });
   it("reverts a single hunk past other edits but refuses overlap, stale confirmation and whole-file data loss", async () => {
