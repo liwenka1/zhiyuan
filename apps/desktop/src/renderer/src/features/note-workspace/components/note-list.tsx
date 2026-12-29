@@ -1,3 +1,4 @@
+import { AddKnowledge } from "@/features/knowledge/navigation";
 import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
@@ -558,6 +559,7 @@ export function NoteList({
                       </DraggableNoteRow>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
+                      <AddKnowledge files={contextSelectedIds} />
                       {isMultiContext ? (
                         <>
                           {contextHasUnpinned ? (

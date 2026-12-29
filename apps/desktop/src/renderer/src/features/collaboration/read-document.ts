@@ -122,3 +122,59 @@ export async function readDocument(path: string, req: Request) {
     nextColumn: column + width <= current.columns ? column + width : null
   };
 }
+
+// Extract once per file revision. Never silently treat a truncated spreadsheet as complete.
+export async function knowledgePassages(path: string, file: string) {
+  const ext = extension(file);
+  const result: { loc: string; text: string }[] = [];
+  let length = 0;
+  function add(loc: string, value: string) {
+    const text = value.trim();
+    if (!text) return;
+    length += text.length;
+    if (length > 1_000_000 || result.length >= 20000) throw new Error("Document too large");
+    result.push({ loc, text });
+  }
+  if (ext === "pdf") {
+    const { openPdf } = await import("../editor/components/file-preview/open-pdf");
+    const bytes = await fileIpc.readPreview(path);
+    let fail!: () => void;
+    const failed = new Promise<never>((_, reject) => {
+      fail = () => reject(new Error("PDF unavailable"));
+    });
+    const { task, close } = openPdf(bytes, fail);
+    const timer = setTimeout(fail, 20000);
+    try {
+      const pdf = await Promise.race([task.promise, failed]);
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const body = await Promise.race([pdf.getPage(i).then((p) => p.getTextContent()), failed]);
+        const text = body.items.map((it) => ("str" in it ? it.str + (it.hasEOL ? "\n" : "") : "")).join("");
+        add("p." + i, text);
+      }
+    } finally {
+      clearTimeout(timer);
+      close();
+    }
+  } else {
+    const data = await parse(
+      ext,
+      ext === "csv" || ext === "tsv" ? (await fileIpc.read(path)).content : await fileIpc.readPreview(path)
+    );
+    if ("error" in data) return;
+    if ("html" in data) paragraphs(data.html).forEach((text, i) => add("¶" + (i + 1), text));
+    else
+      for (const sheet of data.sheets) {
+        if (sheet.truncated) return;
+        sheet.rows.forEach((row, i) =>
+          add(
+            (sheet.name ? sheet.name + " · " : "") + "R" + (i + 1),
+            row
+              .map((cell, j) => (cell ? "C" + (j + 1) + "=" + cell : ""))
+              .filter(Boolean)
+              .join(" | ")
+          )
+        );
+      }
+  }
+  return result;
+}

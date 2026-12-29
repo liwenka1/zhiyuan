@@ -10,6 +10,7 @@ export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project
 
 export const maxSessions = 8;
 export interface AccessDetails {
+  knowledge?: boolean;
   files: string[];
   references: string[];
   changes: { file: string; created: number }[];
@@ -30,6 +31,7 @@ export interface CollaborationInbox {
 }
 
 export interface ShareNotes {
+  knowledge?: boolean;
   requestId?: string;
   readOnly?: boolean;
   scope: NoteScope;
@@ -154,6 +156,7 @@ export const maxDocuments = 32;
 export const isMaterial = (file: string) => /\.(pdf|docx?|odt|rtf|xlsx?|ods|csv|tsv)$/i.test(file);
 
 export type WorkspaceSample =
+  | { kind: "knowledge"; file: string }
   | { kind: "context"; files: string[]; documents: string[]; offset: number }
   | {
       kind: "document";

@@ -84,6 +84,11 @@ const tools = [
     ["ref"]
   ),
   tool(
+    "knowledge",
+    "Search current approved Wiki topics with query. Read a result using its ref. Use next as offset. Only available when catalog.knowledge is true.",
+    { query: text, ref: text, offset }
+  ),
+  tool(
     "history",
     "Search the explicitly shared past changes, reasons or discussions with optional query. Read one result by ref plus part (before or after if fileText, messages for a discussion). Use next as offset. Never restores files.",
     { query: text, ref: text, part: { type: "string", enum: ["before", "after", "messages"] }, offset }
@@ -144,6 +149,23 @@ function invocation(meta) {
   if (!turn?.thread_id || !turn.turn_id || !meta.callId) return;
   return { threadId: turn.thread_id, turnId: turn.turn_id, callId: meta.callId };
 }
+// A single-use, read-only server for a user-initiated knowledge job. The
+// capability stays in the child environment, never in the model's arguments.
+const knowledge = process.argv[2] === "knowledge-reader";
+if (knowledge) {
+  access.add("wiki_read");
+  tools.splice(
+    0,
+    tools.length,
+    tool(
+      "wiki_read",
+      "Read numbered passages of an approved source. Follow next as offset until null.",
+      { ref: text, offset },
+      ["ref"]
+    )
+  );
+}
+
 async function invoke(method, args, meta) {
   const origin = invocation(meta);
   // Bound to this MCP process and, for multiplexing clients, the client-supplied thread.
@@ -152,6 +174,7 @@ async function invoke(method, args, meta) {
     .update(secret)
     .update(typeof thread === "string" ? thread : "")
     .digest("hex");
+  if (knowledge) return request(method, { ...args, task: process.env.ZHIYUAN_WIKI_TASK }, origin, owner);
   if (!access.has(method)) return request(method, args, origin, owner);
   let key;
   try {
@@ -244,7 +267,7 @@ async function serve() {
   }
 }
 const [method, key, raw] = process.argv.slice(2);
-if (method === "mcp") await serve();
+if (method === "mcp" || knowledge) await serve();
 else if (!method || ["help", "--help", "-h"].includes(method)) {
   console.log("zhiyuan <method> <task> [JSON or - for stdin]    |    zhiyuan mcp");
   for (const item of tools)

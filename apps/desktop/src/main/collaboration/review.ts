@@ -17,6 +17,10 @@ export function validateScope(share: ShareNotes) {
   if (share.goal !== undefined) safeText(share.goal, 3000, true);
   requireInput(share.saveConversation === undefined || typeof share.saveConversation === "boolean");
   validateResources(share);
+  // Mixed-source topics have a separate, dependency-aware read permission.
+  requireInput(
+    Array.isArray(ids) && Array.isArray(references) && ![...ids, ...references].some((f) => /^wiki\//i.test(f))
+  );
   if (scope === "materials") {
     requireInput(
       folder === "" &&
@@ -182,7 +186,7 @@ export class NoteReview {
       !this.share.readOnly || !["edit", "draft", "create"].includes(String(method)),
       "Read-only collaboration"
     );
-    if (method === "context" || method === "document" || method === "history") {
+    if (method === "context" || method === "document" || method === "history" || method === "knowledge") {
       requireInput(this.resources, "Resource not shared");
       return this.resources.read(method, args);
     }

@@ -129,7 +129,7 @@ export class ProjectEvidence {
         continue;
       }
       const file = path.relative(this.root, path.resolve(this.root, patch.path)).split(path.sep).join("/");
-      if (!eligible(file)) {
+      if (!eligible(file) || /^wiki\//i.test(file)) {
         omitted++;
         continue;
       }

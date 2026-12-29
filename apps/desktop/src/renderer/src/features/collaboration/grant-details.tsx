@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import type { AccessDetails, ReviewSession } from "@shared/collaboration";
 
 export function GrantDetails({ session }: { session: ReviewSession }) {
-  const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
+  const { t, i18n } = useTranslation("editor", { keyPrefix: "collaboration" });
   const [items, setItems] = useState<AccessDetails | null>();
   const [limit, setLimit] = useState(50);
   const labels = [
     session.scope === "project" ? t("project") : session.readOnly ? t("readOnlyBadge") : t("allowProposals"),
     session.liveContext && t("liveBadge"),
     session.historyText && t("fullBadge"),
+    items?.knowledge && (i18n.language.startsWith("zh") ? "知识库主题" : "Knowledge topics"),
     items?.includeNewFiles && t("includingNew"),
     items?.saveConversation && t("savingChat")
   ].filter(Boolean);

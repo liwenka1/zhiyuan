@@ -1,0 +1,441 @@
+import { useKnowledge } from "./navigation";
+import { useEffect, useState } from "react";
+import {
+  BookOpen,
+  Files,
+  MessageCircleQuestion,
+  BookPlus,
+  RefreshCw,
+  Search,
+  ListChecks,
+  ChevronRight,
+  CircleAlert,
+  X,
+  LoaderCircle,
+  ArrowUpRight,
+  Square
+} from "lucide-react";
+import type { KnowledgeMatches, KnowledgeQuery, TopicInfo, SourceInfo } from "@shared/knowledge";
+import { Button, IconButton } from "@/components/ui/button";
+import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
+import { cn } from "@/lib/utils";
+import { nameOf } from "./context";
+
+export function useMatches({ query, file, offset, loc }: KnowledgeQuery, enabled: boolean) {
+  const { state } = useKnowledge();
+  const [data, set] = useState<KnowledgeMatches>();
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const timer = setTimeout(
+      () => {
+        void window.api.collaboration.knowledgeSearch({ query, file, offset, loc }).then((r) => {
+          if (alive) set(r.ok ? r.value : { hits: [], total: 0, start: 0 });
+        });
+      },
+      query ? 180 : 0
+    );
+    return () => {
+      clearTimeout(timer);
+      alive = false;
+    };
+  }, [state, enabled, query, file, offset, loc]);
+  return data;
+}
+
+export function status(item: SourceInfo | TopicInfo, l: (zh: string, en: string) => string) {
+  switch (item.state) {
+    case "new":
+      return l("未整理", "Not organized");
+    case "missing":
+      return l("文件缺失", "Missing");
+    case "unreadable":
+      return l("未提取到正文", "No readable text");
+    case "large":
+      return l("内容过大", "Too large");
+    case "changed":
+      return l("有新内容", "Changed");
+    case "stale":
+      return l("来源有变", "Outdated");
+    case "edited":
+      return l("手动有改动", "Edited");
+    case "current":
+      return l("已整理", "Up to date");
+  }
+}
+function RecordRow({
+  type,
+  id,
+  label,
+  detail,
+  warn = false,
+  loc
+}: {
+  type: "draft" | "topic" | "source";
+  id: string;
+  label: string;
+  detail: string;
+  warn?: boolean;
+  loc?: string;
+}) {
+  const { page, show } = useKnowledge();
+  const selected = type === page.kind && (page.kind === "draft" ? id === page.id : "file" in page && page.file === id);
+  return (
+    <button
+      type="button"
+      data-kb-row={type}
+      data-id={id}
+      title={id + "\n" + detail}
+      aria-current={selected || undefined}
+      onClick={() => show(type === "draft" ? { kind: type, id } : { kind: type, file: id, loc })}
+      className={cn(
+        "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-2.5 text-left",
+        selected ? "bg-selection" : "hover:bg-row-hover"
+      )}
+    >
+      {type === "source" ? (
+        <span className="mt-0.5 shrink-0">
+          <WorkspaceFileIcon id={id} />
+        </span>
+      ) : type === "draft" ? (
+        <ListChecks className="text-primary mt-0.5 size-4 shrink-0" />
+      ) : (
+        <BookOpen className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm leading-5 wrap-anywhere">{label}</span>
+        <span
+          className={cn(
+            "mt-1 line-clamp-2 text-xs leading-4 wrap-anywhere",
+            warn ? "text-destructive" : "text-muted-foreground"
+          )}
+        >
+          {detail}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function Results({ query }: { query: string }) {
+  const { l, form, state } = useKnowledge();
+  const [offset, setOffset] = useState(0);
+  const data = useMatches({ query, offset }, true);
+  const files = new Set<string>();
+  for (const hit of data?.hits ?? []) {
+    if (hit.kind === "source") files.add(hit.file);
+    else for (const s of state.topics.find((t) => t.file === hit.file)?.sources ?? []) files.add(s.file);
+  }
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="mb-2 w-full"
+        onClick={() => form(true, [...files].slice(0, 16), undefined, query)}
+      >
+        <MessageCircleQuestion />
+        {l("基于结果提问", "Ask about results")}
+      </Button>
+      {data && (
+        <div className="text-muted-foreground px-2 py-1.5 text-xs">
+          {data.total} {l("处匹配", "matches")}
+        </div>
+      )}
+      {data?.hits.map(({ kind, file, loc, text }, i) => {
+        const topic = state.topics.find((t) => t.file === file);
+        const stale = topic?.state === "stale";
+        return (
+          <RecordRow
+            key={i}
+            type={kind}
+            id={file}
+            loc={loc}
+            warn={stale}
+            label={nameOf(file)}
+            detail={[stale ? l("来源有变", "Outdated") : null, loc, text].filter(Boolean).join(" · ")}
+          />
+        );
+      })}
+      <div className="flex flex-wrap justify-between">
+        {offset > 0 && (
+          <Button size="xs" variant="ghost" onClick={() => setOffset(offset - 50)}>
+            {l("上一页", "Previous")}
+          </Button>
+        )}
+        {data && data.total > offset + 50 && (
+          <Button size="xs" variant="ghost" onClick={() => setOffset(offset + 50)}>
+            {l("下一页", "Next")}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function Library() {
+  const { state, l, tab, setTab, form, show, send, query, setQuery } = useKnowledge();
+  const { sources, topics, drafts } = state;
+  const care = topics.filter((t) => t.state !== "current");
+  const todo = sources.filter((s) => s.state !== "current" || s.sameAs);
+  const folders = [
+    ["topics", l("主题", "Topics")],
+    ["sources", l("来源", "Sources")],
+    ["care", l("维护", "Check")]
+  ] as const;
+  const add = () => show({ kind: "pick" });
+  return (
+    <div data-kb-list className="@container flex h-full min-h-0 flex-col text-sm">
+      <header className="flex h-12 shrink-0 items-center gap-1 px-3">
+        <button
+          type="button"
+          className="mr-auto cursor-pointer truncate font-medium"
+          onClick={() => {
+            setQuery("");
+            show({ kind: "start" });
+          }}
+        >
+          {l("知识库", "Knowledge")}
+        </button>
+        <IconButton
+          aria-label={l("检查更新", "Check for changes")}
+          title={l("检查更新", "Check for changes")}
+          data-kb-refresh
+          onClick={() => void send({ type: "list" })}
+        >
+          <RefreshCw />
+        </IconButton>
+        <IconButton
+          aria-label={l("添加来源", "Add sources")}
+          title={l("添加来源", "Add sources")}
+          data-kb-pick
+          onClick={add}
+        >
+          <BookPlus />
+        </IconButton>
+      </header>
+      <label className="bg-muted/60 text-muted-foreground focus-within:ring-ring mx-3 flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 focus-within:ring-1">
+        <Search className="size-3.5 shrink-0" />
+        <input
+          type="search"
+          data-kb-search
+          value={query}
+          placeholder={l("搜索主题和原文", "Search library")}
+          className="text-foreground min-w-0 flex-1 text-[13px] outline-none"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      <div className="border-divider mx-3 my-2 flex flex-wrap justify-between border-b">
+        {folders.map(([id, text]) => (
+          <button
+            type="button"
+            key={id}
+            data-kb-tab={id}
+            aria-pressed={tab === id && !query}
+            className={cn(
+              "cursor-pointer border-b-2 px-1 py-1.5 text-xs @min-[225px]:px-2 @min-[250px]:text-sm",
+              tab === id && !query
+                ? "border-primary text-primary font-medium"
+                : "text-muted-foreground hover:text-foreground border-transparent"
+            )}
+            onClick={() => {
+              setTab(id);
+              setQuery("");
+            }}
+          >
+            {text}
+            {id === "care" && care.length + todo.length > 0 && (
+              <span className="bg-primary ml-1 inline-block size-1.5 rounded-full align-middle" />
+            )}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
+        {query.trim() ? (
+          <Results key={query} query={query.trim()} />
+        ) : (
+          <>
+            {drafts.length > 0 && (
+              <div className="border-divider mb-2 border-b pb-2">
+                <p className="text-primary px-2 py-1 text-xs font-medium">
+                  {l("待审阅", "Review")} · {drafts.length}
+                </p>
+                {drafts.map((d) => (
+                  <RecordRow
+                    key={d.id}
+                    id={d.id}
+                    type="draft"
+                    label={nameOf(d.file)}
+                    warn={d.conflict}
+                    detail={
+                      d.conflict
+                        ? l("版本有变，请重新整理", "Conflict · run again")
+                        : d.question
+                          ? l("问答", "Answer")
+                          : d.before === null
+                            ? l("新增主题", "New topic")
+                            : l("更新主题", "Update")
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {tab === "care" && (
+              <p className="text-muted-foreground px-2 py-1 text-xs">
+                {care.length + todo.length ? l("需要关注", "Needs attention") : l("暂无待维护项", "Up to date")}
+              </p>
+            )}
+            {(tab === "topics" ? topics : tab === "care" ? care : []).map((t) => (
+              <RecordRow
+                key={t.file}
+                id={t.file}
+                label={nameOf(t.file)}
+                type="topic"
+                warn={t.state === "stale" || t.state === "missing"}
+                detail={
+                  t.state === "current"
+                    ? t.sources.length + l(" 份来源", " sources") + " · " + new Date(t.updated).toLocaleDateString()
+                    : status(t, l)
+                }
+              />
+            ))}
+            {(tab === "sources" ? sources : tab === "care" ? todo : []).map((s) => (
+              <RecordRow
+                key={s.file}
+                id={s.file}
+                label={nameOf(s.file)}
+                type="source"
+                warn={!s.version}
+                detail={[
+                  s.sameAs ? l("内容重复", "Duplicate") : null,
+                  status(s, l),
+                  s.file.slice(0, s.file.lastIndexOf("/") + 1)
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
+            ))}
+            {((tab === "topics" && !topics.length) || (tab === "sources" && !sources.length)) && (
+              <button
+                type="button"
+                className="text-muted-foreground hover:text-primary flex w-full cursor-pointer items-center justify-between gap-1 px-2 py-3 text-left text-xs"
+                onClick={() => (sources.length ? form() : add())}
+              >
+                {sources.length ? l("整理第一个主题", "Create a topic") : l("添加第一份来源", "Add your first source")}
+                <ChevronRight className="size-3.5 shrink-0" />
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className="border-divider flex shrink-0 flex-wrap gap-1 border-t p-2">
+        <Button
+          variant="ghost"
+          className="flex-1"
+          data-kb-compose
+          size="sm"
+          onClick={() => (sources.length ? form() : add())}
+        >
+          <Files />
+          {l("整理", "Organize")}
+        </Button>
+        <Button
+          variant="ghost"
+          className="flex-1"
+          data-kb-ask
+          size="sm"
+          disabled={!sources.length}
+          onClick={() => form(true, [])}
+        >
+          <MessageCircleQuestion />
+          {l("提问", "Ask")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function Progress() {
+  const { l, send, state, error, setError, indexing } = useKnowledge();
+  const { running } = state;
+  const issue = error || state.error;
+  if (running)
+    return (
+      <div role="status" data-kb-running className="bg-primary/5 flex flex-wrap items-center gap-2 px-4 py-2 text-xs">
+        <LoaderCircle className="text-primary size-4 animate-spin" />
+        <span className="min-w-0 flex-1 truncate">
+          {running.step === "preparing"
+            ? l("核对文件版本", "Checking files")
+            : running.step === "reading"
+              ? l("Codex 正在读取来源", "Codex is reading sources")
+              : l("Codex 正在生成草稿", "Codex is drafting")}{" "}
+          · {running.files.length}
+        </span>
+        {running.thread && (
+          <Button variant="ghost" size="xs" onClick={() => void send({ type: "open", thread: running.thread! })}>
+            Codex
+            <ArrowUpRight />
+          </Button>
+        )}
+        <Button variant="outline" size="xs" data-kb-stop onClick={() => void send({ type: "stop" })}>
+          <Square />
+          {l("停止", "Stop")}
+        </Button>
+      </div>
+    );
+  if (!issue && indexing)
+    return (
+      <div role="status" className="text-muted-foreground flex items-center gap-2 px-4 py-2 text-xs">
+        <LoaderCircle className="size-3.5 animate-spin" />
+        {l("正在本机核对资料和索引…", "Checking sources and indexing locally…")}
+      </div>
+    );
+  if (!issue) return null;
+  const hint = () => {
+    switch (issue) {
+      case "Login required":
+      case "Local client not found":
+        return l("请安装并登录 Codex，然后重试。", "Install and sign in to Codex, then retry.");
+      case "Client failed":
+      case "Timeout":
+        return l("Codex 未完成。请检查登录和连接后重试。", "Codex did not finish. Check sign-in and connection.");
+      case "Batch too large":
+      case "Incomplete sources":
+        return l("资料超出本轮读取范围，请减少来源后重试。", "Reduce the source selection and retry.");
+      case "Unverified citation":
+      case "Invalid response":
+        return l("未能核实引用或结果格式，请重新整理。", "Could not verify the response or its quotes. Try again.");
+      case "Different contents":
+        return l(
+          "内容与已收录的原件不同。请作为新来源添加并重新整理。",
+          "Content differs. Add as a new source and run an update."
+        );
+      case "Source changed":
+      case "Topic changed":
+        return l("文件版本已变，请刷新后重新整理。", "A file changed. Refresh and try again.");
+      case "Storage full":
+        return l("记录已满，请清理不再需要的草稿或主题。", "Remove unused drafts or topics to free space.");
+      default:
+        return l("操作没有完成，请检查资料、路径和文件版本。", "Check selected sources, paths and file revisions.");
+    }
+  };
+  return (
+    <div
+      data-kb-error
+      role="alert"
+      className="bg-destructive/5 text-destructive flex items-center gap-2 px-4 py-2 text-xs"
+    >
+      <CircleAlert className="size-4 shrink-0" />
+      <span className="flex-1">{hint()}</span>
+      <IconButton
+        aria-label={l("关闭", "Dismiss")}
+        onClick={() => {
+          setError("");
+          void send({ type: "dismiss" });
+        }}
+      >
+        <X />
+      </IconButton>
+    </div>
+  );
+}

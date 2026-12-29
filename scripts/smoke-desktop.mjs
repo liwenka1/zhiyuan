@@ -169,7 +169,7 @@ async function checkPackagedAdapter(appPath) {
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
-  if (init.result?.serverInfo?.name !== "zhiyuan-notes" || list.result?.tools?.length !== 14)
+  if (init.result?.serverInfo?.name !== "zhiyuan-notes" || list.result?.tools?.length !== 15)
     throw new Error("Packaged runtime did not start all collaboration tools");
   console.log("desktop packaged adapter smoke passed: skill, version and fourteen local tools");
   return bundle;

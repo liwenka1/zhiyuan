@@ -43,12 +43,17 @@ type Page = { data: Turn[]; nextCursor?: string | null };
 type Metadata = { thread: { id: string; cwd: string; path?: string | null } };
 export type Request = <T>(method: string, params: Record<string, unknown>) => Promise<T>;
 
-function executable() {
+export function executable() {
   const name = process.platform === "win32" ? "codex.exe" : "codex";
   const candidates = [
     path.join(homedir(), ".local", "bin", name),
     ...(process.platform === "darwin"
-      ? ["/Applications/Codex.app/Contents/Resources/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"]
+      ? [
+          "/Applications/Codex.app/Contents/Resources/codex",
+          "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+          "/opt/homebrew/bin/codex",
+          "/usr/local/bin/codex"
+        ]
       : []),
     ...(process.env.PATH ?? "")
       .split(path.delimiter)

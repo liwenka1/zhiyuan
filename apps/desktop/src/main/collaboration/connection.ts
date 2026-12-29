@@ -21,6 +21,7 @@ const tools = [
   "context",
   "document",
   "history",
+  "knowledge",
   "catalog",
   "read",
   "inspect",

@@ -1,3 +1,4 @@
+import type { KnowledgeAction, KnowledgeMatches, KnowledgeQuery, KnowledgeState } from "@shared/knowledge";
 import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
 import type {
@@ -19,6 +20,15 @@ import type {
 } from "@shared/collaboration";
 
 export const collaborationApi = {
+  knowledge: (action: KnowledgeAction): Promise<IpcResultDTO<KnowledgeState>> =>
+    ipcRenderer.invoke("collaboration:knowledge", action),
+  knowledgeSearch: (query: KnowledgeQuery): Promise<IpcResultDTO<KnowledgeMatches>> =>
+    ipcRenderer.invoke("collaboration:knowledgeSearch", query),
+  onKnowledgeChanged: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("collaboration:knowledgeChanged", listener);
+    return () => ipcRenderer.removeListener("collaboration:knowledgeChanged", listener);
+  },
   connection: (action: ConnectionAction): Promise<IpcResultDTO<CodexConnection>> =>
     ipcRenderer.invoke("collaboration:connection", action),
   onConnectionChanged: (callback: () => void) => {

@@ -142,6 +142,7 @@ function App(): React.JSX.Element | null {
     (noteId: string, sessionToDismiss = settingsSession, onOpened?: () => void) => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return false;
       return openWorkspaceFile(noteId, () => {
+        window.dispatchEvent(new Event("app:open-workspace-file"));
         // Automatic opens retain the settings session in which the import started.
         if (sessionToDismiss && activeSettingsSession.current === sessionToDismiss) dismissSettings();
         onOpened?.();

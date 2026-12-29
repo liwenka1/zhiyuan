@@ -6,11 +6,13 @@ import { joinWorkspacePath } from "@/lib/workspace-paths";
 
 export async function sample(root: string, input: WorkspaceSample) {
   const store = useNoteStore.getState();
-  if (input.kind === "document") {
+  if (input.kind === "document" || input.kind === "knowledge") {
     const file = store.notes.find((n) => n.id === input.file);
     if (!file?.filePath || file.filePath !== joinWorkspacePath(root, input.file)) return;
-    const { readDocument } = await import("./read-document");
-    return readDocument(file.filePath, input);
+    const { readDocument, knowledgePassages } = await import("./read-document");
+    return input.kind === "knowledge"
+      ? knowledgePassages(file.filePath, input.file)
+      : readDocument(file.filePath, input);
   }
 
   const note = store.getSelectedNote();

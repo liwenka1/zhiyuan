@@ -40,6 +40,8 @@ export function sampleWorkspace(sender: Electron.WebContents, signal: AbortSigna
 
 export function validateResources(share: ShareNotes) {
   validateHistory(share);
+  requireInput(share.knowledge === undefined || typeof share.knowledge === "boolean");
+  requireInput(!share.knowledge || !["selection", "project"].includes(share.scope));
   const files = share.documents ?? [];
   requireInput(Array.isArray(files) && files.length <= maxDocuments && new Set(files).size === files.length);
   requireInput(files.every((file) => typeof file === "string" && isMaterial(file)));
@@ -49,6 +51,7 @@ export function validateResources(share: ShareNotes) {
 
 export class SharedResources {
   private busy = false;
+  knowledge?: (args: Record<string, unknown>) => unknown;
   private documents: { ref: string; file: string; identity: string }[];
   private files: string[];
 
@@ -71,6 +74,7 @@ export class SharedResources {
   catalog() {
     return {
       history: this.history?.catalog(),
+      ...(this.knowledge ? { knowledge: true } : {}),
       liveContext: !!this.share.liveContext,
       documents: this.documents.map(({ ref, file }) => ({ ref, file }))
     };
@@ -81,6 +85,10 @@ export class SharedResources {
     this.busy = true;
     try {
       const offset = numberArg(args.offset, 0, 0);
+      if (method === "knowledge") {
+        requireInput(this.knowledge, "Knowledge not shared");
+        return this.knowledge(args);
+      }
       if (method === "history") {
         requireInput(this.history, "History not shared");
         const result = await this.history.read(args);

@@ -49,6 +49,7 @@ export class SharedHistory {
   ) {
     validateHistory(share);
     this.records = history.sharedChanges(share.historyIds ?? []);
+    requireInput(!this.records.some((row) => /^wiki\//i.test(row.info.file)));
   }
 
   async prepare() {

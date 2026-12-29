@@ -1,3 +1,5 @@
+import { KnowledgeStore } from "./knowledge-store";
+import { cancelKnowledge, registerKnowledge } from "./knowledge";
 import path from "node:path";
 import { app, shell } from "electron";
 import { Conversations } from "./conversations";
@@ -69,7 +71,10 @@ export function registerConnectionHandlers() {
   app.on("browser-window-focus", (_event, win) => {
     recentWindow = win.id;
   });
-  app.once("will-quit", () => void serve(false));
+  app.once("will-quit", () => {
+    cancelKnowledge();
+    void serve(false);
+  });
   const connection = createConnectionManager(
     {
       home,
@@ -96,6 +101,7 @@ export function registerConnectionHandlers() {
       requireInput(["status", "connect", "disconnect", "test", "repair"].includes(action));
       const result = await check(action);
       if (action === "disconnect" && result.state === "available") {
+        cancelKnowledge();
         for (const session of active.values()) session.stop();
       }
       return result;
@@ -105,6 +111,7 @@ export function registerConnectionHandlers() {
 }
 
 export function registerCollaborationHandlers(resolvePath: ResolvePath) {
+  registerKnowledge(saveVersion);
   onAppIpc("collaboration:sampled", onSampled);
   const writing = new Set<string>();
   // A browsing cache never authorizes a write. Restore and undo verify the on-disk state afresh.
@@ -185,7 +192,10 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
     "collaboration:history",
     wrapIpcHandlerWithEvent(async (event, before?: number, query?: string, forSharing = false) => {
       const history = browse(event);
-      if (forSharing) return history.list(before, query);
+      if (forSharing) {
+        const page = history.list(before, query);
+        return { ...page, items: page.items.filter((row) => !/^wiki\//i.test(row.file)) };
+      }
       const store = local(history);
       const matched = query?.trim() ? await store.list(query) : [];
       const page = history.list(before, query, new Set(matched.map((row) => row.groupId)));
@@ -290,6 +300,13 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       const group = activity(request);
       const abort = new AbortController();
       const historyAccess = new SharedHistory(request, browse(event), local(browse(event)));
+      const resources = new SharedResources(
+        workspacePath,
+        request,
+        sampleWorkspace(sender, abort.signal),
+        valid,
+        historyAccess
+      );
       const review = new NoteReview(
         request,
         () => sender.send("collaboration:changed"),
@@ -318,7 +335,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         },
         group.groupId,
         path.basename(workspacePath),
-        new SharedResources(workspacePath, request, sampleWorkspace(sender, abort.signal), valid, historyAccess)
+        resources
       );
       const tracker = new TurnTracker(workspacePath, request, review, local(browse(event)), valid, () =>
         sender.send("collaboration:changed")
@@ -342,6 +359,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         requireInput(valid());
         return {
           ...labels,
+          ...(resources.knowledge ? { knowledge: true } : {}),
           files: request.ids,
           references: [...(request.references ?? []), ...(request.documents ?? [])],
           includeNewFiles: !!request.includeNewFiles,
@@ -376,6 +394,12 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
             requireInput(body !== null, "Unable to read all notes");
             review.add(ids[i], body);
           });
+        }
+        if (request.knowledge) {
+          resources.knowledge = await new KnowledgeStore(workspacePath, app.getPath("userData")).share(
+            new Set([...files, ...(request.documents ?? [])])
+          );
+          requireInput(valid());
         }
         // Bind before any asynchronous tool work. Copied invitations have no
         // requester until first use. The terminal and MCP cannot share a grant.

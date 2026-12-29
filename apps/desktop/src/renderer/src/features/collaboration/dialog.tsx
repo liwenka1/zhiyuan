@@ -30,7 +30,9 @@ import { useReviewIndicator } from "./entry";
 
 function scopeChoices(folder?: string): ShareNotes[] {
   const { notes, getSelectedNote } = useNoteStore.getState();
-  const ids = notes.filter((note) => note.filePath && workspaceFileKind(note.id) === "markdown").map((note) => note.id);
+  const ids = notes
+    .filter((note) => note.filePath && !/^wiki\//i.test(note.id) && workspaceFileKind(note.id) === "markdown")
+    .map((note) => note.id);
   const note = getSelectedNote();
   const choices: ShareNotes[] = [];
   let parent = folder ?? "";
@@ -54,7 +56,9 @@ function scopeChoices(folder?: string): ShareNotes[] {
   choices.push({
     scope: "project",
     folder: "",
-    ids: notes.filter((n) => n.filePath && workspaceFileMode(n.id) === "edit").map((n) => n.id)
+    ids: notes
+      .filter((n) => n.filePath && !/^wiki\//i.test(n.id) && workspaceFileMode(n.id) === "edit")
+      .map((n) => n.id)
   });
   return choices;
 }
@@ -72,7 +76,7 @@ export function CollaborationDialog({
   onReview: () => void;
   onBack: () => void;
 }) {
-  const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
+  const { t, i18n } = useTranslation("editor", { keyPrefix: "collaboration" });
   useEffect(
     () =>
       window.api.collaboration.onSample(async (input) => {
@@ -114,6 +118,7 @@ export function CollaborationDialog({
     setError("");
     setCopied(false);
   }
+  const [shareKnowledge, setShareKnowledge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stopTarget, setStopTarget] = useState("");
@@ -166,6 +171,7 @@ export function CollaborationDialog({
     const options = scopeChoices(folder);
     const { notes, getSelectedNote } = useNoteStore.getState();
     const docs = notes.filter((n) => !!n.filePath && isMaterial(n.id)).map((n) => n.id);
+    setShareKnowledge(false);
     setPast(noHistory);
     setAvailable(docs);
     const file = getSelectedNote()?.id;
@@ -317,6 +323,7 @@ export function CollaborationDialog({
           historyIds: past.changes.map((x) => x.id),
           discussionIds: past.chats.map((x) => x.groupId),
           historyText: past.full,
+          knowledge: shareKnowledge && !project && scope !== "selection",
           liveContext: shareLive,
           goal,
           saveConversation,
@@ -522,6 +529,25 @@ export function CollaborationDialog({
               )}
               {available.length > 0 && (
                 <ScopeList documents references ids={available} changes={documents} onChange={setDocuments} />
+              )}
+              {!project && scope !== "selection" && !!(total + documents.size) && (
+                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="accent-primary mt-1"
+                    data-share-knowledge
+                    checked={shareKnowledge}
+                    onChange={(e) => setShareKnowledge(e.target.checked)}
+                  />
+                  <span>
+                    {i18n.language.startsWith("zh") ? "允许查阅已确认的知识库主题" : "Share reviewed knowledge topics"}
+                    <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
+                      {i18n.language.startsWith("zh")
+                        ? "仅限全部来源均已勾选、且内容仍为最新的主题。"
+                        : "Only current topics fully covered by this source selection."}
+                    </span>
+                  </span>
+                </label>
               )}
               <HistoryAccess selection={past} onChange={setPast} />
               {scope !== "selection" && !!(total + documents.size) && (
