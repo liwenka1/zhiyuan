@@ -96,6 +96,8 @@ describe.each([
       root.render(
         createElement(NoteWorkspace, {
           onOpenGit: () => {},
+          onOpenKnowledge: () => {},
+          onOpenKnowledgeFile: () => true,
           onOpenNote: () => {},
           mode: "files",
           navigation: null,

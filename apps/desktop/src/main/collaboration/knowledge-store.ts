@@ -64,7 +64,7 @@ function checkTopic(topic: Topic) {
   );
 }
 const maxMetadata = 16 * 1024 * 1024;
-class JsonFile<T> {
+export class JsonFile<T> {
   constructor(
     private root: string,
     private folders: string[],
@@ -110,7 +110,7 @@ class JsonFile<T> {
 // The membership id changes on removal and re-addition, even for identical bytes.
 // A later opt-in must not silently re-enable an old agent's grant.
 type Catalog = { files: Record<string, string>; topics: Topic[] };
-type ReadMaterial = (file: string) => Promise<unknown>;
+export type ReadMaterial = (file: string) => Promise<unknown>;
 type Cached = { identity: string; doc?: InputDocument; issue?: "large" | "unreadable" | "missing" };
 type Save = (task: Activity, entry: Entry, valid: () => boolean) => Promise<void>;
 const cost = (d: InputDocument) => d.lines.reduce((n, p) => n + p.text.length + p.loc.length + 48, 0);
@@ -127,16 +127,18 @@ function split(lines: Passage[]) {
   return result;
 }
 
+export class SourceCache {
+  docs = new Map<string, Cached>();
+  extracting = new Map<string, Promise<Cached>>();
+  size = 0;
+}
 export class KnowledgeStore {
   private catalog: JsonFile<Catalog>;
   private pending: JsonFile<KnowledgeDraft[]>;
-  private cache = new Map<string, Cached>();
-  private extracting = new Map<string, Promise<Cached>>();
-  private cacheCost = 0;
   private evict(file: string) {
-    const old = this.cache.get(file);
-    if (old?.doc) this.cacheCost -= cost(old.doc);
-    this.cache.delete(file);
+    const old = this.cache.docs.get(file);
+    if (old?.doc) this.cache.size -= cost(old.doc);
+    this.cache.docs.delete(file);
   }
   // Keep the source links paired with the exact Markdown version across history restores.
   private snapshot(file: string, version: string) {
@@ -158,11 +160,15 @@ export class KnowledgeStore {
   }
   constructor(
     readonly root: string,
-    privateDir: string
+    privateDir: string,
+    id = "main",
+    private cache = new SourceCache()
   ) {
+    requireInput(id === "main" || /^[a-f0-9-]{36}$/.test(id));
+    const space = id === "main" ? [] : ["libraries", id];
     this.catalog = new JsonFile<Catalog>(
       root,
-      [".zhiyuan", "knowledge"],
+      [".zhiyuan", "knowledge", ...space],
       () => ({ files: {}, topics: [] }),
       (data) => {
         requireInput(
@@ -179,7 +185,7 @@ export class KnowledgeStore {
     // Pending responses and the user's question do not travel with a copied repository.
     this.pending = new JsonFile<KnowledgeDraft[]>(
       privateDir,
-      ["wiki-drafts", hash(root)],
+      ["wiki-drafts", hash(root), ...space],
       () => [],
       (items) => {
         requireInput(Array.isArray(items));
@@ -196,6 +202,20 @@ export class KnowledgeStore {
       }
     );
   }
+  describe() {
+    const { files, topics } = this.catalog.read();
+    const drafts = this.pending.read();
+    return {
+      files: Object.keys(files),
+      topics: topics.map((t) => ({ file: t.file, sources: t.sources.map((s) => s.file) })),
+      drafts: drafts.length,
+      reserved: drafts.map((d) => d.file)
+    };
+  }
+  clear() {
+    this.pending.write([]);
+    this.catalog.write({ files: {}, topics: [] });
+  }
   select(files: string[], add: boolean) {
     requireInput(Array.isArray(files) && files.length > 0 && files.every(validSource));
     const data = this.catalog.read();
@@ -205,7 +225,6 @@ export class KnowledgeStore {
       else delete data.files[f];
     }
     this.catalog.write(data);
-    for (const f of files) this.evict(f);
   }
   forget(file: string) {
     const data = this.catalog.read();
@@ -219,17 +238,17 @@ export class KnowledgeStore {
     try {
       const { identity, target, exists } = inspectTarget(this.root, file);
       if (!exists) return { identity, issue: "missing" };
-      const cached = this.cache.get(file);
+      const cached = this.cache.docs.get(file);
       if (cached?.identity === identity && cached.doc) return cached;
       const key = file + "\0" + identity;
-      const pending = this.extracting.get(key);
+      const pending = this.cache.extracting.get(key);
       if (pending) return pending;
       const load = this.extract(file, material, target, identity);
-      this.extracting.set(key, load);
+      this.cache.extracting.set(key, load);
       try {
         return await load;
       } finally {
-        this.extracting.delete(key);
+        this.cache.extracting.delete(key);
       }
     } catch {
       return { identity: "", issue: "unreadable" };
@@ -253,9 +272,9 @@ export class KnowledgeStore {
       requireInput(passages.length);
       const doc = { file, version: hash(bytes), lines: passages };
       this.evict(file);
-      this.cacheCost += cost(doc);
-      this.cache.set(file, { identity, doc });
-      while (this.cacheCost > 16_000_000 && this.cache.size) this.evict(this.cache.keys().next().value!);
+      this.cache.size += cost(doc);
+      this.cache.docs.set(file, { identity, doc });
+      while (this.cache.size > 16_000_000 && this.cache.docs.size) this.evict(this.cache.docs.keys().next().value!);
       return { identity, doc };
     } catch {
       return { identity: "", issue: "unreadable" };
@@ -319,7 +338,11 @@ export class KnowledgeStore {
     }
     return { sources, topics, drafts };
   }
-  async search(req: KnowledgeQuery, read: ReadMaterial): Promise<KnowledgeMatches> {
+  async search(
+    req: KnowledgeQuery,
+    read: ReadMaterial,
+    seen = new Map<string, { version: string; matchedHeader: boolean }>()
+  ): Promise<KnowledgeMatches> {
     const { query, file, offset = 0 } = req;
     requireInput(typeof query === "string" && query.length <= 500 && Number.isSafeInteger(offset) && offset >= 0);
     const data = this.catalog.read();
@@ -346,10 +369,20 @@ export class KnowledgeStore {
     }
     for (const name of Object.keys(data.files)) {
       if (file && file !== name) continue;
-      const { doc } = await this.load(name, read);
+      // Raw passages and paths are shared, while each library can hold a
+      // different reviewed summary. Do not skip a hit from a later summary.
+      const previous = seen.get(name);
+      const doc = previous ? undefined : (await this.load(name, read)).doc;
+      if (!previous && !doc) continue;
+      const entry = previous ?? { version: doc!.version, matchedHeader: false };
+      if (!file && !entry.matchedHeader) {
+        const summary = links.get(name)?.find((s) => s.version === entry.version)?.summary;
+        const count = total;
+        match(name, "source", "", name + (summary ? " · " + summary : ""));
+        entry.matchedHeader = total > count;
+      }
+      seen.set(name, entry);
       if (!doc) continue;
-      const summary = links.get(name)?.find((s) => s.version === doc.version)?.summary;
-      if (!file) match(name, "source", "", name + (summary ? " · " + summary : ""));
       const lines = doc.lines;
       if (file && req.loc && !query)
         start =
@@ -365,9 +398,8 @@ export class KnowledgeStore {
   }
   // Snapshot only approved, published topics that are entirely covered by this grant.
   // A later change can shrink the grant, never expand it.
-  async share(allowed: Set<string>) {
+  async grant(allowed: Set<string>, versions = new Map<string, { version: string; identity: string }>()) {
     const catalog = this.catalog.read();
-    const versions = new Map<string, { version: string; identity: string }>();
     const entries: {
       file: string;
       content: string;
@@ -411,7 +443,7 @@ export class KnowledgeStore {
           aliases: t.aliases,
           file: t.file,
           content: text,
-          ref: "k" + (entries.length + 1),
+          ref: "k-" + randomUUID(),
           identity,
           dependencies: t.sources.map((s) => s.file)
         });
@@ -419,17 +451,9 @@ export class KnowledgeStore {
         continue;
       }
     }
-    return (args: Record<string, unknown>) => {
-      const { offset = 0, query = "", ref } = args;
-      requireInput(
-        typeof offset === "number" &&
-          Number.isSafeInteger(offset) &&
-          offset >= 0 &&
-          typeof query === "string" &&
-          query.length < 500
-      );
+    return () => {
       const now = this.catalog.read();
-      const visible = entries.filter((e) => {
+      return entries.filter((e) => {
         try {
           return (
             now.topics.some((t) => t.file === e.file && t.version === e.catalogVersion) &&
@@ -443,25 +467,6 @@ export class KnowledgeStore {
           return false;
         }
       });
-      if (ref !== undefined) {
-        const item = visible.find((e) => e.ref === ref);
-        requireInput(item, "Topic not shared or no longer current");
-        return {
-          ref,
-          file: item.file,
-          text: item.content.slice(offset, offset + 12000),
-          next: item.content.length > offset + 12000 ? offset + 12000 : null
-        };
-      }
-      const results = visible.filter((e) =>
-        [e.file, ...e.aliases, e.content].join("\n").toLowerCase().includes(query.toLowerCase())
-      );
-      return {
-        items: results
-          .slice(offset, offset + 25)
-          .map(({ file, ref, dependencies }) => ({ file, ref, sources: dependencies })),
-        next: results.length > offset + 25 ? offset + 25 : null
-      };
     };
   }
 
@@ -524,7 +529,7 @@ export class KnowledgeStore {
     );
     return documents;
   }
-  stage(job: KnowledgeJob, result: Awaited<ReturnType<typeof runKnowledgeAgent>>) {
+  stage(job: KnowledgeJob, result: Awaited<ReturnType<typeof runKnowledgeAgent>>, reserved = new Set<string>()) {
     const { thread } = result;
     const items = this.pending.read();
     const data = this.catalog.read();
@@ -538,6 +543,7 @@ export class KnowledgeStore {
         for (let i = 1; i <= 1000; i++) {
           const candidate = "Wiki/" + name + (i === 1 ? "" : " (" + i + ")") + ".md";
           if (
+            !reserved.has(candidate.normalize().toLowerCase()) &&
             ![...batch, ...items, ...data.topics].some((t) => t.file.toLowerCase() === candidate.toLowerCase()) &&
             !inspectTarget(this.root, candidate).exists
           ) {

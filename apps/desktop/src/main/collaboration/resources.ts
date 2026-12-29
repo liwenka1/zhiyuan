@@ -1,3 +1,4 @@
+import type { KnowledgeLibraries } from "./knowledge-libraries";
 import { randomUUID } from "node:crypto";
 import { isMaterial, maxDocuments, type ShareNotes, type WorkspaceSample } from "@shared/collaboration";
 import { validateHistory, type SharedHistory } from "./shared-history";
@@ -40,7 +41,14 @@ export function sampleWorkspace(sender: Electron.WebContents, signal: AbortSigna
 
 export function validateResources(share: ShareNotes) {
   validateHistory(share);
-  requireInput(share.knowledge === undefined || typeof share.knowledge === "boolean");
+  requireInput(
+    share.knowledge === undefined ||
+      (Array.isArray(share.knowledge) &&
+        share.knowledge.length > 0 &&
+        share.knowledge.length <= 100 &&
+        share.knowledge.every((id) => typeof id === "string") &&
+        new Set(share.knowledge).size === share.knowledge.length)
+  );
   requireInput(!share.knowledge || !["selection", "project"].includes(share.scope));
   const files = share.documents ?? [];
   requireInput(Array.isArray(files) && files.length <= maxDocuments && new Set(files).size === files.length);
@@ -51,7 +59,7 @@ export function validateResources(share: ShareNotes) {
 
 export class SharedResources {
   private busy = false;
-  knowledge?: (args: Record<string, unknown>) => unknown;
+  knowledge?: Awaited<ReturnType<KnowledgeLibraries["share"]>>;
   private documents: { ref: string; file: string; identity: string }[];
   private files: string[];
 
@@ -74,7 +82,7 @@ export class SharedResources {
   catalog() {
     return {
       history: this.history?.catalog(),
-      ...(this.knowledge ? { knowledge: true } : {}),
+      ...(this.knowledge ? { knowledge: this.knowledge.names() } : {}),
       liveContext: !!this.share.liveContext,
       documents: this.documents.map(({ ref, file }) => ({ ref, file }))
     };
@@ -87,7 +95,7 @@ export class SharedResources {
       const offset = numberArg(args.offset, 0, 0);
       if (method === "knowledge") {
         requireInput(this.knowledge, "Knowledge not shared");
-        return this.knowledge(args);
+        return this.knowledge.read(args);
       }
       if (method === "history") {
         requireInput(this.history, "History not shared");

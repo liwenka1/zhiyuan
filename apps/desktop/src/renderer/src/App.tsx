@@ -2,7 +2,7 @@ import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { Fragment, useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import type { WorkspaceMode } from "@/layouts/workspace-slots";
-import { Files, GitBranch, History, Settings } from "lucide-react";
+import { BookOpen, Files, GitBranch, History, Settings } from "lucide-react";
 import { GitWorkspace } from "@/features/git/git-workspace";
 import { useTranslation } from "react-i18next";
 import { NoteWorkspace } from "@/features/note-workspace";
@@ -50,7 +50,7 @@ interface SettingsSession {
 
 function App(): React.JSX.Element | null {
   useWindowClose();
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const { unread, pending } = useReviewIndicator();
   const themeReady = useThemeStore((state) => state.ready);
   const initTheme = useThemeStore((state) => state.initTheme);
@@ -62,7 +62,7 @@ function App(): React.JSX.Element | null {
   const isWorkspaceLoading = useWorkspaceStore((state) => state.isLoading);
   const [view, setView] = useState<{ revision: number; mode: WorkspaceMode }>();
   const mode = !isWorkspaceLoading && view?.revision === revision ? view.mode : "files";
-  const inVersions = mode !== "files";
+  const inSecondaryView = mode !== "files";
   const isOperationPending = useOperationStore((state) => state.fileOperationCount > 0 || state.closeRequestCount > 0);
   const setWorkspacePath = useWorkspaceStore((state) => state.setWorkspacePath);
   const receivedExternalOpen = useRef(false);
@@ -142,7 +142,6 @@ function App(): React.JSX.Element | null {
     (noteId: string, sessionToDismiss = settingsSession, onOpened?: () => void) => {
       if (useWorkspaceStore.getState().isLoading || isEditingBlocked()) return false;
       return openWorkspaceFile(noteId, () => {
-        window.dispatchEvent(new Event("app:open-workspace-file"));
         // Automatic opens retain the settings session in which the import started.
         if (sessionToDismiss && activeSettingsSession.current === sessionToDismiss) dismissSettings();
         onOpened?.();
@@ -313,7 +312,11 @@ function App(): React.JSX.Element | null {
       formatNote: () => useNoteStore.getState().formatCurrentNote()
     },
     enabled: isInitialized && !isPresentationMode && !isOperationPending && !isWorkspaceLoading,
-    allowedShortcuts: !workspacePath ? WELCOME_SHORTCUTS : settingsOpen || inVersions ? SHARED_SHORTCUTS : undefined
+    allowedShortcuts: !workspacePath
+      ? WELCOME_SHORTCUTS
+      : settingsOpen || inSecondaryView
+        ? SHARED_SHORTCUTS
+        : undefined
   });
 
   // 检查是否有上次的工作区（快速判断，决定渲染哪个页面）
@@ -401,18 +404,18 @@ function App(): React.JSX.Element | null {
               focusRequest={searchFocusRequest}
               disabled={isOperationPending || isPresentationMode}
               onSelectFolder={(id) => {
-                if (inVersions) selectMode("files");
+                if (inSecondaryView) selectMode("files");
                 revealFolder(id);
               }}
               onSelectNote={(id) => {
                 openAndFocusNote(id, () => {
-                  if (inVersions) selectMode("files");
+                  if (inSecondaryView) selectMode("files");
                   revealFolder(parentFolderId(id), false);
                 });
               }}
               onSelectMatch={(match) => {
                 openAndFocusNote(match.id, () => {
-                  if (inVersions) selectMode("files");
+                  if (inSecondaryView) selectMode("files");
                   const view = useViewStore.getState();
                   if (view.isPreviewMode() || (view.isSplitMode() && !view.splitLayout[0]))
                     view.setExclusiveMode("edit");
@@ -426,6 +429,11 @@ function App(): React.JSX.Element | null {
         <div className="relative min-h-0 flex-1">
           {workspacePath ? (
             <NoteWorkspace
+              onOpenKnowledge={() => {
+                useViewStore.getState().setShowFolderSidebar(true);
+                selectMode("knowledge");
+              }}
+              onOpenKnowledgeFile={(id) => openNote(id, activeSettingsSession.current, () => selectMode("files"))}
               onOpenGit={() => {
                 useViewStore.getState().setShowFolderSidebar(true);
                 selectMode("git");
@@ -449,7 +457,7 @@ function App(): React.JSX.Element | null {
                 )
               }
               navigation={
-                <div className="[&>button[aria-pressed=true]]:bg-selection [&>button[aria-pressed=true]]:text-primary flex w-full items-center justify-center @min-[124px]:gap-1 [&>button]:max-w-1/4">
+                <div className="[&>button[aria-pressed=true]]:bg-selection [&>button[aria-pressed=true]]:text-primary flex w-full items-center justify-center @min-[160px]:gap-1 [&>button]:max-w-1/5 [&>button]:min-w-0 [&>button]:shrink [&>button]:px-0">
                   {settingsButton}
                   <IconButton
                     data-files-toggle
@@ -459,6 +467,16 @@ function App(): React.JSX.Element | null {
                     onClick={() => selectMode("files")}
                   >
                     <Files />
+                  </IconButton>
+                  <IconButton
+                    data-knowledge-entry
+                    data-knowledge-toggle
+                    aria-label={i18n.language.startsWith("zh") ? "知识库" : "Knowledge"}
+                    aria-pressed={!settingsOpen && mode === "knowledge"}
+                    disabled={isOperationPending || isWorkspaceLoading}
+                    onClick={() => selectMode("knowledge")}
+                  >
+                    <BookOpen />
                   </IconButton>
                   <IconButton
                     data-collaboration-toggle

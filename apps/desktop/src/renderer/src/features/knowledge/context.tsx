@@ -4,22 +4,28 @@ import { useTranslation } from "react-i18next";
 import { useNoteStore, useWorkspaceStore, flushAllDebouncedSaves } from "@/stores";
 import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { joinWorkspacePath } from "@/lib/workspace-paths";
-import { knowledgeSource, type KnowledgeAction, type KnowledgeState } from "@shared/knowledge";
+import { knowledgeSource, type KnowledgeAction, type KnowledgeView } from "@shared/knowledge";
 
 type Tab = "topics" | "sources" | "care";
 type FormPage = { kind: "form"; question: boolean; files: string[]; update?: string; prompt?: string; split?: boolean };
 export type Page =
   | { kind: "start" }
+  | { kind: "manage"; action: "create" | "rename" | "delete"; id: string }
+  | { kind: "target"; files: string[] }
   | { kind: "pick"; resume?: FormPage }
   | { kind: "draft"; id: string }
   | { kind: "topic" | "source"; file: string; loc?: string }
   | FormPage;
 export const nameOf = (path: string) => path.split("/").pop()!.replace(/\.md$/i, "");
-const empty: KnowledgeState = { sources: [], topics: [], drafts: [] };
-function useModel(root: string, open: (file: string) => boolean | void) {
+const empty: KnowledgeView = { library: "", libraries: [], sources: [], topics: [], drafts: [] };
+function useModel(root: string, open: (file: string) => boolean | void, active: boolean, enter: () => void) {
   const { i18n } = useTranslation();
   const l = (zh: string, en: string) => (i18n.language.startsWith("zh") ? zh : en);
-  const [active, setActive] = useState(false);
+  const selected = useRef("");
+  const [all, setAll] = useState(false);
+  const switching = useRef(false);
+  const pendingReload = useRef(false);
+  const [tick, refresh] = useState(0);
   const [state, setState] = useState(empty);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +45,6 @@ function useModel(root: string, open: (file: string) => boolean | void) {
   function show(next: Page, back?: Page) {
     setOrigin(back);
     setPage(next);
-    setActive(true);
   }
   function inspectSource(file: string, loc?: string) {
     readerPosition.current = document.querySelector("[data-kb-preview], [data-kb-topic]")?.scrollTop ?? 0;
@@ -59,15 +64,17 @@ function useModel(root: string, open: (file: string) => boolean | void) {
     const choices = files ?? state.sources.filter((s) => s.version && s.state !== "current").map((s) => s.file);
     show({ kind: "form", question, files: choices, update, prompt });
   }
-  async function send(action: KnowledgeAction, appliedFile?: string) {
-    if (!same()) return;
+  async function send(action: KnowledgeAction, appliedFile?: string, library = state.library) {
+    if (!same() || switching.current) return;
+    const switchScope = action.type === "list" && library !== selected.current;
+    if (action.type !== "list" || switchScope) switching.current = true;
     const id = ++request.current;
     const mutate = action.type !== "list";
     const loading = action.type === "list" || action.type === "add";
     if (loading) activeReads.current++;
     const delay = loading ? setTimeout(() => setIndexing(true), 400) : undefined;
     let release: (() => void) | null = null;
-    if (mutate) {
+    if (mutate || switchScope) {
       setError("");
       setBusy(true);
     }
@@ -80,7 +87,7 @@ function useModel(root: string, open: (file: string) => boolean | void) {
         await flushAllDebouncedSaves(useNoteStore.getState);
         if (!same()) return;
       }
-      const result = await window.api.collaboration.knowledge(action);
+      const result = await window.api.collaboration.knowledge({ ...action, library });
       if (!same()) return;
       if (!result.ok) {
         if (id === request.current || mutate) setError(result.error.message);
@@ -90,10 +97,15 @@ function useModel(root: string, open: (file: string) => boolean | void) {
       if (appliedFile)
         await useNoteStore.getState().handleFileAddedEvent(appliedFile, joinWorkspacePath(root, appliedFile));
       if (id === request.current) {
+        if (selected.current && selected.current !== result.value.library) {
+          setPage({ kind: "start" });
+          setOrigin(undefined);
+        }
+        selected.current = result.value.library;
         setState(result.value);
         setError("");
       }
-      return result.value;
+      return id === request.current ? result.value : undefined;
     } catch {
       if (same()) setError("Read failed");
       return;
@@ -101,33 +113,74 @@ function useModel(root: string, open: (file: string) => boolean | void) {
       release?.();
       clearTimeout(delay);
       if (loading && --activeReads.current === 0) setIndexing(false);
-      if (mutate) setBusy(false);
+      if (mutate || switchScope) {
+        setBusy(false);
+        switching.current = false;
+        if (pendingReload.current) {
+          pendingReload.current = false;
+          refresh((n) => n + 1);
+        }
+      }
     }
   }
-  const reload = useEffectEvent(() => void send({ type: "list" }));
+  const reload = useEffectEvent(() => {
+    if (switching.current) pendingReload.current = true;
+    else void send({ type: "list" }, undefined, selected.current);
+  });
+  useEffect(() => {
+    if (active) reload();
+  }, [active, tick]);
   useEffect(() => {
     if (!active) return;
-    const timer = setTimeout(() => reload(), 200);
+    const timer = setTimeout(() => reload(), 240);
     return () => clearTimeout(timer);
-  }, [active, notes]);
-  const watching = active || !!state.running;
+  }, [notes, active]);
+  const watching = active || state.libraries.some((lib) => lib.running);
   useEffect(() => {
     if (!watching) return;
-    const close = () => setActive(false);
-    window.addEventListener("app:open-workspace-file", close);
     const off = window.api.collaboration.onKnowledgeChanged(() => {
       if (useWorkspaceStore.getState().revision === revision) reload();
     });
     return () => {
-      window.removeEventListener("app:open-workspace-file", close);
       off();
     };
   }, [revision, watching]);
-  function pick(files: string[], resume?: FormPage) {
-    setActive(true);
+
+  async function choose(id: string, next: Page = { kind: "start" }, fromResults = false) {
+    const value = await send({ type: "list" }, undefined, id);
+    if (!value) return;
+    if (!fromResults) {
+      setAll(id === "all");
+      setTab("topics");
+      setQuery("");
+    }
+    show(value.library === id ? next : { kind: "start" });
+  }
+  async function manage(action: "create" | "rename" | "delete", library: string, name: string) {
+    const value = await send(action === "delete" ? { type: "delete" } : { type: action, name }, undefined, library);
+    if (value) {
+      setAll(false);
+      setTab("topics");
+      setQuery("");
+      show({ kind: "start" });
+    }
+  }
+  async function addFromFiles(files: string[]) {
+    // Defer the mode switch until we have a scope. Its initial refresh must
+    // never race the lookup and silently swallow a file's context-menu action.
+    const value = await send({ type: "list" }, undefined, selected.current);
+    if (!same()) return;
+    enter();
+    if (!value) return;
+    if (value.libraries.length > 1) show({ kind: "target", files });
+    else if (files.length) pick(files, undefined, value.library);
+    else show({ kind: "pick" });
+  }
+  function pick(files: string[], resume?: FormPage, library = state.library) {
+    setAll(false);
     setTab("sources");
     setQuery("");
-    void send({ type: "add", files }).then((next) => {
+    void send({ type: "add", files }, undefined, library).then((next) => {
       if (!next || !same()) return;
       const chosen = files.filter((f) => next.sources.some((s) => s.file === f && s.version));
       setOrigin(undefined);
@@ -139,11 +192,15 @@ function useModel(root: string, open: (file: string) => boolean | void) {
     });
   }
   function reveal(file: string) {
-    if (open(file) !== false) setActive(false);
+    open(file);
   }
   return {
     active,
-    setActive,
+    all,
+    choose,
+    manage,
+    addFromFiles,
+    library: state.libraries.find((lib) => lib.id === state.library),
     page,
     show,
     origin,
@@ -172,12 +229,16 @@ export type Model = ReturnType<typeof useModel>;
 export function KnowledgeWorkspace({
   root,
   open,
+  active,
+  enter,
   children
 }: {
   root: string;
   open: (file: string) => boolean | void;
-  children: (active: boolean, hide: () => void) => ReactNode;
+  active: boolean;
+  enter: () => void;
+  children: ReactNode;
 }) {
-  const model = useModel(root, open);
-  return <Context.Provider value={model}>{children(model.active, () => model.setActive(false))}</Context.Provider>;
+  const model = useModel(root, open, active, enter);
+  return <Context.Provider value={model}>{children}</Context.Provider>;
 }

@@ -1,14 +1,14 @@
 import { app, shell } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { KnowledgeAction, KnowledgeQuery, KnowledgeState } from "@shared/knowledge";
+import type { KnowledgeRequest, KnowledgeSearch, KnowledgeState, KnowledgeView } from "@shared/knowledge";
 import { handleAppIpc } from "../security/app-ipc";
 import { getCallerWorkspaceScope } from "../security/window-context";
 import { wrapIpcHandlerWithEvent } from "../ipc/ipc-result";
 import { windowManager } from "../window-manager";
 import type { Activity, Entry } from "./history";
 import { sampleWorkspace } from "./resources";
-import { KnowledgeStore } from "./knowledge-store";
+import { KnowledgeLibraries } from "./knowledge-libraries";
 import { runKnowledgeAgent } from "./knowledge-agent";
 import { validId } from "./codex-client";
 import { requireInput, RequestError } from "./notebook";
@@ -21,9 +21,12 @@ type Save = (
   entry: Entry
 ) => Promise<void>;
 type Panel = {
-  store: KnowledgeStore;
+  libraries: KnowledgeLibraries;
+  jobs: Map<string, Work>;
   valid: () => boolean;
   life: AbortController;
+};
+type Work = {
   job?: AbortController;
   running?: KnowledgeState["running"];
   error?: string;
@@ -31,7 +34,7 @@ type Panel = {
 const panels = new Map<number, Panel>();
 const writing = new Set<string>();
 export function cancelKnowledge() {
-  for (const p of panels.values()) p.job?.abort();
+  for (const p of panels.values()) for (const work of p.jobs.values()) work.job?.abort();
 }
 function notify(root: string) {
   for (const e of windowManager.getAllEntries()) {
@@ -52,7 +55,12 @@ function panelFor(event: Electron.IpcMainInvokeEvent) {
     return entry?.workspacePath === workspacePath && entry.workspaceRevision === workspaceRevision;
   };
   const id = sender.id;
-  const panel: Panel = { store: new KnowledgeStore(workspacePath, app.getPath("userData")), valid, life };
+  const panel: Panel = {
+    libraries: new KnowledgeLibraries(workspacePath, app.getPath("userData")),
+    jobs: new Map(),
+    valid,
+    life
+  };
   const stop = () => life.abort();
   const timer = setInterval(() => {
     if (!valid()) stop();
@@ -61,7 +69,7 @@ function panelFor(event: Electron.IpcMainInvokeEvent) {
     "abort",
     () => {
       clearInterval(timer);
-      panel.job?.abort();
+      for (const work of panel.jobs.values()) work.job?.abort();
       panels.delete(id);
       sender.off("destroyed", stop);
       sender.off("did-navigate", stop);
@@ -84,29 +92,64 @@ function reader(event: Electron.IpcMainInvokeEvent, panel: Panel) {
 }
 export function registerKnowledge(save: Save) {
   handleAppIpc(
+    "collaboration:knowledgeLibraries",
+    wrapIpcHandlerWithEvent(async (event) => {
+      const { workspacePath } = getCallerWorkspaceScope(event);
+      return new KnowledgeLibraries(workspacePath, app.getPath("userData")).directory();
+    })
+  );
+  handleAppIpc(
     "collaboration:knowledgeSearch",
-    wrapIpcHandlerWithEvent(async (event, query: KnowledgeQuery) => {
+    wrapIpcHandlerWithEvent(async (event, query: KnowledgeSearch) => {
       const panel = panelFor(event);
-      const result = await panel.store.search(query, reader(event, panel));
+      const result = await panel.libraries.search(query, reader(event, panel));
       requireInput(panel.valid());
       return result;
     })
   );
   handleAppIpc(
     "collaboration:knowledge",
-    wrapIpcHandlerWithEvent(async (event, action: KnowledgeAction) => {
-      const p = panelFor(event);
-      const { store, valid } = p;
-      const root = store.root;
-      const read = reader(event, p);
-      const view = async () => {
-        const state = await store.view(read);
+    wrapIpcHandlerWithEvent(async (event, action: KnowledgeRequest) => {
+      const panel = panelFor(event);
+      const { libraries, valid, jobs } = panel;
+      const root = libraries.root;
+      const read = reader(event, panel);
+      const view = async (library: string): Promise<KnowledgeView> => {
+        const state =
+          library === "all" ? { sources: [], topics: [], drafts: [] } : await libraries.get(library).view(read);
         requireInput(valid());
-        return { ...state, running: p.running, error: p.error };
+        const work = jobs.get(library);
+        const directory = libraries
+          .directory()
+          .map((lib) => ({ ...lib, running: !!jobs.get(lib.id)?.running, failed: !!jobs.get(lib.id)?.error }));
+        requireInput(library === "all" || directory.some((lib) => lib.id === library), "Library unavailable");
+        return { ...state, library, libraries: directory, running: work?.running, error: work?.error };
       };
+      let library = action.library;
+      if (action.type === "list") {
+        const list = libraries.list();
+        return view(library === "all" || list.some((v) => v.id === library) ? library : list[0].id);
+      }
+      const related = () => [...panels.values()].filter((other) => other.libraries.root === root);
+      if (action.type === "create" || action.type === "rename" || action.type === "delete") {
+        requireInput(!writing.has(root), "Busy");
+        if (action.type === "create") library = libraries.create(action.name);
+        else if (action.type === "rename") libraries.rename(library, action.name);
+        else {
+          const removed = library;
+          library = libraries.delete(removed);
+          for (const other of related()) {
+            other.jobs.get(removed)?.job?.abort();
+            other.jobs.delete(removed);
+          }
+        }
+        notify(root);
+        return view(library);
+      }
+      const store = libraries.get(library);
+      const p: Work = jobs.get(library) ?? {};
+      jobs.set(library, p);
       switch (action.type) {
-        case "list":
-          break;
         case "dismiss":
           p.error = undefined;
           break;
@@ -116,14 +159,14 @@ export function registerKnowledge(save: Save) {
           break;
         case "open": {
           requireInput(validId(action.thread));
-          const state = await view();
+          const state = await view(library);
           requireInput(state.running?.thread === action.thread || state.drafts.some((d) => d.thread === action.thread));
           await shell.openExternal("codex://threads/" + action.thread);
           break;
         }
         case "start": {
           const { job } = action;
-          requireInput(!p.job && Array.isArray(job.files));
+          requireInput(!p.job && !writing.has(root) && Array.isArray(job.files));
           const control = new AbortController();
           const signal = AbortSignal.any([control.signal, AbortSignal.timeout(8 * 60 * 1000)]);
           p.error = undefined;
@@ -151,7 +194,7 @@ export function registerKnowledge(save: Save) {
                 }
               });
               signal.throwIfAborted();
-              if (valid()) store.stage(job, result);
+              if (valid()) libraries.get(library).stage(job, result, libraries.reserved());
             } catch (error) {
               if (!control.signal.aborted)
                 p.error = signal.aborted
@@ -189,9 +232,9 @@ export function registerKnowledge(save: Save) {
             else if (action.type === "reject") store.reject(action.id);
             else if (action.type === "add" || action.type === "remove") {
               if (action.type === "remove") {
-                for (const other of panels.values()) {
-                  if (other.store.root === root && other.running?.files.some((f) => action.files.includes(f)))
-                    other.job?.abort();
+                for (const other of related()) {
+                  const work = other.jobs.get(library);
+                  if (work?.running?.files.some((f) => action.files.includes(f))) work.job?.abort();
                 }
               }
               store.select(action.files, action.type === "add");
@@ -205,7 +248,7 @@ export function registerKnowledge(save: Save) {
         default:
           throw new RequestError("Invalid request");
       }
-      return view();
+      return view(library);
     }, "KNOWLEDGE_FAILED")
   );
 }

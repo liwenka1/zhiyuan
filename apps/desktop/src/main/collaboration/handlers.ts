@@ -1,4 +1,4 @@
-import { KnowledgeStore } from "./knowledge-store";
+import { KnowledgeLibraries } from "./knowledge-libraries";
 import { cancelKnowledge, registerKnowledge } from "./knowledge";
 import path from "node:path";
 import { app, shell } from "electron";
@@ -43,6 +43,28 @@ interface ActiveTask {
   stop: () => void;
 }
 const active = new Map<string, ActiveTask>();
+// Every grant created by this window has the same lifetime boundary. Keep
+// one set of navigation/crash listeners, independent of the number of agents.
+const stopByWindow = new Map<number, () => void>();
+function watchWindow(sender: Electron.WebContents) {
+  const id = sender.id;
+  if (stopByWindow.has(id)) return;
+  const stop = () => {
+    for (const item of active.values()) if (item.windowId === id) item.stop();
+  };
+  stopByWindow.set(id, stop);
+  sender.once("destroyed", stop);
+  sender.once("did-navigate", stop);
+  sender.once("render-process-gone", stop);
+}
+function unwatchIfIdle(sender: Electron.WebContents, id: number) {
+  const stop = stopByWindow.get(id);
+  if (!stop || [...active.values()].some((item) => item.windowId === id)) return;
+  stopByWindow.delete(id);
+  sender.removeListener("destroyed", stop);
+  sender.removeListener("did-navigate", stop);
+  sender.removeListener("render-process-gone", stop);
+}
 function sessionFor(windowId: number, task: string) {
   const session = active.get(task);
   return session?.windowId === windowId && session.ready && session.valid() ? session : undefined;
@@ -345,9 +367,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         if (active.get(review.task)?.review !== review) return;
         active.delete(review.task);
         clearInterval(timer);
-        sender.removeListener("destroyed", stop);
-        sender.removeListener("did-navigate", stop);
-        sender.removeListener("render-process-gone", stop);
+        unwatchIfIdle(sender, session.windowId);
         disconnect?.();
         abort.abort();
         tracker.close();
@@ -359,7 +379,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         requireInput(valid());
         return {
           ...labels,
-          ...(resources.knowledge ? { knowledge: true } : {}),
+          ...(resources.knowledge ? { knowledge: resources.knowledge.names() } : {}),
           files: request.ids,
           references: [...(request.references ?? []), ...(request.documents ?? [])],
           includeNewFiles: !!request.includeNewFiles,
@@ -368,9 +388,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
       };
       const session = { windowId: sender.id, ready: false, review, valid, stop, activity: group, tracker, permissions };
       active.set(review.task, session);
-      sender.once("destroyed", stop);
-      sender.once("did-navigate", stop);
-      sender.once("render-process-gone", stop);
+      watchWindow(sender);
       const timer = setInterval(() => {
         if (valid()) return;
         stop();
@@ -396,7 +414,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
           });
         }
         if (request.knowledge) {
-          resources.knowledge = await new KnowledgeStore(workspacePath, app.getPath("userData")).share(
+          resources.knowledge = await new KnowledgeLibraries(workspacePath, app.getPath("userData")).share(
+            request.knowledge,
             new Set([...files, ...(request.documents ?? [])])
           );
           requireInput(valid());

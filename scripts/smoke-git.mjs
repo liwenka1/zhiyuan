@@ -131,7 +131,7 @@ async function test(win) {
       replaced: [],
       widths: true,
       panes: 3,
-      buttons: 4,
+      buttons: 5,
       active: 1,
       visible: true,
       oldPage: false,
@@ -446,11 +446,11 @@ async function test(win) {
   await checkLayout("files");
   assert.equal(git("rev-list", "--count", "HEAD").trim(), "2");
 
-  // At the minimum window size, shrink the left column to 10% and exercise real
+  // At the minimum window size, shrink the left column to its five-button minimum (120 px) and exercise real
   // outside-click handlers, not just programmatic clicks on the mode buttons.
   await js(`document.querySelector('[data-slot=resizable-handle]').dispatchEvent(
     new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}))`);
-  await wait(() => js("document.querySelector('#workspace-folders').clientWidth <= 101"), "resized left panel");
+  await wait(() => js("document.querySelector('#workspace-folders').clientWidth <= 121"), "resized left panel");
   await rememberLayout();
   await checkLayout("files");
   const mouseClick = async (selector) => {
@@ -534,15 +534,15 @@ async function test(win) {
     const atSize = (percent) =>
       js(`((h) => {
         const panel = h.previousElementSibling;
-        return !panel.style.transition && h.getAttribute('aria-valuenow') === '${percent}' &&
+        return !panel.style.transition && Math.abs(Number(h.getAttribute('aria-valuenow'))-${percent})<0.05 &&
           Math.abs(panel.clientWidth - innerWidth * ${percent} / 100) <= 1;
       })(${handle})`);
     await wait(() => atSize(from), "ready to resize column " + index);
     await js(`${handle}.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true,cancelable:true}))`);
     await wait(() => atSize(to), "resized column " + index);
   };
-  await resizeColumn(0, 15, 10);
-  assert.ok(await js("document.querySelector('#workspace-folders').clientWidth <= 101"));
+  await resizeColumn(0, 15, 12);
+  assert.ok(await js("document.querySelector('#workspace-folders').clientWidth <= 121"));
   await writeMessage("Check the final draft");
   await click("[data-git-composer-toggle]");
   await has("[data-git-draft]");
@@ -557,9 +557,9 @@ async function test(win) {
   await shot("git-narrow-en");
   assert.equal(await js(find("[data-git-sync]") + ".textContent"), "1 unpushed");
   await js('window.api.theme.set("dark")');
-  // Narrowing the left panel moved the middle one to 30%. Each key moves it 5%.
-  await resizeColumn(1, 30, 25);
-  await resizeColumn(1, 25, 20);
+  // Narrowing the left panel moved the middle one to 28%. Each key moves it up to 5%.
+  await resizeColumn(1, 28, 23);
+  await resizeColumn(1, 23, 20);
   await wait(() => js("document.querySelector('[data-git-list]').clientWidth <= 201"), "narrow changes column");
   // Push externally after paging through history. HEAD stays put, but both pages
   // and the selected commit's status must update without losing the draft.

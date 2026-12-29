@@ -118,7 +118,8 @@ export function CollaborationDialog({
     setError("");
     setCopied(false);
   }
-  const [shareKnowledge, setShareKnowledge] = useState(false);
+  const [shareKnowledge, setShareKnowledge] = useState<string[]>([]);
+  const [libraries, setLibraries] = useState<import("@shared/knowledge").LibraryInfo[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stopTarget, setStopTarget] = useState("");
@@ -145,6 +146,12 @@ export function CollaborationDialog({
       ? { ...source, ids: source.ids.filter((file) => !excluded.has(file)) }
       : { ...source, references: candidates.filter((id) => references.has(id)) });
   const total = chosen ? chosen.ids.length + (chosen.references?.length ?? 0) : 0;
+  const coveredFiles = new Set([...(chosen?.ids ?? []), ...(chosen?.references ?? []), ...documents]);
+  const grantOptions = libraries.map((lib) => ({
+    ...lib,
+    covered: lib.topics.filter((t) => t.sources.every((f) => lib.files.includes(f) && coveredFiles.has(f))).length
+  }));
+  const grants = grantOptions.filter((lib) => lib.covered && shareKnowledge.includes(lib.id)).map((lib) => lib.id);
   const shareLive = liveContext && scope !== "selection" && !!(total + documents.size);
   const tooMany = documents.size > maxDocuments;
   const expired = !!approval && !requests.some((r) => r.id === approval.id);
@@ -171,7 +178,11 @@ export function CollaborationDialog({
     const options = scopeChoices(folder);
     const { notes, getSelectedNote } = useNoteStore.getState();
     const docs = notes.filter((n) => !!n.filePath && isMaterial(n.id)).map((n) => n.id);
-    setShareKnowledge(false);
+    setShareKnowledge([]);
+    setLibraries([]);
+    void window.api.collaboration.knowledgeLibraries().then((r) => {
+      if (valid() && r.ok) setLibraries(r.value);
+    });
     setPast(noHistory);
     setAvailable(docs);
     const file = getSelectedNote()?.id;
@@ -323,7 +334,7 @@ export function CollaborationDialog({
           historyIds: past.changes.map((x) => x.id),
           discussionIds: past.chats.map((x) => x.groupId),
           historyText: past.full,
-          knowledge: shareKnowledge && !project && scope !== "selection",
+          knowledge: grants.length && !project && scope !== "selection" ? grants : undefined,
           liveContext: shareLive,
           goal,
           saveConversation,
@@ -504,6 +515,7 @@ export function CollaborationDialog({
                       className="accent-primary"
                       checked={scope === c.scope}
                       onChange={() => {
+                        if (c.scope !== scope) setShareKnowledge([]);
                         setScope(c.scope);
                         setLiveContext(false);
                         setExcluded(new Set());
@@ -530,25 +542,47 @@ export function CollaborationDialog({
               {available.length > 0 && (
                 <ScopeList documents references ids={available} changes={documents} onChange={setDocuments} />
               )}
-              {!project && scope !== "selection" && !!(total + documents.size) && (
-                <label className="flex cursor-pointer items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="accent-primary mt-1"
-                    data-share-knowledge
-                    checked={shareKnowledge}
-                    onChange={(e) => setShareKnowledge(e.target.checked)}
-                  />
-                  <span>
-                    {i18n.language.startsWith("zh") ? "允许查阅已确认的知识库主题" : "Share reviewed knowledge topics"}
-                    <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
+              {!project &&
+                scope !== "selection" &&
+                !!(total + documents.size) &&
+                grantOptions.some((v) => v.topics.length > 0) && (
+                  <fieldset className="min-w-0 space-y-1.5">
+                    <legend className="text-sm font-medium">
+                      {i18n.language.startsWith("zh") ? "授权知识库" : "Share libraries"}
+                    </legend>
+                    <p className="text-muted-foreground text-xs leading-relaxed">
                       {i18n.language.startsWith("zh")
-                        ? "仅限全部来源均已勾选、且内容仍为最新的主题。"
-                        : "Only current topics fully covered by this source selection."}
-                    </span>
-                  </span>
-                </label>
-              )}
+                        ? "仅共享勾选库中来源已全部授权、内容仍为最新的主题。"
+                        : "Only reviewed, current topics with every source authorized are shared."}
+                    </p>
+                    <div className="max-h-36 overflow-auto">
+                      {grantOptions.map((lib) => (
+                        <label
+                          key={lib.id}
+                          className="flex cursor-pointer items-center gap-2 py-1 text-sm has-disabled:opacity-60"
+                        >
+                          <input
+                            type="checkbox"
+                            className="accent-primary"
+                            data-share-knowledge={lib.id}
+                            disabled={!lib.covered}
+                            checked={grants.includes(lib.id)}
+                            onChange={(e) =>
+                              setShareKnowledge(
+                                e.target.checked ? [...grants, lib.id] : grants.filter((id) => id !== lib.id)
+                              )
+                            }
+                          />
+                          <span className="min-w-0 flex-1 wrap-anywhere">{lib.name}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {lib.covered}/{lib.topics.length}{" "}
+                            {i18n.language.startsWith("zh") ? "来源已选齐" : "covered"}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
               <HistoryAccess selection={past} onChange={setPast} />
               {scope !== "selection" && !!(total + documents.size) && (
                 <label className="flex cursor-pointer items-start gap-2 text-sm">

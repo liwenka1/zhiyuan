@@ -57,7 +57,22 @@ export interface KnowledgeState {
   running?: { purpose: string; step: "preparing" | "reading" | "writing"; files: string[]; thread?: string };
   error?: string;
 }
+export interface LibraryInfo {
+  id: string;
+  name: string;
+  files: string[];
+  topics: { file: string; sources: string[] }[];
+  drafts: number;
+  running?: boolean;
+  failed?: boolean;
+}
+export interface KnowledgeView extends KnowledgeState {
+  library: string;
+  libraries: LibraryInfo[];
+}
 export type KnowledgeAction =
+  | { type: "create" | "rename"; name: string }
+  | { type: "delete" }
   | { type: "list" }
   | { type: "add" | "remove"; files: string[] }
   | { type: "start"; job: KnowledgeJob }
@@ -67,9 +82,12 @@ export type KnowledgeAction =
   | { type: "relink"; old: string; file: string }
   | { type: "forget"; file: string }
   | { type: "open"; thread: string };
+export type KnowledgeRequest = KnowledgeAction & { library: string };
 export interface KnowledgeHit extends Citation {
+  libraries?: string[];
   kind: "topic" | "source";
 }
+export type KnowledgeSearch = KnowledgeQuery & { library: string };
 export type KnowledgeQuery = { query: string; file?: string; offset?: number; loc?: string };
 export interface KnowledgeMatches {
   hits: KnowledgeHit[];

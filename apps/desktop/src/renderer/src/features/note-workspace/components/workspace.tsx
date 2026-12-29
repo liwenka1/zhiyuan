@@ -1,6 +1,5 @@
 import { KnowledgeWorkspace } from "@/features/knowledge/context";
-import { Library } from "@/features/knowledge/library";
-import { KnowledgeDetail } from "@/features/knowledge/detail";
+import { KnowledgePanels } from "@/features/knowledge/panels";
 import { Folder } from "lucide-react";
 import { isAttachment } from "@shared/workspace-files";
 import { getWorkspaceRelativePath, joinWorkspacePath } from "@/lib/workspace-paths";
@@ -52,6 +51,8 @@ const EMPTY_NOTE_SELECTION: NoteListSelection = { noteIds: [], anchorId: null };
 export function NoteWorkspace({
   mainOverlay,
   onOpenGit,
+  onOpenKnowledge,
+  onOpenKnowledgeFile,
   onOpenNote,
   onOpenImportedNote,
   mode,
@@ -60,6 +61,8 @@ export function NoteWorkspace({
 }: WorkspaceViews & {
   mainOverlay?: ReactNode;
   onOpenGit: () => void;
+  onOpenKnowledge: () => void;
+  onOpenKnowledgeFile: (file: string) => boolean;
   onOpenNote: (id: string) => boolean | void;
   onOpenImportedNote?: OpenImportedNote;
 }) {
@@ -422,115 +425,110 @@ export function NoteWorkspace({
       }}
     >
       <GitActivity root={workspacePath!} key={workspaceRevision} showGit={onOpenGit}>
-        <KnowledgeWorkspace root={workspacePath!} open={onOpenNote}>
-          {(knowledge, hide) => (
-            <MainLayout
-              mode={mode}
-              navigation={navigation}
-              views={views}
-              inert={isOperationPending}
-              mainOverlay={mainOverlay}
-              leftSidebar={
-                <FolderTree
-                  key={workspacePath}
-                  workspacePath={workspacePath ?? undefined}
-                  folders={foldersWithCount}
-                  selectedFolderId={selectedFolderId}
-                  totalNoteCount={totalNoteCount}
-                  notesOnly={onlyMarkdown(fileFilter)}
-                  onSelectFolder={(id) => {
-                    hide();
-                    selectFolder(id);
-                  }}
-                  onRevealFolder={revealFolder}
-                  onOpenImportedNote={onOpenImportedNote}
-                  onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
-                  onCreateFolder={folderHandlers.handleCreateFolder}
-                  onImportRss={folderHandlers.handleImportRss}
-                  onUpdateRss={folderHandlers.handleUpdateRss}
-                  onUnsubscribeRss={folderHandlers.handleUnsubscribeRss}
-                  onShowFolderInExplorer={folderHandlers.handleShowFolderInExplorer}
-                  onCopyFolderRelativePath={folderHandlers.handleCopyFolderRelativePath}
-                  onCopyFolderAbsolutePath={folderHandlers.handleCopyFolderAbsolutePath}
-                  onDeleteFolder={folderHandlers.handleDeleteFolder}
-                  onRenameFolder={folderHandlers.handleRenameFolder}
-                />
-              }
-              rightSidebar={
-                <>
-                  {knowledge && <Library />}
-                  <div className={knowledge ? "hidden" : "h-full"} inert={knowledge}>
-                    <NoteList
-                      key={selectedFolderId ?? ""}
-                      importDestination={importDestination}
-                      notes={formattedNotes}
-                      fileSort={fileSort}
-                      onFileSortChange={setFileSort}
-                      filter={{ value: fileFilter, onChange: setFileFilter, getTypeCounts, hasHiddenFiles }}
-                      selectedNoteId={selectedNoteId ?? undefined}
-                      selectedNoteIds={effectiveSelectedNoteIds}
-                      selectionAnchorId={selectionAnchorId}
-                      onSelectNote={onOpenNote}
-                      onOpenImportedNote={onOpenImportedNote}
-                      onCreateNote={noteHandlers.handleCreateNote}
-                      onCreateFromUrl={dialogState.openUrlCreateDialog}
-                      onShowNoteInExplorer={noteHandlers.handleShowNoteInExplorer}
-                      onCopyNoteRelativePath={noteHandlers.handleCopyNoteRelativePath}
-                      onCopyNoteAbsolutePath={noteHandlers.handleCopyNoteAbsolutePath}
-                      onCopyNotesRelativePaths={(noteIds) => {
-                        const visibleIds = getVisibleBatchNoteIds(noteIds);
-                        return visibleIds.length ? noteHandlers.handleCopyNotesRelativePaths(visibleIds) : undefined;
-                      }}
-                      onCopyNotesAbsolutePaths={(noteIds) => {
-                        const visibleIds = getVisibleBatchNoteIds(noteIds);
-                        return visibleIds.length ? noteHandlers.handleCopyNotesAbsolutePaths(visibleIds) : undefined;
-                      }}
-                      onDeleteNote={noteHandlers.handleDeleteNote}
-                      onDeleteNotes={handleDeleteSelectedNotes}
-                      onRenameNote={noteHandlers.handleRenameNote}
-                      onDuplicateNote={noteHandlers.handleDuplicateNote}
-                      onDuplicateNotes={handleDuplicateSelectedNotes}
-                      onTogglePinNote={noteHandlers.handleTogglePinNote}
-                      onPinNotes={handlePinSelectedNotes}
-                      exportActions={noteHandlers.exportActions}
-                      onPushToGitHub={noteHandlers.handlePushToGitHub}
-                      onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
-                      onSelectionChange={setNoteSelection}
-                    />
-                  </div>
-                </>
-              }
-              mainContent={
-                <>
-                  <div className={knowledge ? "invisible h-full" : "h-full"} inert={knowledge}>
-                    <EditorArea
-                      importDestination={importDestination}
-                      content={editorContent}
-                      onChange={updateNoteContent}
-                      hasNote={!!selectedNoteId}
-                      noteId={selectedNoteId ?? undefined}
-                      openNoteIds={openNoteIds}
-                      notes={notes}
-                      onCopyNoteRelativePath={noteHandlers.handleCopyNoteRelativePath}
-                      onCopyNoteAbsolutePath={noteHandlers.handleCopyNoteAbsolutePath}
-                      onShowNoteInExplorer={noteHandlers.handleShowNoteInExplorer}
-                      onRenameNote={noteHandlers.handleRenameNote}
-                      onDuplicateNote={noteHandlers.handleDuplicateNote}
-                      exportActions={noteHandlers.exportActions}
-                      onPushToGitHub={noteHandlers.handlePushToGitHub}
-                      onDeleteNote={noteHandlers.handleDeleteNote}
-                      onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
-                      onAutoOpenImportedNote={onOpenNote}
-                      onOpenImportedNote={onOpenImportedNote}
-                      noteDropTargetId={EDITOR_DROP_OPEN_ID}
-                      covered={knowledge || !!mainOverlay || mode !== "files"}
-                    />
-                  </div>
-                  {knowledge && <KnowledgeDetail />}
-                </>
-              }
-            />
-          )}
+        <KnowledgeWorkspace
+          root={workspacePath!}
+          open={onOpenKnowledgeFile}
+          active={mode === "knowledge"}
+          enter={onOpenKnowledge}
+        >
+          <MainLayout
+            mode={mode}
+            navigation={navigation}
+            views={
+              <>
+                {views}
+                <KnowledgePanels />
+              </>
+            }
+            inert={isOperationPending}
+            mainOverlay={mainOverlay}
+            leftSidebar={
+              <FolderTree
+                key={workspacePath}
+                workspacePath={workspacePath ?? undefined}
+                folders={foldersWithCount}
+                selectedFolderId={selectedFolderId}
+                totalNoteCount={totalNoteCount}
+                notesOnly={onlyMarkdown(fileFilter)}
+                onSelectFolder={selectFolder}
+                onRevealFolder={revealFolder}
+                onOpenImportedNote={onOpenImportedNote}
+                onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
+                onCreateFolder={folderHandlers.handleCreateFolder}
+                onImportRss={folderHandlers.handleImportRss}
+                onUpdateRss={folderHandlers.handleUpdateRss}
+                onUnsubscribeRss={folderHandlers.handleUnsubscribeRss}
+                onShowFolderInExplorer={folderHandlers.handleShowFolderInExplorer}
+                onCopyFolderRelativePath={folderHandlers.handleCopyFolderRelativePath}
+                onCopyFolderAbsolutePath={folderHandlers.handleCopyFolderAbsolutePath}
+                onDeleteFolder={folderHandlers.handleDeleteFolder}
+                onRenameFolder={folderHandlers.handleRenameFolder}
+              />
+            }
+            rightSidebar={
+              <NoteList
+                key={selectedFolderId ?? ""}
+                importDestination={importDestination}
+                notes={formattedNotes}
+                fileSort={fileSort}
+                onFileSortChange={setFileSort}
+                filter={{ value: fileFilter, onChange: setFileFilter, getTypeCounts, hasHiddenFiles }}
+                selectedNoteId={selectedNoteId ?? undefined}
+                selectedNoteIds={effectiveSelectedNoteIds}
+                selectionAnchorId={selectionAnchorId}
+                onSelectNote={onOpenNote}
+                onOpenImportedNote={onOpenImportedNote}
+                onCreateNote={noteHandlers.handleCreateNote}
+                onCreateFromUrl={dialogState.openUrlCreateDialog}
+                onShowNoteInExplorer={noteHandlers.handleShowNoteInExplorer}
+                onCopyNoteRelativePath={noteHandlers.handleCopyNoteRelativePath}
+                onCopyNoteAbsolutePath={noteHandlers.handleCopyNoteAbsolutePath}
+                onCopyNotesRelativePaths={(noteIds) => {
+                  const visibleIds = getVisibleBatchNoteIds(noteIds);
+                  return visibleIds.length ? noteHandlers.handleCopyNotesRelativePaths(visibleIds) : undefined;
+                }}
+                onCopyNotesAbsolutePaths={(noteIds) => {
+                  const visibleIds = getVisibleBatchNoteIds(noteIds);
+                  return visibleIds.length ? noteHandlers.handleCopyNotesAbsolutePaths(visibleIds) : undefined;
+                }}
+                onDeleteNote={noteHandlers.handleDeleteNote}
+                onDeleteNotes={handleDeleteSelectedNotes}
+                onRenameNote={noteHandlers.handleRenameNote}
+                onDuplicateNote={noteHandlers.handleDuplicateNote}
+                onDuplicateNotes={handleDuplicateSelectedNotes}
+                onTogglePinNote={noteHandlers.handleTogglePinNote}
+                onPinNotes={handlePinSelectedNotes}
+                exportActions={noteHandlers.exportActions}
+                onPushToGitHub={noteHandlers.handlePushToGitHub}
+                onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
+                onSelectionChange={setNoteSelection}
+              />
+            }
+            mainContent={
+              <EditorArea
+                importDestination={importDestination}
+                content={editorContent}
+                onChange={updateNoteContent}
+                hasNote={!!selectedNoteId}
+                noteId={selectedNoteId ?? undefined}
+                openNoteIds={openNoteIds}
+                notes={notes}
+                onCopyNoteRelativePath={noteHandlers.handleCopyNoteRelativePath}
+                onCopyNoteAbsolutePath={noteHandlers.handleCopyNoteAbsolutePath}
+                onShowNoteInExplorer={noteHandlers.handleShowNoteInExplorer}
+                onRenameNote={noteHandlers.handleRenameNote}
+                onDuplicateNote={noteHandlers.handleDuplicateNote}
+                exportActions={noteHandlers.exportActions}
+                onPushToGitHub={noteHandlers.handlePushToGitHub}
+                onDeleteNote={noteHandlers.handleDeleteNote}
+                onImportExternalMarkdownFiles={handleImportExternalMarkdownFiles}
+                onAutoOpenImportedNote={onOpenNote}
+                onOpenImportedNote={onOpenImportedNote}
+                noteDropTargetId={EDITOR_DROP_OPEN_ID}
+                covered={!!mainOverlay || mode !== "files"}
+              />
+            }
+          />
         </KnowledgeWorkspace>
       </GitActivity>
       <NoteDialogs

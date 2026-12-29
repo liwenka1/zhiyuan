@@ -21,16 +21,19 @@ import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { cn } from "@/lib/utils";
 import { nameOf } from "./context";
 
-export function useMatches({ query, file, offset, loc }: KnowledgeQuery, enabled: boolean) {
-  const { state } = useKnowledge();
+export function useMatches({ query, file, offset, loc }: KnowledgeQuery, enabled: boolean, across = false) {
+  const { state, active, setError } = useKnowledge();
+  const library = across ? "all" : state.library;
   const [data, set] = useState<KnowledgeMatches>();
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !active || !library) return;
     let alive = true;
     const timer = setTimeout(
       () => {
-        void window.api.collaboration.knowledgeSearch({ query, file, offset, loc }).then((r) => {
-          if (alive) set(r.ok ? r.value : { hits: [], total: 0, start: 0 });
+        void window.api.collaboration.knowledgeSearch({ library, query, file, offset, loc }).then((r) => {
+          if (!alive) return;
+          if (!r.ok) setError(r.error.message);
+          set(r.ok ? r.value : { hits: [], total: 0, start: 0 });
         });
       },
       query ? 180 : 0
@@ -39,7 +42,7 @@ export function useMatches({ query, file, offset, loc }: KnowledgeQuery, enabled
       clearTimeout(timer);
       alive = false;
     };
-  }, [state, enabled, query, file, offset, loc]);
+  }, [state, active, setError, library, enabled, query, file, offset, loc]);
   return data;
 }
 
@@ -69,6 +72,7 @@ function RecordRow({
   label,
   detail,
   warn = false,
+  owners,
   loc
 }: {
   type: "draft" | "topic" | "source";
@@ -76,85 +80,151 @@ function RecordRow({
   label: string;
   detail: string;
   warn?: boolean;
+  owners?: string[];
   loc?: string;
 }) {
-  const { page, show } = useKnowledge();
+  const { page, show, choose, state, all } = useKnowledge();
+  const libs = state.libraries.filter((lib) => owners?.includes(lib.id));
+  const next = type === "draft" ? ({ kind: type, id } as const) : ({ kind: type, file: id, loc } as const);
+  const select = (id?: string) => (id && id !== state.library ? void choose(id, next, true) : show(next));
   const selected = type === page.kind && (page.kind === "draft" ? id === page.id : "file" in page && page.file === id);
   return (
-    <button
-      type="button"
-      data-kb-row={type}
-      data-id={id}
-      title={id + "\n" + detail}
-      aria-current={selected || undefined}
-      onClick={() => show(type === "draft" ? { kind: type, id } : { kind: type, file: id, loc })}
-      className={cn(
-        "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-2.5 text-left",
-        selected ? "bg-selection" : "hover:bg-row-hover"
-      )}
-    >
-      {type === "source" ? (
-        <span className="mt-0.5 shrink-0">
-          <WorkspaceFileIcon id={id} />
-        </span>
-      ) : type === "draft" ? (
-        <ListChecks className="text-primary mt-0.5 size-4 shrink-0" />
-      ) : (
-        <BookOpen className="text-muted-foreground mt-0.5 size-4 shrink-0" />
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-sm leading-5 wrap-anywhere">{label}</span>
-        <span
-          className={cn(
-            "mt-1 line-clamp-2 text-xs leading-4 wrap-anywhere",
-            warn ? "text-destructive" : "text-muted-foreground"
+    <div>
+      <button
+        type="button"
+        data-kb-row={type}
+        data-id={id}
+        title={[id, libs.map((lib) => lib.name).join(" · "), detail].join("\n")}
+        aria-current={selected || undefined}
+        onClick={() => select(owners?.includes(state.library) ? state.library : libs[0]?.id)}
+        className={cn(
+          "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-2.5 text-left",
+          selected ? "bg-selection" : "hover:bg-row-hover"
+        )}
+      >
+        {type === "source" ? (
+          <span className="mt-0.5 shrink-0">
+            <WorkspaceFileIcon id={id} />
+          </span>
+        ) : type === "draft" ? (
+          <ListChecks className="text-primary mt-0.5 size-4 shrink-0" />
+        ) : (
+          <BookOpen className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+        )}
+        <span className="min-w-0 flex-1">
+          {all && libs.length === 1 && (
+            <span className="text-primary mb-0.5 block truncate text-xs">{libs[0].name}</span>
           )}
-        >
-          {detail}
+          <span className="line-clamp-2 text-sm leading-5 wrap-anywhere">{label}</span>
+          <span
+            className={cn(
+              "mt-1 line-clamp-2 text-xs leading-4 wrap-anywhere",
+              warn ? "text-destructive" : "text-muted-foreground"
+            )}
+          >
+            {detail}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      {all && libs.length > 1 && (
+        <div className="mb-2 flex flex-wrap gap-1 pl-8">
+          {libs.map((lib) => (
+            <button
+              className="bg-primary/5 hover:bg-primary/10 text-primary aria-pressed:bg-selection max-w-full cursor-pointer truncate rounded px-1.5 py-1 text-xs aria-pressed:font-semibold"
+              aria-pressed={selected && state.library === lib.id}
+              data-kb-membership={lib.id}
+              type="button"
+              key={lib.id}
+              onClick={() => select(lib.id)}
+            >
+              {lib.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
 function Results({ query }: { query: string }) {
-  const { l, form, state } = useKnowledge();
+  const { l, form, state, all, choose, show, page } = useKnowledge();
   const [offset, setOffset] = useState(0);
-  const data = useMatches({ query, offset }, true);
+  const data = useMatches({ query, offset }, true, all);
   const files = new Set<string>();
+  const groups = new Map<string, KnowledgeMatches["hits"]>();
   for (const hit of data?.hits ?? []) {
+    const group = groups.get(hit.file) ?? [];
+    group.push(hit);
+    groups.set(hit.file, group);
     if (hit.kind === "source") files.add(hit.file);
     else for (const s of state.topics.find((t) => t.file === hit.file)?.sources ?? []) files.add(s.file);
   }
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        className="mb-2 w-full"
-        onClick={() => form(true, [...files].slice(0, 16), undefined, query)}
-      >
-        <MessageCircleQuestion />
-        {l("基于结果提问", "Ask about results")}
-      </Button>
+      {!all && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!files.size}
+          className="mb-2 w-full"
+          onClick={() => form(true, [...files].slice(0, 16), undefined, query)}
+        >
+          <MessageCircleQuestion />
+          {l("基于结果提问", "Ask about results")}
+        </Button>
+      )}
       {data && (
         <div className="text-muted-foreground px-2 py-1.5 text-xs">
           {data.total} {l("处匹配", "matches")}
         </div>
       )}
-      {data?.hits.map(({ kind, file, loc, text }, i) => {
-        const topic = state.topics.find((t) => t.file === file);
-        const stale = topic?.state === "stale";
+      {[...groups].map(([file, hits]) => {
+        const { kind, libraries } = hits[0];
+        const first = hits.find((hit) => hit.loc && hit.loc !== "L1") ?? hits.find((hit) => hit.loc) ?? hits[0];
+        const stale = state.topics.some((t) => t.file === file && t.state === "stale");
         return (
-          <RecordRow
-            key={i}
-            type={kind}
-            id={file}
-            loc={loc}
-            warn={stale}
-            label={nameOf(file)}
-            detail={[stale ? l("来源有变", "Outdated") : null, loc, text].filter(Boolean).join(" · ")}
-          />
+          <div key={file} className="mb-1">
+            <RecordRow
+              owners={libraries}
+              type={kind}
+              id={file}
+              loc={first.loc}
+              warn={stale}
+              label={nameOf(file)}
+              detail={[stale ? l("来源有变", "Outdated") : null, first.loc, first.text].filter(Boolean).join(" · ")}
+            />
+            {hits.length > 1 && (
+              <details className="text-muted-foreground ml-7 text-xs">
+                <summary data-kb-occurrences className="hover:text-primary cursor-pointer py-1">
+                  {hits.length}
+                  {l(" 处匹配", " matches")}
+                </summary>
+                {hits.map(({ loc, text }, index) => {
+                  const active = page.kind === kind && page.file === file && page.loc === loc;
+                  const next = { kind, file, loc };
+                  const owner = libraries?.includes(state.library) ? state.library : libraries?.[0];
+                  return (
+                    <button
+                      type="button"
+                      key={index}
+                      data-kb-occurrence={loc}
+                      onClick={() => (owner && owner !== state.library ? void choose(owner, next, true) : show(next))}
+                      title={text}
+                      className={cn(
+                        "block w-full cursor-pointer rounded-sm p-1.5 text-left leading-5",
+                        active ? "bg-selection text-primary" : "hover:bg-row-hover"
+                      )}
+                    >
+                      <span className="line-clamp-2 wrap-anywhere">
+                        {loc ? loc + " · " : ""}
+                        {text}
+                      </span>
+                    </button>
+                  );
+                })}
+              </details>
+            )}
+          </div>
         );
       })}
       <div className="flex flex-wrap justify-between">
@@ -173,8 +243,38 @@ function Results({ query }: { query: string }) {
   );
 }
 
+function AcrossLibraries() {
+  const { state, l, tab } = useKnowledge();
+  const sources = new Map<string, string[]>();
+  for (const lib of state.libraries) for (const f of lib.files) sources.set(f, [...(sources.get(f) ?? []), lib.id]);
+  const rows =
+    tab === "sources"
+      ? [...sources].map(([file, ids]) => (
+          <RecordRow key={file} id={file} type="source" owners={ids} label={nameOf(file)} detail={file} />
+        ))
+      : state.libraries.flatMap((lib) =>
+          lib.topics.map((t) => (
+            <RecordRow
+              key={lib.id + t.file}
+              type="topic"
+              id={t.file}
+              owners={[lib.id]}
+              label={nameOf(t.file)}
+              detail={t.sources.length + l(" 份来源", " sources")}
+            />
+          ))
+        );
+  return rows.length ? (
+    <>{rows}</>
+  ) : (
+    <p className="text-muted-foreground p-2 text-xs">
+      {l("请先选择知识库添加来源或整理主题。", "Choose a library to add sources or create topics.")}
+    </p>
+  );
+}
+
 export function Library() {
-  const { state, l, tab, setTab, form, show, send, query, setQuery } = useKnowledge();
+  const { state, library, all, l, tab, setTab, form, show, send, query, setQuery } = useKnowledge();
   const { sources, topics, drafts } = state;
   const care = topics.filter((t) => t.state !== "current");
   const todo = sources.filter((s) => s.state !== "current" || s.sameAs);
@@ -195,7 +295,7 @@ export function Library() {
             show({ kind: "start" });
           }}
         >
-          {l("知识库", "Knowledge")}
+          {all ? l("全部知识库", "All libraries") : library?.name}
         </button>
         <IconButton
           aria-label={l("检查更新", "Check for changes")}
@@ -205,14 +305,16 @@ export function Library() {
         >
           <RefreshCw />
         </IconButton>
-        <IconButton
-          aria-label={l("添加来源", "Add sources")}
-          title={l("添加来源", "Add sources")}
-          data-kb-pick
-          onClick={add}
-        >
-          <BookPlus />
-        </IconButton>
+        {!all && (
+          <IconButton
+            aria-label={l("添加来源", "Add sources")}
+            title={l("添加来源", "Add sources")}
+            data-kb-pick
+            onClick={add}
+          >
+            <BookPlus />
+          </IconButton>
+        )}
       </header>
       <label className="bg-muted/60 text-muted-foreground focus-within:ring-ring mx-3 flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 focus-within:ring-1">
         <Search className="size-3.5 shrink-0" />
@@ -220,39 +322,43 @@ export function Library() {
           type="search"
           data-kb-search
           value={query}
-          placeholder={l("搜索主题和原文", "Search library")}
+          placeholder={all ? l("跨库搜索主题和原文", "Search all libraries") : l("搜索主题和原文", "Search library")}
           className="text-foreground min-w-0 flex-1 text-[13px] outline-none"
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
       <div className="border-divider mx-3 my-2 flex flex-wrap justify-between border-b">
-        {folders.map(([id, text]) => (
-          <button
-            type="button"
-            key={id}
-            data-kb-tab={id}
-            aria-pressed={tab === id && !query}
-            className={cn(
-              "cursor-pointer border-b-2 px-1 py-1.5 text-xs @min-[225px]:px-2 @min-[250px]:text-sm",
-              tab === id && !query
-                ? "border-primary text-primary font-medium"
-                : "text-muted-foreground hover:text-foreground border-transparent"
-            )}
-            onClick={() => {
-              setTab(id);
-              setQuery("");
-            }}
-          >
-            {text}
-            {id === "care" && care.length + todo.length > 0 && (
-              <span className="bg-primary ml-1 inline-block size-1.5 rounded-full align-middle" />
-            )}
-          </button>
-        ))}
+        {folders
+          .filter(([id]) => !all || id !== "care")
+          .map(([id, text]) => (
+            <button
+              type="button"
+              key={id}
+              data-kb-tab={id}
+              aria-pressed={tab === id && !query}
+              className={cn(
+                "cursor-pointer border-b-2 px-1 py-1.5 text-xs @min-[225px]:px-2 @min-[250px]:text-sm",
+                tab === id && !query
+                  ? "border-primary text-primary font-medium"
+                  : "text-muted-foreground hover:text-foreground border-transparent"
+              )}
+              onClick={() => {
+                setTab(id);
+                setQuery("");
+              }}
+            >
+              {text}
+              {id === "care" && care.length + todo.length > 0 && (
+                <span className="bg-primary ml-1 inline-block size-1.5 rounded-full align-middle" />
+              )}
+            </button>
+          ))}
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
         {query.trim() ? (
-          <Results key={query} query={query.trim()} />
+          <Results key={(all ? "all" : state.library) + query} query={query.trim()} />
+        ) : all ? (
+          <AcrossLibraries />
         ) : (
           <>
             {drafts.length > 0 && (
@@ -328,29 +434,31 @@ export function Library() {
           </>
         )}
       </div>
-      <div className="border-divider flex shrink-0 flex-wrap gap-1 border-t p-2">
-        <Button
-          variant="ghost"
-          className="flex-1"
-          data-kb-compose
-          size="sm"
-          onClick={() => (sources.length ? form() : add())}
-        >
-          <Files />
-          {l("整理", "Organize")}
-        </Button>
-        <Button
-          variant="ghost"
-          className="flex-1"
-          data-kb-ask
-          size="sm"
-          disabled={!sources.length}
-          onClick={() => form(true, [])}
-        >
-          <MessageCircleQuestion />
-          {l("提问", "Ask")}
-        </Button>
-      </div>
+      {!all && (
+        <div className="border-divider flex shrink-0 flex-wrap gap-1 border-t p-2">
+          <Button
+            variant="ghost"
+            className="flex-1"
+            data-kb-compose
+            size="sm"
+            onClick={() => (sources.length ? form() : add())}
+          >
+            <Files />
+            {l("整理", "Organize")}
+          </Button>
+          <Button
+            variant="ghost"
+            className="flex-1"
+            data-kb-ask
+            size="sm"
+            disabled={!sources.length}
+            onClick={() => form(true, [])}
+          >
+            <MessageCircleQuestion />
+            {l("提问", "Ask")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -413,6 +521,10 @@ export function Progress() {
       case "Source changed":
       case "Topic changed":
         return l("文件版本已变，请刷新后重新整理。", "A file changed. Refresh and try again.");
+      case "Library unavailable":
+        return l("知识库已被移除，请重新选择。", "Library removed. Select another library.");
+      case "Duplicate library name":
+        return l("已存在同名知识库。", "Name already in use.");
       case "Storage full":
         return l("记录已满，请清理不再需要的草稿或主题。", "Remove unused drafts or topics to free space.");
       default:

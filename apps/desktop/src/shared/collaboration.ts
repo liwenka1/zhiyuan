@@ -10,7 +10,7 @@ export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project
 
 export const maxSessions = 8;
 export interface AccessDetails {
-  knowledge?: boolean;
+  knowledge?: string[];
   files: string[];
   references: string[];
   changes: { file: string; created: number }[];
@@ -31,7 +31,7 @@ export interface CollaborationInbox {
 }
 
 export interface ShareNotes {
-  knowledge?: boolean;
+  knowledge?: string[];
   requestId?: string;
   readOnly?: boolean;
   scope: NoteScope;

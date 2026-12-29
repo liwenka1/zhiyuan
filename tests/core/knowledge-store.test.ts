@@ -13,6 +13,7 @@ import {
   existsSync
 } from "node:fs";
 import path from "node:path";
+import { KnowledgeLibraries } from "../../apps/desktop/src/main/collaboration/knowledge-libraries";
 import { KnowledgeStore } from "../../apps/desktop/src/main/collaboration/knowledge-store";
 import type { Entry, Activity } from "../../apps/desktop/src/main/collaboration/history";
 import type { KnowledgeJob } from "@shared/knowledge";
@@ -64,6 +65,111 @@ describe("file-backed knowledge workspace", () => {
     store.select(["青屿.md", "内部.md"], true);
   });
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  it("keeps library names separate from ids and paths, including after reopening", async () => {
+    const libs = new KnowledgeLibraries(root, privateDir);
+    const id = libs.create("  Plan  ");
+    expect(() => libs.create("plan")).toThrow();
+    expect(() => libs.rename(id, "   ")).toThrow();
+    expect(() => libs.get("../main")).toThrow();
+    expect(() => libs.get("all")).toThrow();
+    libs.rename(id, "方案 / 复核");
+    libs.get(id).select(["内部.md"], true);
+    expect(new KnowledgeLibraries(root, privateDir).directory()[1]).toMatchObject({
+      id,
+      name: "方案 / 复核",
+      files: ["内部.md"]
+    });
+    libs.delete("main");
+    expect(() => libs.get("main")).toThrow();
+    expect(() => libs.delete(id)).toThrow();
+    expect(readFileSync(file("内部.md"), "utf8")).toContain("预留");
+    await expect(libs.share(["main"], new Set())).rejects.toThrow();
+  });
+  it("deduplicates shared originals across pages and extracts them only once per revision", async () => {
+    const libs = new KnowledgeLibraries(root, privateDir);
+    const main = libs.get("main");
+    const id = libs.create("复核"),
+      other = libs.get(id);
+    writeFileSync(file("公开.pdf"), "v1");
+    writeFileSync(file("独有.md"), "匹配 B");
+    main.select(["公开.pdf"], true);
+    other.select(["公开.pdf", "独有.md"], true);
+    const probe = vi.fn(async () => Array.from({ length: 52 }, (_, i) => ({ text: "匹配 " + i, loc: "p." + (i + 1) })));
+    await Promise.all([main.view(probe), other.view(probe)]);
+    const search = (offset = 0) => libs.search({ library: "all", query: "匹配", offset }, probe);
+    const first = await search();
+    expect(first.total).toBe(53);
+    expect(first.hits[0].libraries).toEqual(["main", id]);
+    expect((await search(50)).hits.map((h) => h.file)).toEqual(["公开.pdf", "公开.pdf", "独有.md"]);
+    expect(probe).toHaveBeenCalledTimes(1);
+    writeFileSync(file("公开.pdf"), "version 2");
+    await search();
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect((await libs.search({ library: "main", query: "匹配 B" }, probe)).total).toBe(0);
+    other.select(["公开.pdf"], false);
+    expect((await search()).hits[0].libraries).toEqual(["main"]);
+  });
+  it("does not mix drafts, source permissions, grants or same-named topics", async () => {
+    const libs = new KnowledgeLibraries(root, privateDir);
+    const a = await draft();
+    const id = libs.create("财务"),
+      other = libs.get(id);
+    expect((await other.view(read)).drafts).toEqual([]);
+    await expect(other.apply(a.id, save)).rejects.toThrow();
+    await expect(other.prepare({ files: a.sources, question: true, purpose: "Q" }, read)).rejects.toThrow();
+    const allowed = new Set(a.sources.map((s) => s.file));
+    other.select([...allowed], true);
+    const b = other.stage(
+      { files: a.sources, question: false, purpose: "复核" },
+      {
+        title: "预算",
+        aliases: ["检查"],
+        body: "单独复核",
+        sources: a.sources.map((s, i) => (i ? s : { ...s, summary: "库内独立摘要" })),
+        citations: a.citations,
+        thread: undefined
+      },
+      libs.reserved()
+    );
+    expect(b.file).not.toBe(a.file);
+    await store.apply(a.id, save);
+    await other.apply(b.id, save);
+    expect((await libs.search({ library: "all", query: "库内独立摘要" }, read)).total).toBe(1);
+    expect((await libs.search({ library: "main", query: "库内独立摘要" }, read)).total).toBe(0);
+    const one = await libs.share(["main"], allowed),
+      two = await libs.share([id], allowed),
+      both = await libs.share(["main", id], allowed);
+    expect(one.names()).toEqual(["默认知识库"]);
+    expect(one.read({}).items?.map((i) => i.file)).toEqual([a.file]);
+    expect(two.read({}).items?.map((i) => i.file)).toEqual([b.file]);
+    expect(both.read({}).items).toHaveLength(2);
+    expect(both.read({ library: "财务" }).items).toHaveLength(1);
+    const ref = two.read({}).items![0].ref;
+    expect(() => one.read({ ref })).toThrow();
+    expect(() => one.read({ library: "财务" })).toThrow();
+    expect(two.read({ ref }).text).toContain("单独复核");
+    await expect(
+      other.prepare(
+        { files: a.sources, question: true, purpose: "Q", references: [{ file: a.file, content: a.after }] },
+        read
+      )
+    ).rejects.toThrow();
+    libs.rename(id, "税务");
+    expect(two.read({ ref }).text).toContain("复核");
+    other.select(["内部.md"], false);
+    expect(() => two.read({ ref })).toThrow();
+    expect(both.read({}).items).toHaveLength(1);
+    other.select(["内部.md"], true);
+    expect(() => two.read({ ref })).toThrow();
+    const renewed = await libs.share([id], allowed);
+    expect(renewed.read({}).items).toHaveLength(1);
+    libs.delete(id);
+    libs.create("税务");
+    expect(renewed.names()).toEqual([]);
+    expect(renewed.read({}).items).toEqual([]);
+    expect(readFileSync(file(b.file), "utf8")).toEqual(b.after);
+    expect(one.read({}).items).toHaveLength(1);
+  });
   it("indexes before running a model and excludes hidden, unsupported or generated material", async () => {
     expect((await store.search({ query: "六月" }, read)).hits[0].loc).toBe("L1");
     expect((await view()).topics).toEqual([]);
@@ -134,23 +240,26 @@ describe("file-backed knowledge workspace", () => {
   it("only exposes approved, current, dependency-complete topics, including after revocation", async () => {
     const d = await publish();
     const full = new Set(["青屿.md", "内部.md"]);
-    const a = await store.share(full),
-      b = await store.share(new Set(["青屿.md"]));
-    expect(JSON.stringify(a({ ref: "k1" }))).toContain("预留");
+    const share = async (allowed: Set<string>) =>
+      (await new KnowledgeLibraries(root, privateDir).share(["main"], allowed)).read;
+    const a = await share(full),
+      b = await share(new Set(["青屿.md"]));
+    const ref = a({}).items![0].ref;
+    expect(JSON.stringify(a({ ref }))).toContain("预留");
     expect(JSON.stringify(b({}))).not.toContain(d.file);
-    expect(() => b({ ref: "k1" })).toThrow();
+    expect(() => b({ ref })).toThrow();
     await draft("not available");
     expect(JSON.stringify(a({}))).not.toContain("not available");
     store.select(["内部.md"], false);
-    expect(() => a({ ref: "k1" })).toThrow();
+    expect(() => a({ ref })).toThrow();
     expect((await view()).topics[0].state).toBe("stale");
     store.select(["内部.md"], true);
-    expect(() => a({ ref: "k1" })).toThrow();
-    expect((await store.share(full))({ query: "青屿成本" })).toMatchObject({ items: [{ file: d.file }] });
+    expect(() => a({ ref })).toThrow();
+    expect((await share(full))({ query: "青屿成本" })).toMatchObject({ items: [{ file: d.file }] });
     writeFileSync(file("内部.md"), "私人补充");
-    expect(() => a({ ref: "k1" })).toThrow();
-    const fresh = await store.share(full);
-    expect(() => fresh({ ref: "k1" })).toThrow();
+    expect(() => a({ ref })).toThrow();
+    const fresh = await share(full);
+    expect(() => fresh({ ref })).toThrow();
   });
   it("does not send mixed previous text with partial scope or share a selection as a whole note", async () => {
     const d = await publish();
@@ -167,8 +276,10 @@ describe("file-backed knowledge workspace", () => {
         read
       )
     ).rejects.toThrow();
-    expect(() => validateResources({ scope: "selection", folder: "", ids: ["青屿.md"], knowledge: true })).toThrow();
-    expect(() => validateResources({ scope: "project", folder: "", ids: ["青屿.md"], knowledge: true })).toThrow();
+    expect(() =>
+      validateResources({ scope: "selection", folder: "", ids: ["青屿.md"], knowledge: ["main"] })
+    ).toThrow();
+    expect(() => validateResources({ scope: "project", folder: "", ids: ["青屿.md"], knowledge: ["main"] })).toThrow();
   });
   it("refreshes only invalidated document extractions, with exact page lookup", async () => {
     const extract = vi.fn(async () =>
@@ -243,7 +354,7 @@ describe("file-backed knowledge workspace", () => {
     expect(seen.sources[0].summary).toMatch(/42/);
     expect(seen.citations[0].text).toMatch(/42/);
     expect(seen.state).toBe("stale");
-    expect((await store.share(new Set(["青屿.md", "内部.md"])))({})).toMatchObject({ items: [] });
+    expect((await store.grant(new Set(["青屿.md", "内部.md"])))()).toEqual([]);
   });
   it("rejects a topic in a normal note or project grant", () => {
     for (const scope of ["workspace", "project"] as const)

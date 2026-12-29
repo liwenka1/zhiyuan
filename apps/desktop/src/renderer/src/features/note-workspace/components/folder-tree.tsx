@@ -1,4 +1,4 @@
-import { KnowledgeEntry, AddKnowledge, useKnowledgeActive } from "@/features/knowledge/navigation";
+import { AddKnowledge } from "@/features/knowledge/navigation";
 import { GitMark } from "@/features/git/git-marks";
 import {
   BookOpenCheck,
@@ -229,8 +229,7 @@ export function FolderTree({
   const { t } = useTranslation("sidebar");
   const showFolderSidebar = useViewStore((state) => state.showFolderSidebar);
   const folderRevealRequest = useViewStore((state) => state.folderRevealRequest);
-  const knowledge = useKnowledgeActive();
-  const isAllSelected = !knowledge && selectedFolderId === null;
+  const isAllSelected = selectedFolderId === null;
   const { root, viewport, rows, items, byParent, expanded, toggle, focusRow } = useFolderTree(
     folders,
     workspacePath,
@@ -312,13 +311,12 @@ export function FolderTree({
             trailing={<span className="text-tertiary-foreground text-xs tabular-nums">{totalNoteCount}</span>}
             onSelectFolder={() => onSelectFolder?.(null)}
           />
-          <KnowledgeEntry />
         </div>
         <ScrollArea viewportRef={viewport} className="flex-1 overflow-hidden">
           <div className="relative mx-2" style={{ height: rows.length * 36 + 10 }}>
             {items.map(({ index, start }) => {
               const folder = rows[index];
-              const isSelected = !knowledge && selectedFolderId === folder.id;
+              const isSelected = selectedFolderId === folder.id;
               const isOpen = byParent.has(folder.id) && expanded.has(folder.id);
               // 只标记可见的折叠祖先，选中项和文件列表仍然属于原目录。
               const hiddenSelection =

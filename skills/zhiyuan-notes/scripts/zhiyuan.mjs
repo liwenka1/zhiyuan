@@ -85,8 +85,8 @@ const tools = [
   ),
   tool(
     "knowledge",
-    "Search current approved Wiki topics with query. Read a result using its ref. Use next as offset. Only available when catalog.knowledge is true.",
-    { query: text, ref: text, offset }
+    "Search approved topics across granted libraries with query. Optional library is an exact name from catalog.knowledge. Read by the returned ref within this grant. Use next as offset.",
+    { query: text, library: text, ref: text, offset }
   ),
   tool(
     "history",

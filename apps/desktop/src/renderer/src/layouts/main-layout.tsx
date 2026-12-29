@@ -126,7 +126,7 @@ export function MainLayout({
           panelRef={folderPanelRef}
           elementRef={folderPanelElementRef}
           defaultSize="15%"
-          minSize="10%"
+          minSize="120px"
           maxSize="20%"
           collapsible={true}
           collapsedSize="0%"

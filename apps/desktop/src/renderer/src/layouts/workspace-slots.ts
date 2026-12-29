@@ -1,6 +1,6 @@
 import { createContext, type ReactNode } from "react";
 
-export type WorkspaceMode = "files" | "history" | "git";
+export type WorkspaceMode = "files" | "knowledge" | "history" | "git";
 
 export interface WorkspaceViews {
   mode: WorkspaceMode;

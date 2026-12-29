@@ -11,7 +11,9 @@ export function GrantDetails({ session }: { session: ReviewSession }) {
     session.scope === "project" ? t("project") : session.readOnly ? t("readOnlyBadge") : t("allowProposals"),
     session.liveContext && t("liveBadge"),
     session.historyText && t("fullBadge"),
-    items?.knowledge && (i18n.language.startsWith("zh") ? "知识库主题" : "Knowledge topics"),
+    items?.knowledge?.length
+      ? (i18n.language.startsWith("zh") ? "知识库 · " : "Libraries · ") + items.knowledge.join("、")
+      : null,
     items?.includeNewFiles && t("includingNew"),
     items?.saveConversation && t("savingChat")
   ].filter(Boolean);

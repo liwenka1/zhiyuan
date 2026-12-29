@@ -1,5 +1,6 @@
 // Temporary desktop profile and generated sources only. Set ZHIYUAN_LIVE_TEST=1
 // to exercise the user's installed Codex with disposable threads.
+import { seedConnection } from "./connection-fixture.mjs";
 import { app, clipboard } from "electron";
 import { createInterface } from "node:readline";
 import { renameSync } from "node:fs";
@@ -12,7 +13,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
-const live = process.env.ZHIYUAN_LIVE_TEST === "1";
+const multiLive = process.env.ZHIYUAN_LIBRARIES_LIVE === "1";
+const live = process.env.ZHIYUAN_LIVE_TEST === "1" || multiLive;
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), "zy-library-")));
 const dir = path.join(root, "知识工作区");
@@ -28,6 +30,7 @@ for (const key of ["appData", "userData", "sessionData", "logs"]) {
   mkdirSync(path.join(root, key));
   app.setPath(key, path.join(root, key));
 }
+if (multiLive) seedConnection(root);
 const bin = path.join(root, ".local", "bin");
 mkdirSync(bin, { recursive: true });
 if (live) {
@@ -114,6 +117,76 @@ async function mcp() {
     }
   };
 }
+// The two clients see identical raw files. Only the edited, reviewed pages
+// contain the proof markers. Check actual tool responses as well as answers.
+async function verifyClient(task, name, expected, forbidden) {
+  const cwd = path.join(root, "agent-" + name);
+  mkdirSync(cwd);
+  const cli = process.env.TEST_CODEX_BIN;
+  const adapter = fileURLToPath(new URL("../skills/zhiyuan-notes/scripts/zhiyuan.mjs", import.meta.url));
+  const server =
+    "mcp_servers.zhiyuan_notes={command=" +
+    JSON.stringify(process.execPath) +
+    ",args=" +
+    JSON.stringify([adapter, "mcp"]) +
+    ',default_tools_approval_mode="approve",env={ELECTRON_RUN_AS_NODE="1",HOME=' +
+    JSON.stringify(root) +
+    "}}";
+  const child = spawn(
+    cli,
+    [
+      "exec",
+      "--ignore-user-config",
+      "--ephemeral",
+      "--skip-git-repo-check",
+      "--no-read-memories",
+      "--no-subagents",
+      "--json",
+      "--web-search",
+      "disabled",
+      "--effort",
+      "low",
+      "-s",
+      "read-only",
+      "-c",
+      "features.shell_tool=false",
+      "-c",
+      "features.apps=false",
+      "-c",
+      server,
+      "-"
+    ],
+    {
+      cwd,
+      env: { ...process.env, HOME: home, CODEX_HOME: codexHome },
+      timeout: 175000,
+      stdio: ["pipe", "pipe", "pipe"]
+    }
+  );
+  const done = new Promise((resolve, reject) => {
+    child.once("close", resolve);
+    child.once("error", reject);
+  });
+  child.stderr.resume();
+  child.stdin.end(
+    "Synthetic local integration test. Use only zhiyuan_notes with this temporary task key " +
+      task +
+      ". First call zhiyuan_catalog, then call zhiyuan_knowledge with no query to list every available topic, then call zhiyuan_knowledge again with the returned ref to read the full page. Answer with just the exact token following PROOF. Do not repeat the task key."
+  );
+  const bodies = [];
+  let reply = "";
+  for await (const line of createInterface({ input: child.stdout })) {
+    const event = JSON.parse(line);
+    if (event.type !== "item.completed") continue;
+    if (event.item.type === "mcp_tool_call") bodies.push(JSON.stringify(event.item.result ?? null));
+    if (event.item.type === "agent_message") reply = event.item.text;
+  }
+  assert.equal(await done, 0, name + " client exited unsuccessfully");
+  assert.ok(bodies.length >= 3 && bodies.join("").includes(expected), name + " missing authorized tool response");
+  assert.ok(!bodies.join("").includes(forbidden) && !reply.includes(forbidden), name + " unauthorized content");
+  assert.ok(reply.includes(expected), name + " incorrect response");
+}
+
 async function exercise(win) {
   const web = win.webContents;
   web.setBackgroundThrottling(false);
@@ -148,7 +221,7 @@ async function exercise(win) {
     assert.ok(r.ok, JSON.stringify(r.error));
     return r.value;
   };
-  const state = () => call("knowledge", { type: "list" });
+  const state = () => call("knowledge", { library: "main", type: "list" });
   async function shot(name) {
     if (!screenshot) return;
     await wait(350);
@@ -192,13 +265,13 @@ async function exercise(win) {
     ["42", "Budget · R2"],
     [marker, "L2"]
   ]) {
-    const matches = await call("knowledgeSearch", { query: term });
+    const matches = await call("knowledgeSearch", { library: "main", query: term });
     assert.ok(
       matches.hits.some((h) => h.loc === loc),
       JSON.stringify(matches)
     );
   }
-  assert.equal((await call("knowledgeSearch", { query: secret })).total, 0);
+  assert.equal((await call("knowledgeSearch", { library: "main", query: secret })).total, 0);
   await key("[data-kb-purpose]", "原稿继续");
   await click("[data-kb-more-sources]");
   await has("[data-kb-import]");
@@ -213,10 +286,122 @@ async function exercise(win) {
   await has("[data-kb-source]");
   await key("[data-kb-search]", "");
   await click("[data-kb-compose]");
-  if (!live) {
-    await call("knowledge", { type: "add", files: ["无文本.pdf"] });
+  if (!live || multiLive) {
+    const act = (library, type, payload = {}) => call("knowledge", { library, type, ...payload });
+    await click("[data-kb-create]");
+    await key("[data-kb-name]", "复核");
+    await click("[data-kb-confirm]:enabled");
+    const lib = (await state()).libraries[1].id;
+    const main = '[data-kb-library="main"]',
+      second = '[data-kb-library="' + lib + '"]';
+    await has(second + "[aria-current=true]");
+    await click("[data-kb-rename]");
+    await key("[data-kb-name]", "财务复核");
+    await click("[data-kb-confirm]:enabled");
+    assert.equal((await state()).libraries[1].name, "财务复核");
+    await click("[data-kb-add-source]");
+    await click("[data-kb-reuse]");
+    assert.equal(await js("document.querySelectorAll('[data-kb-check]').length"), 4);
+    await click('[data-kb-check="概述.md"]');
+    await click("[data-kb-import]");
+    await has("[data-kb-submit]");
+    assert.equal((await act(lib, "list")).sources.length, 1);
+    await click('[data-kb-library="all"]');
+    await key("[data-kb-search]", marker);
+    await has("[data-kb-membership]");
+    assert.equal(await js("document.querySelectorAll('[data-kb-row=source]').length"), 1);
+    assert.equal(await js("document.querySelectorAll('[data-kb-membership]').length"), 2);
+    await click('[data-kb-membership="' + lib + '"]');
+    await has("[data-kb-source]");
+    assert.ok((await js(q("[data-kb-owner]") + ".innerText")).includes("财务复核"));
+    await shot("kb-cross");
+    await click("[data-git-toggle]");
+    await click("[data-knowledge-entry]");
+    await has("[data-kb-source]");
+    await click(second);
+    assert.equal((await call("knowledgeSearch", { library: lib, query: "signatures" })).total, 0);
+    assert.equal((await call("knowledgeSearch", { library: "all", query: "signatures" })).total, 1);
+    console.log("Multiple libraries, deduplicated results, source reuse, links and navigation passed");
+    if (multiLive) {
+      const ids = ["main", lib];
+      const proofs = ids.map(() => randomBytes(9).toString("hex"));
+      const published = await Promise.all(
+        ids.map(async (id, i) => {
+          const files = (await act(id, "list")).sources
+            .filter((s) => s.file === "概述.md")
+            .map(({ file, version }) => ({ file, version }));
+          await act(id, "start", {
+            job: { files, purpose: "整理青屿的预留资金和项目识别码，给出出处。", question: false }
+          });
+          await until(
+            async () => {
+              const value = await act(id, "list");
+              if (value.error) throw new Error(value.error);
+              return !!value.drafts.length;
+            },
+            "parallel organization",
+            220000
+          );
+          const draft = (await act(id, "list")).drafts[0];
+          assert.ok(draft.after.includes(marker) && !draft.after.includes(secret));
+          return { draft, replacement: draft.after + "\nPROOF " + proofs[i] + "\n" };
+        })
+      );
+      for (const [i, id] of ids.entries())
+        await act(id, "apply", { id: published[i].draft.id, replacement: published[i].replacement });
+      assert.notEqual(published[0].draft.file, published[1].draft.file);
+      await click("[data-files-toggle]");
+      await js('window.dispatchEvent(new CustomEvent("app:note-collaboration"))');
+      await has("[data-share-knowledge]");
+      assert.equal(await js("document.querySelectorAll('[data-share-knowledge]:checked').length"), 0);
+      await click('[data-share-knowledge="main"]:enabled');
+      assert.equal(await js("document.querySelectorAll('[data-share-knowledge]:checked').length"), 1);
+      await js(q('[data-share-knowledge="main"]') + ".scrollIntoView({block:'center'})");
+      await shot("kb-grants");
+      const grant = async (knowledge) =>
+        (await call("start", { scope: "note", ids: ["概述.md"], knowledge, folder: "", readOnly: true })).task;
+      const keys = [await grant([ids[0]]), await grant([ids[1]])];
+      await Promise.all(keys.map((task, i) => verifyClient(task, "reader" + i, proofs[i], proofs[1 - i])));
+      for (const task of keys) await call("stop", task);
+      const both = await grant(ids),
+        only = await grant([lib]);
+      const a = await mcp(),
+        b = await mcp();
+      const items = (await a.get(both)).items;
+      assert.equal(items.length, 2);
+      assert.equal((await a.get(both, { library: "财务复核" })).items.length, 1);
+      await b.get(only, { ref: items[0].ref }, true);
+      await b.get(only, { library: "默认知识库" }, true);
+      await act(lib, "remove", { files: ["概述.md"] });
+      assert.equal((await a.get(both)).items.length, 1);
+      await act(lib, "add", { files: ["概述.md"] });
+      assert.equal((await b.get(only)).items.length, 0);
+      await call("stop", both);
+      await call("stop", only);
+      a.stop();
+      b.stop();
+      console.log(
+        "Two real simultaneous clients, grant-specific text, cross-grant denial, union and revocation passed"
+      );
+      return;
+    }
+    await click("[data-kb-add-source]");
+    await click('[data-kb-check="预算.xlsx"]');
+    await click("[data-kb-import]");
+    await has("[data-kb-purpose]");
+    await key("[data-kb-purpose]", "只在财务库");
+    await click("[data-files-toggle]");
+    await click("[data-knowledge-entry]");
+    assert.equal(await js(q("[data-kb-purpose]") + ".value"), "只在财务库");
+    await click(second);
+    await click("[data-kb-delete]");
+    await click("[data-kb-confirm]");
+    await has(main + "[aria-current=true]");
+    assert.equal((await state()).libraries.length, 1);
+    assert.equal((await state()).sources.length, 4);
+    await call("knowledge", { library: "main", type: "add", files: ["无文本.pdf"] });
     assert.equal((await state()).sources.find((s) => s.file === "无文本.pdf").state, "unreadable");
-    await call("knowledge", { type: "remove", files: ["无文本.pdf"] });
+    await call("knowledge", { library: "main", type: "remove", files: ["无文本.pdf"] });
     await click('[data-kb-tab="care"]');
     await has('[data-kb-row="source"]');
     assert.equal(copied, false);
@@ -247,7 +432,7 @@ async function exercise(win) {
       scope: "note",
       ids: ["概述.md"],
       documents: selected.slice(1),
-      knowledge: true,
+      knowledge: ["main"],
       folder: "",
       readOnly: true
     })
@@ -257,16 +442,18 @@ async function exercise(win) {
       scope: "materials",
       ids: [],
       documents: ["预算.xlsx"],
-      knowledge: true,
+      knowledge: ["main"],
       folder: "",
       readOnly: true
     })
   ).task;
-  assert.equal((await a.get(full)).items.length, 1);
-  assert.ok((await a.get(full, { ref: "k1" })).text.includes(marker));
+  const shared = (await a.get(full)).items;
+  assert.equal(shared.length, 1);
+  const ref = shared[0].ref;
+  assert.ok((await a.get(full, { ref })).text.includes(marker));
   assert.equal((await b.get(limited)).items.length, 0);
-  await b.get(limited, { ref: "k1" }, true);
-  await b.get(full, { ref: "k1" }, true);
+  await b.get(limited, { ref }, true);
+  await b.get(full, { ref }, true);
   await call("stop", limited);
   b.stop();
   console.log("Simultaneous full and partial knowledge grants are isolated");
@@ -289,7 +476,7 @@ async function exercise(win) {
   console.log("Scoped answer from two sources and discard passed");
   budget(45);
   assert.equal((await a.get(full)).items.length, 0);
-  await a.get(full, { ref: "k1" }, true);
+  await a.get(full, { ref }, true);
   await call("stop", full);
   a.stop();
   await click('[data-kb-tab="care"]');

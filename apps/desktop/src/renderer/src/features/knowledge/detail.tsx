@@ -46,14 +46,14 @@ function Header({ title, children }: { title: string; children?: ReactNode }) {
 }
 
 function Overview() {
-  const { l, state, form, show, setTab } = useKnowledge();
+  const { l, state, library, form, show, setTab } = useKnowledge();
   const { sources, topics, drafts } = state;
   const unprocessed = sources.filter((s) => s.version && s.state !== "current");
   return (
     <div className="min-h-0 flex-1 overflow-auto px-[8%] py-12">
       <div className="mx-auto max-w-xl">
         <BookOpen className="text-primary mb-5 size-8" strokeWidth={1.6} />
-        <h1 className="mb-2 text-xl font-semibold">{l("工作区知识库", "Workspace knowledge base")}</h1>
+        <h1 className="mb-2 text-xl font-semibold wrap-anywhere">{library?.name}</h1>
         <p className="text-muted-foreground text-sm leading-6">
           {sources.length
             ? l(
@@ -144,7 +144,7 @@ function Checklist({
   blocked?: string[];
 }) {
   const [filter, search] = useState("");
-  const { l } = useKnowledge();
+  const { l, state, page } = useKnowledge();
   const visible = files.filter((f) => f.toLowerCase().includes(filter.trim().toLowerCase()));
   const all = visible.filter((f) => !blocked.includes(f));
   return (
@@ -189,7 +189,18 @@ function Checklist({
             <span className="shrink-0">
               <WorkspaceFileIcon id={f} />
             </span>
-            <span className="min-w-0 flex-1">{f}</span>
+            <span className="min-w-0 flex-1">
+              {f}
+              {page.kind === "pick" && state.libraries.some((lib) => lib.files.includes(f)) && (
+                <span className="text-primary block text-xs">
+                  {l("复用自 ", "Reuse from ") +
+                    state.libraries
+                      .filter((lib) => lib.files.includes(f))
+                      .map((lib) => lib.name)
+                      .join(" · ")}
+                </span>
+              )}
+            </span>
             {blocked.includes(f) && <span className="text-muted-foreground text-xs">{l("不可读", "Unavailable")}</span>}
           </label>
         ))}
@@ -204,7 +215,9 @@ function Checklist({
 function Pick() {
   const { l, candidates, state, pick, busy, page } = useKnowledge();
   const [files, set] = useState<string[]>([]);
-  const available = candidates.filter((f) => !state.sources.some((s) => s.file === f));
+  const [reuse, setReuse] = useState(false);
+  const reused = new Set(state.libraries.flatMap((lib) => lib.files));
+  const available = candidates.filter((f) => !state.sources.some((s) => s.file === f) && (!reuse || reused.has(f)));
   return (
     <>
       <Header title={l("添加来源", "Add sources")} />
@@ -216,6 +229,18 @@ function Pick() {
               "Index locally without moving originals. The Wiki folder is excluded."
             )}
           </p>
+          {state.libraries.length > 1 && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                data-kb-reuse
+                className="accent-primary"
+                checked={reuse}
+                onChange={(e) => setReuse(e.target.checked)}
+              />
+              {l("只看其他库已收录的资料", "Only sources in other libraries")}
+            </label>
+          )}
           <Checklist files={available} selected={files} set={set} />
           <div className="flex justify-end">
             <Button
@@ -230,7 +255,7 @@ function Pick() {
           </div>
           {state.sources.length + files.length > 500 && (
             <p className="text-destructive text-xs">
-              {l("每个工作区最多 500 份来源。", "Maximum 500 sources per workspace.")}
+              {l("每个知识库最多 500 份来源。", "Maximum 500 sources per library.")}
             </p>
           )}
         </div>
@@ -774,8 +799,8 @@ function Source({ file, loc }: { file: string; loc?: string }) {
           {confirm && (
             <p className="my-2 text-xs">
               {l(
-                "原件、已有主题和已收草稿会保留。相关主题将标为待更新。",
-                "Keeps originals, topics and drafts. Affected topics will be marked outdated."
+                "仅从当前库移除。保留原件、其他库、已有主题和草稿。相关主题将标为待更新。",
+                "Keeps originals, other libraries, topics and drafts. Affected topics will be marked outdated."
               )}
             </p>
           )}
