@@ -1,16 +1,12 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { connect } from "node:net";
 import type { ReviewAction, ShareNotes } from "@shared/collaboration";
-import type { NoteReview as Review, Persist } from "../../apps/desktop/src/main/collaboration/review";
+import { openBridge, socketPath } from "../../apps/desktop/src/main/collaboration/bridge";
+import { NoteReview, validateScope, type Persist } from "../../apps/desktop/src/main/collaboration/review";
 
 describe("Markdown collaboration", () => {
-  let NoteReview: typeof import("../../apps/desktop/src/main/collaboration/review").NoteReview;
-  let validateScope: typeof import("../../apps/desktop/src/main/collaboration/review").validateScope;
   const notebook: ShareNotes = { scope: "folder", folder: "资料", ids: ["资料/a.md", "资料/子/b.markdown"] };
-  const active: Review[] = [];
-  beforeAll(async () => {
-    ({ NoteReview, validateScope } = await import("../../apps/desktop/src/main/collaboration/review"));
-  });
+  const active: NoteReview[] = [];
   afterEach(() => {
     active.splice(0).forEach((task) => task.close());
     vi.restoreAllMocks();
@@ -230,7 +226,6 @@ describe("Markdown collaboration", () => {
     await expect(act(1, "undo")).rejects.toThrow();
   });
   it("requires the actual task secret on the local transport and closes connections", async () => {
-    const { openBridge, socketPath } = await import("../../apps/desktop/src/main/collaboration/bridge");
     const { review } = setup();
     let allowed = true;
     const close = await openBridge(
