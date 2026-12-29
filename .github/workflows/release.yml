@@ -143,6 +143,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build desktop app
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm --filter zhiyuan build
 
       - name: Verify desktop build output
