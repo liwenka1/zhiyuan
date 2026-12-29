@@ -11,11 +11,16 @@ vi.mock("electron", () => ({ shell: {} }));
 describe("Pull and merge", () => {
   let dir: string, root: string, peer: string, repo: WorkspaceGit, head: string;
   const git = (cwd: string, ...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=t@example.invalid", ...args], {
+    execFileSync("git", args, {
       cwd,
       encoding: "utf8",
       stdio: "pipe"
     }).trim();
+  // The app invokes Git separately, and even a --no-commit merge needs a committer.
+  function configureIdentity(cwd: string) {
+    git(cwd, "config", "--local", "user.name", "Test");
+    git(cwd, "config", "--local", "user.email", "t@example.invalid");
+  }
   const file = "文章 a.md";
   const read = () => readFileSync(path.join(root, file), "utf8");
   const write = (cwd: string, text: string | Buffer, name = file) => writeFileSync(path.join(cwd, name), text);
@@ -39,10 +44,12 @@ describe("Pull and merge", () => {
     const origin = path.join(dir, "remote.git");
     git(dir, "init", "-q", "--bare", "-b", "main", origin);
     git(dir, "init", "-qb", "topic", root);
+    configureIdentity(root);
     update(root, "one\ntwo\nthree\n");
     git(root, "remote", "add", "origin", origin);
     git(root, "push", "-qu", "origin", "HEAD:main");
     git(dir, "clone", "-q", origin, peer);
+    configureIdentity(peer);
     head = git(root, "rev-parse", "HEAD");
     repo = new WorkspaceGit(root);
   });
@@ -211,8 +218,6 @@ describe("Pull and merge", () => {
     expect((await repo.pushPlan(head, "topic")).status).toBe("unavailable");
     const action = { type: "commit" as const, head, message: "保留本地修改", stagedKey: state.stagedKey };
     await expect(repo.change(action)).rejects.toThrow();
-    git(root, "config", "user.email", "writer@example.invalid");
-    git(root, "config", "user.name", "Writer");
     await repo.change({ ...action, merging: true });
     expect(git(root, "log", "-1", "--format=%P")).toBe(head + " " + p.tip);
     expect(read()).toBe("local\n");

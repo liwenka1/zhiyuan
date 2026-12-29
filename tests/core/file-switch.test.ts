@@ -8,6 +8,7 @@ import { PreviewPane } from "@/features/versions/preview-pane";
 import { FileLoading } from "@/features/editor/components/file-preview/file-unavailable";
 import { PreviewReady } from "@/features/editor/components/file-preview/preview-transition";
 import { ExportPreview } from "@/features/editor/components/export-preview";
+import { deferred } from "./helpers/deferred";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/open-workspace-file", () => ({ chooseApplication: vi.fn() }));
@@ -58,8 +59,8 @@ afterEach(() => {
 });
 
 it("keeps the old heading and content together but inert, then ignores a late result", async () => {
-  const slow = Promise.withResolvers<ReturnType<typeof ok>>();
-  const fast = Promise.withResolvers<ReturnType<typeof ok>>();
+  const slow = deferred<ReturnType<typeof ok>>();
+  const fast = deferred<ReturnType<typeof ok>>();
   compare.mockResolvedValueOnce(ok("index")).mockReturnValueOnce(slow.promise).mockReturnValueOnce(fast.promise);
   await select(staged);
   const button = host.querySelector("button")!;

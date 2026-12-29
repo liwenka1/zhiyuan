@@ -17,6 +17,7 @@ import { workspaceMediaUrl } from "@/lib/local-resource";
 import { EditorArea } from "@/features/editor/components/editor-area";
 import { AttachmentPreview } from "@/features/editor/components/attachment-preview";
 import { fileIpc, shellIpc } from "@/ipc";
+import { deferred } from "./helpers/deferred";
 
 vi.mock("@/ipc", () => ({
   configIpc: {},
@@ -926,7 +927,7 @@ it("keeps the visible document and its toolbar together through a slow read, can
       }
     }
   );
-  const slow = Promise.withResolvers<Uint8Array>();
+  const slow = deferred<Uint8Array>();
   const read = vi.mocked(fileIpc.readPreview);
   read.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(Uint8Array.of(1));
   const name = () => host.querySelector("[data-file-name]")?.textContent;
