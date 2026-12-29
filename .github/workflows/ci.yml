@@ -80,11 +80,13 @@ jobs:
       - name: Desktop startup smoke
         run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:desktop
 
+      # The hosted Linux runner lacks a configured Chromium sandbox helper.
+      # Match smoke:desktop only for these isolated, unpackaged test processes.
       - name: Markdown collaboration smoke
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:collaboration
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:collaboration --no-sandbox
 
       - name: Local Git workspace smoke
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:git
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:git --no-sandbox
 
   # 三平台真机打包冒烟：只出包、不发布，确保 electron-builder 各平台配置都没问题
   package:
