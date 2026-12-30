@@ -44,6 +44,23 @@ it("only appends a local rule on request, once, and prevents external staging", 
   run("add", "-A");
   expect(run("ls-files").trim()).toBe("visible.md");
 });
+it("leaves the local rule alone if the files were staged after the warning appeared", async () => {
+  const before = readFileSync(exclude, "utf8");
+  expect((await git.privacy()).state).toBe("exposed");
+  run("add", ".zhiyuan/task.json");
+  expect((await git.privacy(true)).state).toBe("tracked");
+  expect(readFileSync(exclude, "utf8")).toBe(before);
+  expect(run("ls-files")).toContain("task.json");
+});
+it("only creates a missing local exclusion file on an explicit request", async () => {
+  unlinkSync(exclude);
+  expect((await git.privacy()).state).toBe("exposed");
+  expect(existsSync(exclude)).toBe(false);
+  expect((await git.privacy(true)).state).toBe("ignored");
+  expect(readFileSync(exclude, "utf8")).toBe("/.zhiyuan/\n");
+  expect(existsSync(path.join(root, ".zhiyuan/.gitignore"))).toBe(false);
+  expect(existsSync(path.join(root, ".gitignore"))).toBe(false);
+});
 it("does not untrack data or change rules that already protect it", async () => {
   run("add", "-f", ".zhiyuan/task.json");
   writeFileSync(path.join(root, ".gitignore"), ".zhiyuan/\n");

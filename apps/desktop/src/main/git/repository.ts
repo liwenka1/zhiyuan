@@ -179,7 +179,8 @@ export class WorkspaceGit {
         }
       );
     let ignored = await check();
-    const allowed = !ignored && location === "repository" && (!info || info.isDirectory()) && localExclude(root, false);
+    const allowed =
+      !tracked && !ignored && location === "repository" && (!info || info.isDirectory()) && localExclude(root, false);
     if (enable && allowed) {
       if (!this.valid() || !localExclude(root, true)) throw new Error("Cannot change local exclusions");
       ignored = await check();
