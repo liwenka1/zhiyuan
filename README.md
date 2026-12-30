@@ -4,7 +4,7 @@
   <p>
     <strong>A local-first Markdown workspace</strong>
     <br>
-    Keep RSS, web capture, writing, preview, export and GitHub publishing inside one desktop workflow.
+    Write in Markdown, organize sources across libraries and review changes by collaboration task or Git commit.
   </p>
   <p>
     <a href="https://github.com/liwenka1/zhiyuan/releases">
@@ -28,11 +28,11 @@
 
 ## Overview
 
-**Zhiyuan** is a Markdown-first desktop workspace built around local files and connected writing workflows. Instead of splitting capture, editing, preview, export and publishing across different tools, it keeps those steps inside one app.
+**Zhiyuan** opens a folder of notes or a code repository. Read, write, search and preview files locally without a model account. Capture web pages and RSS articles as editable Markdown.
 
-- **Local-first**: your notes stay in local folders as native `.md` or `.markdown` files
-- **Markdown-centered**: collection, editing, preview and export all revolve around Markdown
-- **Desktop-oriented**: multi-window workflows, workspace terminal, drag-and-drop and keyboard shortcuts feel at home on desktop
+- **Files and libraries** share sources across libraries, search them together and follow citations back to the original. Notes and saved topics are ordinary Markdown files.
+- **Collaboration history** lets you grant access per session, review results by task and compare file versions. External providers process the material you share with their agents.
+- **Git** lets you restore one change or a whole file to the working tree. Staged changes and commit history stay intact.
 
 ## Website
 
@@ -56,7 +56,7 @@
 
 ## Workspace files
 
-Click a file to open it in Zhiyuan. The list initially shows Markdown notes. Click the funnel next to Sort to choose one or more file types or specific extensions such as `.js` and `.ts`. Switching between types and extensions replaces the previous selection. Either works with the Modified and Pinned only filters. Choose Clear filters to show all files in the current scope.
+Click a file to open it in Zhiyuan. The list initially shows Markdown notes in mixed workspaces and all supported files in folders without Markdown. Click the funnel next to Sort to choose one or more file types or specific extensions such as `.js` and `.ts`. Switching between types and extensions replaces the previous selection. Either works with the Modified and Pinned only filters. Choose Clear filters to show all files in the current scope.
 
 Each workspace remembers its own filters and sort order. Search still finds hidden files by name, path and editable text.
 
@@ -70,6 +70,8 @@ Each workspace remembers its own filters and sort order. Search still finds hidd
 
 Document parsing runs locally. The additional text and source formats support UTF-8 files up to 8 MiB. PDF, Office and e-book previews accept files up to 64 MiB. Large tables may show a subset of the data without changing the original file.
 
+When a filter leaves the list empty, the hidden count and **Show all files** let you reset it. Opening a filtered file from search, a library, collaboration history or Git reveals it temporarily without changing your preferences.
+
 ## Workflow
 
 Zhiyuan is designed around a simple content loop:
@@ -77,6 +79,12 @@ Zhiyuan is designed around a simple content loop:
 1. **Collect**: subscribe to RSS or capture a web page into Markdown
 2. **Write & run**: edit, preview, present and use a terminal in the same workspace
 3. **Ship**: export to PDF, HTML or long image, or publish to GitHub
+
+## Knowledge and project collaboration
+
+Right-click a file to add it to a library. Reuse sources across libraries, search them together, or select sources in one library and ask an external agent to organize them. Check the citations and draft before saving a topic in `Wiki/`. Use the library checks to repair moved sources or update topics.
+
+Project collaboration also works in code repositories without Markdown. A verified turn with file changes can link several commits to one task. Conversation archiving is optional and local to this machine. Continuing from a conversation leaves project files unchanged.
 
 ## Markdown collaboration
 
@@ -96,7 +104,7 @@ Zhiyuan saves preview choices locally and checks the branch and files again when
 
 Check the counts below the branch name to see how far ahead or behind it is. Cloud icons in the history show which commits have been pushed. When `git push` or `git fetch` in a terminal or another client updates a local remote-tracking branch, Zhiyuan updates the view automatically without contacting the remote.
 
-Zhiyuan excludes private `.zhiyuan/` snapshots from its Git view and blocks commits that include them. If you use other Git clients, add `.zhiyuan/` to your ignore rules before staging files.
+Zhiyuan excludes private `.zhiyuan/` snapshots from its Git view and blocks commits that include them. Open the repository root and choose **Ignore locally** to add `/.zhiyuan/` to `.git/info/exclude` on this machine. This leaves `.gitignore`, tracked files and history intact. Copies of the folder may still include private data.
 
 ## Screenshots
 

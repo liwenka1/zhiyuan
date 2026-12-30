@@ -1,4 +1,4 @@
-import { FileText, Monitor, Workflow } from "lucide-react";
+import { FileText, GitBranch, History } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import type { TranslationKey } from "@/lib/i18n";
 
@@ -6,7 +6,7 @@ interface ProofGridProps {
   t: TranslationKey["proof"];
 }
 
-const icons = [Workflow, FileText, Monitor] as const;
+const icons = [FileText, History, GitBranch] as const;
 
 export function ProofGrid({ t }: ProofGridProps) {
   return (
@@ -24,7 +24,7 @@ export function ProofGrid({ t }: ProofGridProps) {
 
         <div className="mt-8 grid gap-5 md:grid-cols-3">
           {t.items.map((item, index) => {
-            const Icon = icons[index] ?? Workflow;
+            const Icon = icons[index] ?? FileText;
 
             return (
               <Reveal

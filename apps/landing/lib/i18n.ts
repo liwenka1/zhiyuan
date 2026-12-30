@@ -15,26 +15,27 @@ export const translations = {
     hero: {
       eyebrow: "Local-first Markdown Workspace",
       title: "心如止水 专注成文",
-      description: "让采集、写作、预览、导出与 GitHub 发布都围绕本地 Markdown 文件发生。",
+      description: "在本地写 Markdown，把资料整理进知识库，逐处查看 AI 协作和 Git 提交带来的变化。",
       download: "查看 GitHub",
       learnMore: "查看工作流"
     },
     proof: {
       eyebrow: "Why Zhiyuan",
-      title: "它不是另一款在线文档，而是一条更完整的本地内容链路",
-      description: "纸鸢更接近一款 Markdown-first 的桌面工作台：它同时处理内容输入、编辑整理与最终输出。",
+      title: "一份资料，多个知识库",
+      description:
+        "把访谈、报告和表格用于不同项目。跨库搜索同一份原件，沿引用回到出处。原件有变化时，再决定哪些主题需要更新。",
       items: [
         {
-          title: "Markdown-first",
-          description: "采集、编辑、预览和导出都围绕原生 Markdown 文件展开。"
+          title: "本地文件",
+          description: "Markdown 笔记和已保存的知识库主题都是普通文件。用文件夹管理，也能直接导出 PDF 或 HTML。"
         },
         {
-          title: "内容工作流完整",
-          description: "RSS、网页、笔记、终端和导出被组织成同一条从输入到输出的链路。"
+          title: "协作历史",
+          description: "按任务查看授权范围内的结果，左右对照改动。可以只恢复一段，也可以恢复整篇文件。"
         },
         {
-          title: "桌面专注流",
-          description: "更适合喜欢本地文件、键盘流、多窗口和内嵌终端的写作者。"
+          title: "Git 版本",
+          description: "选中一次提交，查看改过的文件。恢复只改变工作区内容，保留原来的暂存区和提交历史。"
         }
       ]
     },
@@ -45,7 +46,7 @@ export const translations = {
     preview: {
       eyebrow: "Workflow",
       title: "从采集到写作，再到导出发布，始终留在同一条 Markdown 流里",
-      description: "真正重要的不是模块数量，而是它们之间的连接方式。",
+      description: "采集的网页可直接写进笔记，也可以作为知识库来源。",
       sideLabel: "How it works",
       sideTitle: "把原本分散在阅读器、剪藏工具、编辑器和导出工具里的动作，收拢到一个桌面工作区里。",
       sideDescription: "先采集，再编辑与预览，最后导出或发布，不必在每个阶段都切换工具和格式。",
@@ -79,14 +80,14 @@ export const translations = {
         {
           eyebrow: "输出",
           title: "写作、预览和导出保持在同一工作台",
-          description: "你不需要在多个应用之间跳来跳去，写作完成后就能继续预览和导出。"
+          description: "写完即可预览和演示，按需导出 HTML、PDF 或长图。"
         }
       ]
     },
     features: {
       eyebrow: "Capabilities",
-      title: "围绕 Markdown 工作流打磨的核心能力",
-      description: "这些能力协同工作，而不是彼此孤立。",
+      title: "按需使用本地工具和外部协作",
+      description: "写作、阅读和检索可以在本机完成。主动使用外部 Agent 时，交给它的资料会由对应服务处理。",
       items: [
         {
           title: "RSS 订阅与归档",
@@ -98,7 +99,7 @@ export const translations = {
         },
         {
           title: "工作区终端",
-          description: "终端直接嵌在编辑区里，并跟随当前工作区启动，适合边写边处理命令行任务。"
+          description: "从顶部打开工作区终端。在文件、知识库、协作和 Git 之间切换时，命令会继续运行。"
         },
         {
           title: "预览与演示模式",
@@ -212,28 +213,31 @@ export const translations = {
     hero: {
       eyebrow: "Local-first Markdown Workspace",
       title: "Quiet mind. Focused writing.",
-      description: "Keep capture, writing, preview, export and GitHub publishing centered around local Markdown files.",
+      description:
+        "Write in local Markdown files, organize sources into libraries and review changes from AI collaboration and Git commits.",
       download: "View on GitHub",
       learnMore: "See Workflow"
     },
     proof: {
       eyebrow: "Why Zhiyuan",
-      title: "Not another online document tool, but a fuller local-first content flow",
+      title: "One source, several libraries",
       description:
-        "Zhiyuan works more like a Markdown-first desktop workspace. It covers content input, refinement and output in one place.",
+        "Use the same interview, report or spreadsheet in multiple projects. Search across libraries, follow citations and check which topics need updating when a source changes.",
       items: [
         {
-          title: "Markdown-first",
-          description: "Collection, editing, preview and export stay centered around native Markdown files."
-        },
-        {
-          title: "Connected workflow",
-          description: "RSS, web capture, notes, terminal work and export form one continuous chain."
-        },
-        {
-          title: "Desktop focus",
+          title: "Local files",
           description:
-            "Built for people who prefer local files, keyboard-driven habits, multi-window setups and an embedded terminal."
+            "Notes and saved knowledge topics are ordinary Markdown files. Organize them in folders and export your writing as PDF or HTML."
+        },
+        {
+          title: "Collaboration history",
+          description:
+            "Review results by task, compare changes side by side and restore a single passage or a whole file."
+        },
+        {
+          title: "Git history",
+          description:
+            "Choose a commit to see which files changed. Restore content to your working tree and keep staged changes and commits intact."
         }
       ]
     },
@@ -289,8 +293,9 @@ export const translations = {
     },
     features: {
       eyebrow: "Capabilities",
-      title: "Core capabilities shaped around a Markdown workflow",
-      description: "These capabilities are more useful together than alone.",
+      title: "Local tools and optional AI collaboration",
+      description:
+        "You can read, write and search locally. When you send material to an external agent, its provider processes the shared content.",
       items: [
         {
           title: "RSS subscription and archiving",
