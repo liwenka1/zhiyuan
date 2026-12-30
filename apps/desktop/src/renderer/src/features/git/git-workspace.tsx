@@ -36,9 +36,9 @@ import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { Comparison } from "../versions/comparison";
 import { PreviewPane, RetainedContent } from "../versions/preview-pane";
 import { ChangeHeading, RecordSummary } from "../versions/record-summary";
-import { activeClass, ChangeFile, rowClass, VersionColumns } from "../versions/columns";
+import { rowClass, VersionColumns } from "../versions/columns";
+import { ChangeList, changeKey as keyOf } from "./change-list";
 
-const keyOf = (row: GitFile) => row.area + ":" + row.file;
 const emptyClass = "text-muted-foreground px-2 py-3 text-xs leading-relaxed";
 const noFiles: GitFile[] = [];
 const sectionToggle =
@@ -111,6 +111,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const [composerOpen, setComposerOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
   const historyList = useRef<HTMLDivElement>(null);
+  const fileList = useRef<HTMLDivElement>(null);
   const cancelRestore = useRef<HTMLButtonElement>(null);
   const scrollPosition = useRef(0);
   const [key, setKey] = useState("");
@@ -565,39 +566,6 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       </div>
     </>
   );
-  const groups = working ? (["conflicts", "staged", "working"] as const) : (["commit"] as const);
-  const changed = groups.map((area) => {
-    const rows = area === "conflicts" ? conflicts : files.filter((f) => f.area === area && f.code !== "U");
-    if (!rows.length) return null;
-    return (
-      <section key={area} className="mb-3" data-git-group={area}>
-        {area !== "commit" && (
-          <h3 className={cn(activeClass, "bg-background sticky top-0 z-10 flex items-center justify-between py-1")}>
-            <span>{area === "conflicts" ? t("pull.unresolved") : t(area)}</span>
-            <span>{rows.length}</span>
-          </h3>
-        )}
-        {rows.map((row) => (
-          <button
-            type="button"
-            key={keyOf(row)}
-            data-version-row
-            data-git-file={row.file}
-            data-change={row.code}
-            disabled={loading}
-            aria-current={selected === row}
-            className={cn(rowClass, working && "scroll-mt-7")}
-            onClick={() => {
-              setKey(keyOf(row));
-              setError("");
-            }}
-          >
-            <ChangeFile file={row.file} code={row.code} />
-          </button>
-        ))}
-      </section>
-    );
-  });
   const statusText = working ? (repo?.merging ? "pull.staged" : "clean") : "emptyCommit";
   const left = selected?.area === "working" ? t("index") : selected?.area === "staged" ? t("previous") : t("before");
   const right = selected?.area === "working" ? t("disk") : selected?.area === "staged" ? t("index") : t("after");
@@ -680,11 +648,25 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
           )}
         </span>
       }
+      fileListRef={fileList}
       files={
         reviewing ? (
           <MergeFiles selected={mergeFile} select={pull.select} />
         ) : (
-          repo && <RetainedContent pending={waitingForEntry}>{changed}</RetainedContent>
+          repo && (
+            <RetainedContent pending={waitingForEntry}>
+              <ChangeList
+                files={files}
+                selected={selected}
+                viewport={fileList}
+                loading={loading}
+                select={(row) => {
+                  setKey(keyOf(row));
+                  setError("");
+                }}
+              />
+            </RetainedContent>
+          )
         )
       }
     >

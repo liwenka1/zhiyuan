@@ -34,7 +34,7 @@ import { createFileDateFormatter } from "../note-workspace/lib/file-date";
 import { Comparison } from "../versions/comparison";
 import { PreviewPane } from "../versions/preview-pane";
 import { ChangeHeading, RecordSummary } from "../versions/record-summary";
-import { rowClass, activeClass, ChangeFile, VersionColumns } from "../versions/columns";
+import { rowClass, activeClass, ChangeFile, revealChange, VersionColumns } from "../versions/columns";
 
 type Props = {
   visible: boolean;
@@ -647,6 +647,7 @@ export function ReviewWorkspace(props: Props) {
               className={rowClass}
               data-version-row
               data-turn-conversation
+              ref={previewChat ? revealChange : undefined}
               aria-current={!!previewChat}
               onClick={() => {
                 setConfirm(null);
@@ -677,12 +678,14 @@ export function ReviewWorkspace(props: Props) {
             files.map((changes) => {
               const row = changes[0];
               const marker = !row.file ? "" : row.deleted ? "D" : changes.some((x) => x.added) ? "A" : "M";
+              const current = !previewChat && row.file === (selected?.file ?? chosen?.file);
               return (
                 <button
                   type="button"
                   key={row.file}
                   className={rowClass}
-                  aria-current={!previewChat && row.file === (selected?.file ?? chosen?.file) ? true : undefined}
+                  aria-current={current || undefined}
+                  ref={current ? revealChange : undefined}
                   data-proposal={row.live ? row.id : undefined}
                   data-revision={!row.live ? row.id : undefined}
                   data-state={row.state}

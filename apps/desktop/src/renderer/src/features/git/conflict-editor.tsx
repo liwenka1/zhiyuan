@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { GitComparison } from "@shared/git";
 import { useGitComparison } from "./use-git-comparison";
 import { PreviewPane } from "../versions/preview-pane";
-import { ChangeFile, rowClass } from "../versions/columns";
+import { ChangeFile, revealChange, rowClass } from "../versions/columns";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { conflictBlocks, resolveBlocks } from "@shared/git-conflicts";
@@ -263,6 +263,7 @@ export function MergeFiles({ selected, select }: { selected: string; select: (fi
                 data-version-row
                 data-merge-file={file}
                 aria-current={selected === file}
+                ref={selected === file ? revealChange : undefined}
                 onClick={() => select(file)}
                 className="hover:bg-muted aria-current:bg-selection flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[13px]"
               >
@@ -291,6 +292,7 @@ export function MergeFiles({ selected, select }: { selected: string; select: (fi
               data-version-row
               data-merge-automatic={f.file}
               aria-current={f.file === selected}
+              ref={f.file === selected ? revealChange : undefined}
               onClick={() => select(f.file)}
             >
               <ChangeFile file={f.file} code={f.code} />

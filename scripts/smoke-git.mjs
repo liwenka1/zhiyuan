@@ -521,7 +521,7 @@ async function test(win) {
   await click("[data-path-toggle]");
   await has("[data-path-toggle][aria-expanded=false]");
   // The narrowest English sidebar must fit a three-digit count and a collapsed draft.
-  for (let i = 1; i <= 100; i++) writeFileSync(path.join(workspace, "素材", i + ".txt"), "Note " + i);
+  for (let i = 1; i <= 320; i++) writeFileSync(path.join(workspace, "素材", i + ".txt"), "Note " + i);
   await js('localStorage.setItem("language-storage", JSON.stringify({state:{language:"en"}, version:0}))');
   const ready = once(web, "did-finish-load");
   web.reload();
@@ -546,7 +546,30 @@ async function test(win) {
   await writeMessage("Check the final draft");
   await click("[data-git-composer-toggle]");
   await has("[data-git-draft]");
-  assert.ok(Number(await js(find("[data-git-working]") + ".lastElementChild.textContent")) >= 100);
+  assert.ok(Number(await js(find("[data-git-working]") + ".lastElementChild.textContent")) >= 320);
+  const selectedInView = () =>
+    js(`(() => {
+    const row = ${find(selectedRow)}?.getBoundingClientRect();
+    const list = ${find("[data-git-list]")}.getBoundingClientRect();
+    return row && row.top >= list.top + 27 && row.bottom <= list.bottom + 1;
+  })()`);
+  await press(selectedRow, "End");
+  await wait(selectedInView, "last change in view");
+  assert.ok(await js("document.querySelectorAll('[data-git-file]').length < 80"));
+  assert.ok(await js(find("[data-git-list]") + ".scrollTop > 1000"));
+  const lastFile = await js(find(selectedRow) + ".dataset.gitFile");
+  await press(selectedRow, "ArrowUp");
+  await wait(() => js(find(selectedRow) + ".dataset.gitFile !== " + JSON.stringify(lastFile)), "previous change");
+  await press(selectedRow, "ArrowDown");
+  await wait(selectedInView, "last change again");
+  await click("[data-files-toggle]");
+  await has("[data-workspace-mode=files]");
+  await click("[data-git-toggle]");
+  await has(selectedRow + ":enabled");
+  await wait(selectedInView, "retained change visible after returning");
+  assert.equal(await js(find(selectedRow) + ".dataset.gitFile"), lastFile);
+  await press(selectedRow, "Home");
+  await wait(() => js(find("[data-git-list]") + ".scrollTop < 2"), "return to first change");
   const labelsFit = (selector) =>
     js(
       `[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e=>e.checkVisibility()).every(e=>e.scrollWidth<=e.clientWidth+1)`

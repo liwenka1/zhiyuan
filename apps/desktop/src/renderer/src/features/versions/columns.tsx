@@ -1,4 +1,4 @@
-import { useContext, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { WorkspaceSlots } from "@/layouts/workspace-slots";
 import { useViewStore } from "@/stores";
@@ -39,12 +39,18 @@ function navigateRows(event: KeyboardEvent<HTMLDivElement>) {
   next.click();
 }
 
+// A view switch remounts the file column. Reveal the active row without stealing keyboard focus.
+export function revealChange(row: HTMLButtonElement | null) {
+  row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 export function VersionColumns({
   kind,
   title,
   action,
   timeline,
   filesTitle,
+  fileListRef,
   record,
   filesFooter,
   files,
@@ -55,6 +61,7 @@ export function VersionColumns({
   action?: ReactNode;
   timeline: ReactNode;
   filesTitle: ReactNode;
+  fileListRef?: Ref<HTMLDivElement>;
   record?: ReactNode;
   filesFooter?: ReactNode;
   files: ReactNode;
@@ -96,6 +103,7 @@ export function VersionColumns({
           <div
             className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
             onKeyDown={navigateRows}
+            ref={fileListRef}
             data-review-list={kind === "review" || undefined}
             data-git-list={kind === "git" || undefined}
           >
