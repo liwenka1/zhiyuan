@@ -41,7 +41,6 @@ import { useEffect, useCallback } from "react";
 import { useViewStore } from "@/stores/use-view-store";
 
 const FOLDER_DROP_PREFIX = "folder-";
-const TOGGLE_WIDTH = 22;
 
 function setComposedRef<T>(ref: React.Ref<T> | undefined, value: T) {
   if (typeof ref === "function") {
@@ -89,7 +88,7 @@ function DroppableFolderRow({
 } & React.HTMLAttributes<HTMLDivElement>) {
   const { t } = useTranslation("sidebar");
   const depth = folderId ? folderId.split("/").length - 1 : 0;
-  const indent = Math.min(14 * depth, 66);
+  const indent = `min(${depth} * var(--tree-step), 66px)`;
   const {
     setNodeRef: setDragRef,
     listeners,
@@ -132,12 +131,17 @@ function DroppableFolderRow({
   }
 
   return (
-    <div ref={refCallback} {...restContainerProps} {...dragHandlers} className="hover:bg-row-hover relative rounded-md">
+    <div
+      ref={refCallback}
+      {...restContainerProps}
+      {...dragHandlers}
+      className="hover:bg-row-hover relative rounded-md [--tree-step:14px] [--tree-toggle:22px] @max-[176px]/folders:[--tree-step:7px] @max-[176px]/folders:[--tree-toggle:18px] @max-[142px]/folders:[--tree-step:5px]"
+    >
       {onToggleFolder && folderId && (
         <button
           type="button"
           className="text-muted-foreground absolute inset-y-0 z-20 flex items-center justify-center"
-          style={{ left: indent, width: TOGGLE_WIDTH }}
+          style={{ left: indent, width: "var(--tree-toggle)" }}
           aria-label={t(expanded ? "collapse" : "expand", { name: label })}
           aria-expanded={expanded}
           onClick={(event) => onToggleFolder(folderId, event.altKey)}
@@ -149,7 +153,7 @@ function DroppableFolderRow({
       <ListRow
         ref={setDragRef}
         {...listeners}
-        style={{ paddingLeft: indent + TOGGLE_WIDTH }}
+        style={{ paddingLeft: `calc(${indent} + var(--tree-toggle))` }}
         onKeyDown={handleKeyDown}
         aria-current={isSelected || undefined}
         data-folder-id={folderId ?? ""}
@@ -172,7 +176,9 @@ function DroppableFolderRow({
           isDragging && "opacity-45",
           (isOver || isFileDropHover) && "bg-selection ring-ring ring-1 ring-inset"
         )}
+        labelClassName="@max-[142px]/folders:text-[13px]"
         leadingClassName={cn(
+          "@max-[142px]/folders:hidden",
           !destinationHint && (isSelected || hiddenSelection) && "text-primary",
           !destinationHint && hiddenSelection && !folder?.isRss && "[&>svg]:fill-primary/15"
         )}
@@ -292,7 +298,7 @@ export function FolderTree({
 
       {/* 文件夹列表 */}
       <div ref={root} className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 px-2 pb-1">
+        <div className="shrink-0 px-2 pb-1 @max-[176px]/folders:px-1">
           {/* 全部笔记 - 始终显示在最上方 */}
           <DroppableFolderRow
             folderId={null}
@@ -313,7 +319,7 @@ export function FolderTree({
           />
         </div>
         <ScrollArea viewportRef={viewport} className="flex-1 overflow-hidden">
-          <div className="relative mx-2" style={{ height: rows.length * 36 + 10 }}>
+          <div className="relative mx-2 @max-[176px]/folders:mx-1" style={{ height: rows.length * 36 + 10 }}>
             {items.map(({ index, start }) => {
               const folder = rows[index];
               const isSelected = selectedFolderId === folder.id;

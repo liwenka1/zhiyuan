@@ -91,6 +91,8 @@ async function exercise(win) {
     // Keep physical pointer movements out of the emulated drag while the destination expands.
     win.hide();
     await wait(row("旅行"));
+    const selectedName = 'document.querySelector("[data-note-item] button[aria-current=true]")?.textContent';
+    await wait(selectedName + '?.includes("start")');
     await delay(450);
     const arrow = (name) => row(name) + '.parentElement.querySelector("button[aria-label]")';
     const folderRows = 'Array.from(document.querySelectorAll("button[data-folder-id]"))';
@@ -252,7 +254,21 @@ async function exercise(win) {
       'Array.from(document.querySelectorAll("[data-note-item]")).some(row => row.textContent.includes("末尾"))'
     );
     assert.equal(await evaluate(current + ".textContent"), "末尾.md");
-    console.log("Desktop search smoke passed");
+    // A system file-open event must also change panes when the same workspace is already open.
+    for (const [entry, filePath, title, folderId] of [
+      ["git-toggle", outside, "旅行集", ""],
+      ["collaboration-toggle", target, "末尾", "旅行/京都/散步"],
+      ["knowledge-entry", start, "start", ""]
+    ]) {
+      await click('document.querySelector("[data-' + entry + ']")');
+      await wait('!document.querySelector("[data-workspace-mode=files]")');
+      web.send("workspace:external-open", { workspacePath: workspace, filePath });
+      await wait('document.querySelector("[data-workspace-mode=files]")');
+      await wait(row(folderId) + '?.hasAttribute("data-selected-folder")');
+      await wait(selectedName + "?.includes(" + JSON.stringify(title) + ")");
+      await wait(current + "?.textContent === " + JSON.stringify(title + ".md"));
+    }
+    console.log("Desktop search, long list reveal and external navigation passed");
   } finally {
     web.debugger.detach();
   }

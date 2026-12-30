@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { flushAllDebouncedSaves } from "@/stores/note-store/persistence";
 import { isEditingBlocked, useOperationStore, waitForFileOperations } from "@/stores/note-store/operation-guard";
-import { normalizeWorkspacePath } from "@/lib/workspace-paths";
+import { normalizeWorkspacePath, parentFolderId } from "@/lib/workspace-paths";
 import { fileIpc, folderIpc } from "@/ipc";
 import i18n from "@/lib/i18n";
 
@@ -159,12 +159,16 @@ export function useWorkspaceInit() {
       }
 
       const remaining: string[] = [];
+      let opened: string | undefined;
       for (const filePath of pendingFilePaths) {
         const target = notesByPath.get(normalizeWorkspacePath(filePath));
         if (!target || target.deferred) continue;
         if (useNoteStore.getState().selectedNoteId !== target.id) selectNote(target.id);
         if (useNoteStore.getState().selectedNoteId !== target.id) remaining.push(filePath);
+        else opened = target.id;
       }
+      // Reveal just the last successfully opened file, after the scan and any deferred reads.
+      if (opened) useFolderStore.getState().revealFolder(parentFolderId(opened), false);
       if (remaining.length !== pendingFilePaths.length) {
         pendingOpenLoadRef.current = { paths: remaining, loading: false };
         setPendingFilePaths(remaining);

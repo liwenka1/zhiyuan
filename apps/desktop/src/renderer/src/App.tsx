@@ -214,24 +214,25 @@ function App(): React.JSX.Element | null {
       const result = await workspaceIpc.openFile();
       if (!result) return;
 
-      dismissSettings();
+      selectMode("files");
       await setWorkspacePath(result.workspacePath, result.filePath);
     } catch {
       /* 静默处理 */
     }
-  }, [dismissSettings, setWorkspacePath]);
+  }, [selectMode, setWorkspacePath]);
 
   const handleExternalOpen = useCallback(
     async (payload: { workspacePath: string; filePath?: string }) => {
       receivedExternalOpen.current = true;
       try {
-        dismissSettings();
+        if (payload.filePath) selectMode("files");
+        else dismissSettings();
         await setWorkspacePath(payload.workspacePath, payload.filePath);
       } catch {
         /* 静默处理 */
       }
     },
-    [dismissSettings, setWorkspacePath]
+    [dismissSettings, selectMode, setWorkspacePath]
   );
 
   const initExportTheme = useExportThemeStore((state) => state.initExportTheme);

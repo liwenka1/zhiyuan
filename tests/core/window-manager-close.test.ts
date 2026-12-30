@@ -7,8 +7,15 @@ vi.mock("electron", async () => {
   const { EventEmitter } = await import("node:events");
   let nextWindowId = 1;
   class BrowserWindow extends EventEmitter {
+    constructor(readonly options: Electron.BrowserWindowConstructorOptions) {
+      super();
+    }
     id = nextWindowId++;
-    webContents = Object.assign(new EventEmitter(), { send: vi.fn(), setWindowOpenHandler: vi.fn() });
+    webContents = Object.assign(new EventEmitter(), {
+      send: vi.fn(),
+      isCrashed: vi.fn(() => false),
+      setWindowOpenHandler: vi.fn()
+    });
     setTitle = vi.fn();
     setRepresentedFilename = vi.fn();
     loadFile = vi.fn();
@@ -26,7 +33,7 @@ vi.mock("electron", async () => {
     BrowserWindow,
     app: { name: "test" },
     shell: { openExternal: vi.fn() },
-    screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1280, height: 800 } }) }
+    screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1280, height: 800 } }) }
   };
 });
 vi.mock("@electron-toolkit/utils", () => ({
@@ -63,6 +70,16 @@ describe("managed windows", () => {
     vi.unstubAllEnvs();
     vi.clearAllTimers();
     vi.useRealTimers();
+  });
+
+  it("fits the bottom navigation and title bar into the display even after opening several windows", async () => {
+    const { screen } = await import("electron");
+    const area = { x: -1100, y: 28, width: 1100, height: 690 };
+    vi.spyOn(screen, "getPrimaryDisplay").mockReturnValue({ workArea: area } as Electron.Display);
+    for (let i = 0; i < 4; i++) {
+      const win = windowManager.createWindow();
+      expect(win).toMatchObject({ options: area });
+    }
   });
 
   it("navigates to the same renderer URL used by the IPC guard", () => {
@@ -188,6 +205,33 @@ describe("managed windows", () => {
     windowManager.setWorkspacePath(win.id, "/restoring");
     expect(guard(url)).toHaveBeenCalledOnce();
     dev.mockRestore();
+  });
+
+  it("never waits on a crashed renderer, but still lets a live window save before quitting", () => {
+    const crashed = createScannedWindow("/crashed");
+    const live = createScannedWindow("/editing");
+    vi.mocked(crashed.webContents.isCrashed).mockReturnValue(true);
+    crashed.webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+    expect(crashed.destroy).not.toHaveBeenCalled();
+    windowManager.deferQuit({ preventDefault: vi.fn() });
+    expect(crashed.webContents.send).not.toHaveBeenCalled();
+    expect(crashed.destroy).toHaveBeenCalledOnce();
+    expect(live.destroy).not.toHaveBeenCalled();
+    expect(live.webContents.send).toHaveBeenCalledWith("window:prepare-close", 1);
+    windowManager.allowClose(live.id, 1);
+    expect(windowManager.takeQuitRequest()).toBe(true);
+  });
+
+  it("finishes a pending close if the renderer dies during the save handshake", () => {
+    const win = createScannedWindow("/editing");
+    win.close();
+    expect(win.destroy).not.toHaveBeenCalled();
+    vi.mocked(win.webContents.isCrashed).mockReturnValue(true);
+    win.webContents.emit("render-process-gone", {}, { reason: "killed", exitCode: 9 });
+    expect(win.destroy).toHaveBeenCalledOnce();
+    vi.runAllTimers();
+    expect(win.show).not.toHaveBeenCalled();
+    expect(windowManager.getEntryById(win.id)).toBeUndefined();
   });
 
   it("still intercepts workspace close while waiting for note saves", () => {

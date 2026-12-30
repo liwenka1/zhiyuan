@@ -510,6 +510,7 @@ export function NoteList({
                       >
                         <ListRow
                           layoutId="note-hover-bg"
+                          aria-current={selectedNoteId === note.id || undefined}
                           aria-description={note.id.includes("/") ? note.id : undefined}
                           hovered={isHovered}
                           selected={isSelected}

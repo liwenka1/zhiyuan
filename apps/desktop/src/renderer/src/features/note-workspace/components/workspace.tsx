@@ -126,7 +126,11 @@ export function NoteWorkspace({
   useEffect(() => {
     const clearNoteSelection = () => setNoteSelection(EMPTY_NOTE_SELECTION);
     const unsubscribeWorkspace = useWorkspaceStore.subscribe((current, previous) => {
-      if (current.workspacePath === previous.workspacePath) return;
+      if (current.workspacePath === previous.workspacePath) {
+        if (current.pendingFilePaths !== previous.pendingFilePaths && current.pendingFilePaths.length)
+          clearNoteSelection();
+        return;
+      }
       setDraggingNoteId(null);
       setDraggingNoteIds([]);
       clearNoteSelection();

@@ -79,19 +79,19 @@ class WindowManager {
     const { theme, surface } = themeManager.getSnapshot();
     const { background, foreground } = surfaceColors(theme, surface);
 
-    // 计算窗口位置：有偏移，避免完全重叠
-    const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().workAreaSize;
-    const windowWidth = 1280;
-    const windowHeight = 752;
-    const offset = this.windows.size * 30;
-    const x = Math.round((screenWidth - windowWidth) / 2) + offset;
-    const y = Math.round(screenHeight * 0.15) + offset;
+    // Keep the entire window, including the bottom navigation, inside the usable display.
+    const area = screen.getPrimaryDisplay().workArea;
+    const windowWidth = Math.min(1280, area.width);
+    const windowHeight = Math.min(752, area.height);
+    const offset = (this.windows.size % 6) * 30;
+    const x = area.x + Math.min(area.width - windowWidth, Math.round((area.width - windowWidth) / 2) + offset);
+    const y = area.y + Math.min(area.height - windowHeight, Math.round(area.height * 0.15) + offset);
 
     const win = new BrowserWindow({
       width: windowWidth,
       height: windowHeight,
-      minWidth: 1000,
-      minHeight: 600,
+      minWidth: Math.min(1000, windowWidth),
+      minHeight: Math.min(600, windowHeight),
       x,
       y,
       show: false,
@@ -138,7 +138,8 @@ class WindowManager {
     win.on("close", (event) => {
       // 恢复路径在创建窗口时就有，首次扫描成功后才可能有可编辑的笔记。
       // 提前发送保存请求会丢失在页面加载阶段，导致退出一直等不到确认。
-      if (!this.windows.get(win.id)?.scannedWorkspacePath) return;
+      // A crashed page cannot acknowledge a save. A slow, live page must still flush normally.
+      if (!this.windows.get(win.id)?.scannedWorkspacePath || win.webContents.isCrashed()) return;
       if (this.closeAttempts.isPending(win.id)) {
         event.preventDefault();
         return;
@@ -183,6 +184,9 @@ class WindowManager {
         windowId: win.id,
         exitCode: details.exitCode
       });
+      if (!win.isDestroyed() && this.closeAttempts.isPending(win.id) && win.webContents.isCrashed()) {
+        win.destroy();
+      }
     });
 
     // 窗口关闭时清理
