@@ -44,7 +44,7 @@ export function buildDesktopSmokeStateScript(expectedText: string): string {
         expectedTextLength: expected.length,
         editorTextMatches: text === expected,
         noteRowCount: rows.length,
-        selectedNoteRowCount: rows.filter(row => row.querySelector('.bg-accent.opacity-100, [aria-selected="true"]')).length,
+        selectedNoteRowCount: rows.filter(row => row.querySelector('[aria-current="true"]')).length,
         busyRegionCount: document.querySelectorAll('[aria-busy="true"]').length,
         inertRegionCount: document.querySelectorAll('[inert]').length,
         errorToastCount: document.querySelectorAll('[data-sonner-toast][data-type="error"]').length
@@ -53,14 +53,23 @@ export function buildDesktopSmokeStateScript(expectedText: string): string {
   `;
 }
 
+// Native selectAll updates the DOM before CodeMirror consumes selectionchange.
+// Wait for the editor to agree before sending the single native input.
 export function buildDesktopSmokeSelectionScript(expectedText: string): string {
   return `
     (() => {
       const editor = document.querySelector('.cm-content[contenteditable="true"]');
       if (!editor) return false;
+      const expected = ${JSON.stringify(expectedText)};
       editor.focus();
-      document.execCommand('selectAll');
-      return document.hasFocus() && document.activeElement === editor && window.getSelection()?.toString() === ${JSON.stringify(expectedText)};
+      if (!document.hasFocus() || document.activeElement !== editor) return false;
+      if (window.getSelection()?.toString() !== expected) {
+        document.execCommand('selectAll');
+        return false;
+      }
+      const state = editor.cmTile?.root?.view?.state;
+      return state?.selection.ranges.length === 1 && state.selection.main.from === 0 &&
+        state.selection.main.to === expected.length && state.doc.toString() === expected;
     })()
   `;
 }
@@ -307,7 +316,10 @@ export function startDesktopSmokeTest(window?: BrowserWindow): void {
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       if (finished) return;
-      if (!saved) throw new Error("CodeMirror input was not persisted to the fixture note");
+      if (!saved) {
+        lastDomState = await window.webContents.executeJavaScript(buildDesktopSmokeStateScript(EDITED_CONTENT));
+        throw new Error("CodeMirror input was not persisted to the fixture note");
+      }
       if (process.env.ZHIYUAN_SMOKE_TERMINAL === "1") {
         stage = "starting-terminal";
         if ((await runTerminalSmoke(window)) !== true) throw new Error("The terminal did not return shell output");

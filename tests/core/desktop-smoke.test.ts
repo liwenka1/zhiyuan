@@ -50,7 +50,7 @@ function makeWindow(loading = false) {
 describe("desktop smoke DOM diagnostics", () => {
   it("compares CodeMirror lines with real newlines including an empty final line", () => {
     const dom = new JSDOM(
-      '<main id="root"><div data-note-item="true"><div class="bg-accent opacity-100"></div></div><div class="cm-content" contenteditable="true"></div></main>',
+      '<main id="root"><div data-note-item="true"><div aria-current="true"></div></div><div class="cm-content" contenteditable="true"></div></main>',
       {
         runScripts: "outside-only"
       }
@@ -119,6 +119,32 @@ describe("desktop smoke DOM diagnostics", () => {
     }
   });
 
+  it("waits for the editor to consume the native selection without repeating selectAll", () => {
+    const dom = new JSDOM('<div class="cm-content" contenteditable="true" tabindex="0"></div>', {
+      runScripts: "outside-only"
+    });
+    try {
+      const editor = dom.window.document.querySelector<HTMLElement>(".cm-content")!;
+      editor.textContent = INITIAL_CONTENT;
+      vi.spyOn(dom.window.document, "hasFocus").mockReturnValue(true);
+      const select = vi.fn(() => dom.window.getSelection()!.selectAllChildren(editor));
+      Object.defineProperty(dom.window.document, "execCommand", { value: select });
+      const main = { from: 0, to: 0 };
+      const state = { doc: INITIAL_CONTENT, selection: { ranges: [main], main } };
+      Object.assign(editor, { cmTile: { root: { view: { state } } } });
+      const script = buildDesktopSmokeSelectionScript(INITIAL_CONTENT);
+      expect(dom.window.eval(script)).toBe(false);
+      expect(dom.window.getSelection()?.toString()).toBe(INITIAL_CONTENT);
+      expect(dom.window.eval(script)).toBe(false);
+      main.to = INITIAL_CONTENT.length;
+      expect(dom.window.eval(script)).toBe(true);
+      expect(select).toHaveBeenCalledExactlyOnceWith("selectAll");
+    } finally {
+      dom.window.close();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("requires document focus, editor focus and the complete startup selection before native input", () => {
     const dom = new JSDOM('<div class="cm-content" contenteditable="true" tabindex="0"></div>', {
       runScripts: "outside-only"
@@ -130,6 +156,9 @@ describe("desktop smoke DOM diagnostics", () => {
         .spyOn(dom.window, "getSelection")
         .mockReturnValue({ toString: () => INITIAL_CONTENT } as Selection);
       Object.defineProperty(dom.window.document, "execCommand", { value: vi.fn(() => true) });
+      const main = { from: 0, to: INITIAL_CONTENT.length };
+      const state = { doc: INITIAL_CONTENT, selection: { ranges: [main], main } };
+      Object.assign(editor, { cmTile: { root: { view: { state } } } });
       const script = buildDesktopSmokeSelectionScript(INITIAL_CONTENT);
       expect(dom.window.eval(script)).toBe(true);
       hasFocus.mockReturnValue(false);
@@ -248,11 +277,12 @@ describe("desktop smoke lifecycle diagnostics", () => {
   it("fails when editor input does not reach disk, and distinguishes that stage from startup selection", async () => {
     const { window, webContents } = makeWindow();
     const state = { ...emptyState, editorCount: 1, editableEditorCount: 1, editorTextMatches: true };
-    webContents.executeJavaScript.mockResolvedValueOnce(state).mockResolvedValue(true);
+    const edited = { ...state, expectedTextLength: EDITED_CONTENT.length, editorTextMatches: false };
+    webContents.executeJavaScript.mockResolvedValueOnce(state).mockResolvedValueOnce(true).mockResolvedValue(edited);
     startDesktopSmokeTest(window);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(webContents.insertText).toHaveBeenCalledExactlyOnceWith(EDITED_CONTENT);
-    expect(console.error).toHaveBeenCalledWith("ZHIYUAN_SMOKE_STATE", { stage: "waiting-for-save", dom: state });
+    expect(console.error).toHaveBeenCalledWith("ZHIYUAN_SMOKE_STATE", { stage: "waiting-for-save", dom: edited });
     expect(console.error).toHaveBeenCalledWith(
       "ZHIYUAN_SMOKE_FAILED",
       expect.stringContaining("CodeMirror input was not persisted")
