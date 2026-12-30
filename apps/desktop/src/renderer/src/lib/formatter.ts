@@ -1,6 +1,3 @@
-import * as prettier from "prettier/standalone";
-import markdownPlugin from "prettier/plugins/markdown";
-
 // 用于保护内容的占位符（使用 HTML 注释格式，Prettier 不会修改它）
 const PLACEHOLDER_PREFIX = "<!--PROTECTED";
 const PLACEHOLDER_SUFFIX = "-->";
@@ -97,6 +94,10 @@ export async function formatMarkdown(content: string): Promise<string> {
     const { processed, protected: protectedContent } = extractProtectedContent(content);
 
     // 2. 格式化处理后的内容
+    const [prettier, { default: markdownPlugin }] = await Promise.all([
+      import("prettier/standalone"),
+      import("prettier/plugins/markdown")
+    ]);
     const formatted = await prettier.format(processed, {
       parser: "markdown",
       plugins: [markdownPlugin],

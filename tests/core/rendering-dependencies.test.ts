@@ -35,6 +35,25 @@ describe("rendering dependency security and compatibility", () => {
     }
   });
 
+  it("renders code and math together after plain text and preserves code when formatting", async () => {
+    const dom = new JSDOM();
+    closeDom = () => dom.window.close();
+    vi.stubGlobal("DOMParser", dom.window.DOMParser);
+    const { markdownToHTML } = await import("../../apps/desktop/src/renderer/src/lib/markdown-processor");
+    const { formatMarkdown } = await import("../../apps/desktop/src/renderer/src/lib/formatter");
+    expect(await markdownToHTML("First")).toContain("<p>First</p>");
+    const code = "```js\nconst  answer = 42\n```";
+    const input = "#   Title\n\n$x^2$\n\n" + code;
+    const formatted = await formatMarkdown(input);
+    expect(formatted).toContain("# Title\n");
+    expect(formatted).toContain(code);
+    const html = await markdownToHTML(formatted, { isDarkTheme: true });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector(".katex")).not.toBeNull();
+    expect(doc.querySelector("pre code span[style]")).not.toBeNull();
+    expect(doc.querySelectorAll("[data-code-copy-button]")).toHaveLength(1);
+  });
+
   it("renders actual Markdown formulas with the matching packaged KaTeX CSS", async () => {
     const dom = new JSDOM();
     closeDom = () => dom.window.close();

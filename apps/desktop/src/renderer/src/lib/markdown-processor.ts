@@ -8,12 +8,11 @@ import remarkRehype from "remark-rehype";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
-import rehypePrettyCode from "rehype-pretty-code";
-import rehypeKatex from "rehype-katex";
+import { unified, type Transformer } from "unified";
 import rehypeStringify from "rehype-stringify";
 import type { Root, Element, RootContent } from "hast";
 import type { Root as MarkdownRoot } from "mdast";
-import { visit } from "unist-util-visit";
+import { EXIT, visit } from "unist-util-visit";
 import { iconButtonVariants } from "@/components/ui/button";
 import { markdownSanitizeSchema } from "./markdown-sanitize-config";
 import { createUrlTransformer } from "@shared";
@@ -270,6 +269,36 @@ function rehypeVisibleClipboardContent() {
   };
 }
 
+// Inspect the sanitized tree so inline code, raw HTML and fenced blocks all use the same rules.
+function rehypeCodeAndMath(dark: boolean): Transformer<Root> {
+  return async (tree, file) => {
+    let code = false;
+    let math = false;
+    visit(tree, "element", (node) => {
+      if (node.tagName === "code") code = true;
+      const classes = node.properties.className;
+      if (
+        Array.isArray(classes) &&
+        classes.some((name) => name === "math-inline" || name === "math-display" || name === "language-math")
+      ) {
+        math = true;
+      }
+      return code && math ? EXIT : undefined;
+    });
+
+    const [pretty, formulas] = await Promise.all([
+      code ? import("rehype-pretty-code") : undefined,
+      math ? import("rehype-katex") : undefined
+    ]);
+    if (pretty) {
+      await unified()
+        .use(pretty.default, { theme: dark ? "github-dark" : "github-light", keepBackground: false })
+        .run(tree, file);
+    }
+    if (formulas) formulas.default()(tree, file);
+  };
+}
+
 export interface MarkdownToHTMLOptions {
   /** 笔记文件路径（可选），用于解析相对资源路径 */
   notePath?: string;
@@ -297,34 +326,19 @@ export async function markdownToHTML(markdown: string, options?: MarkdownToHTMLO
   // normalizeMarkdownPaths 会将本地绝对路径（/Users/...）转换为 local-resource:// 协议
   // 这样导出和预览的行为才能保持一致
   const normalized = normalizeMarkdownPaths(markdown, workspacePath);
-  const buildProcessor = (usePrettyCode: boolean) => {
-    const processor = markdownParser()
-      .use(remarkBreaks) // 支持换行
-      .use(remarkResolveResourcePaths, notePath, workspacePath)
-      .use(remarkRehype, { allowDangerousHtml: true }) // 转换为 HTML AST
-      .use(rehypeRaw); // 支持原始 HTML
-    if (opts.visibleClipboardContentOnly) processor.use(rehypeVisibleClipboardContent);
-    processor
-      .use(rehypeResolveResourcePaths, notePath, workspacePath)
-      .use(rehypeSanitize, markdownSanitizeSchema) // 安全过滤：移除恶意脚本，保留安全的 HTML
-      .use(rehypeSlug); // 为标题添加 id
-
-    if (usePrettyCode) {
-      processor.use(rehypePrettyCode, {
-        theme: isDarkTheme ? "github-dark" : "github-light",
-        keepBackground: false
-      });
-    }
-
-    if (enableCopyButton) {
-      processor.use(rehypeCodeBlockCopyButton);
-    }
-
-    processor.use(rehypeKatex).use(rehypeStringify);
-    return processor;
-  };
-
-  const file = await buildProcessor(true).process(normalized);
+  const processor = markdownParser()
+    .use(remarkBreaks) // 支持换行
+    .use(remarkResolveResourcePaths, notePath, workspacePath)
+    .use(remarkRehype, { allowDangerousHtml: true }) // 转换为 HTML AST
+    .use(rehypeRaw); // 支持原始 HTML
+  if (opts.visibleClipboardContentOnly) processor.use(rehypeVisibleClipboardContent);
+  processor
+    .use(rehypeResolveResourcePaths, notePath, workspacePath)
+    .use(rehypeSanitize, markdownSanitizeSchema) // 安全过滤：移除恶意脚本，保留安全的 HTML
+    .use(rehypeSlug)
+    .use(() => rehypeCodeAndMath(!!isDarkTheme));
+  if (enableCopyButton) processor.use(rehypeCodeBlockCopyButton);
+  const file = await processor.use(rehypeStringify).process(normalized);
 
   // 处理 Mermaid 图表
   const html = await renderMermaidBlocks(String(file), isDarkTheme);

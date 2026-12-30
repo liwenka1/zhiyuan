@@ -355,7 +355,11 @@ export async function inspectExportAssets(
   const clipboardReferences = isClipboardTarget(target) ? new Map<string, number>() : null;
   const inlineBytes = new Map<string, bigint>();
 
-  for (const html of documents) {
+  // Parse identical pages once, in first-use order. Each embedded copy still consumes clipboard space.
+  const pages = new Map<string, number>();
+  for (const html of documents) pages.set(html, (pages.get(html) ?? 0) + 1);
+  for (const [html, occurrences] of pages) {
+    signal?.throwIfAborted();
     await rewriteExportAssets(
       html,
       target,
@@ -366,12 +370,15 @@ export async function inspectExportAssets(
           return;
         }
         if (clipboardReferences && isDataUrl(source)) {
-          inlineBytes.set(source, (inlineBytes.get(source) ?? 0n) + BigInt(Buffer.byteLength(source)));
+          inlineBytes.set(
+            source,
+            (inlineBytes.get(source) ?? 0n) + BigInt(Buffer.byteLength(source)) * BigInt(occurrences)
+          );
           return;
         }
         const key = assetKey(source, type);
         if (isLocalAssetSource(source, type)) {
-          if (clipboardReferences) clipboardReferences.set(key, (clipboardReferences.get(key) ?? 0) + 1);
+          if (clipboardReferences) clipboardReferences.set(key, (clipboardReferences.get(key) ?? 0) + occurrences);
           if (inspected.has(key)) return;
           inspected.add(key);
           const asset = locateLocalAsset(source, type, target, notePath, workspace);
@@ -399,11 +406,11 @@ export async function inspectExportAssets(
           missing.set(source, { name: url.host + url.pathname, reason: "download" });
         else {
           url.hash = "";
-          const copies = clipboardReferences ? (downloadUrls.get(url.href)?.copies ?? 0) + 1 : 1;
+          const copies = clipboardReferences ? (downloadUrls.get(url.href)?.copies ?? 0) + occurrences : 1;
           downloadUrls.set(url.href, { url, copies });
         }
       },
-      { workspace }
+      { workspace, inspectOnly: true }
     );
   }
 

@@ -28,7 +28,11 @@ export async function rewriteExportAssets(
   html: string,
   target: ExportAssetTarget,
   replace: ReplaceAsset,
-  { workspace, missingLabel }: { workspace?: string | WorkspacePathScope; missingLabel?: string } = {}
+  {
+    workspace,
+    missingLabel,
+    inspectOnly
+  }: { workspace?: string | WorkspacePathScope; missingLabel?: string; inspectOnly?: boolean } = {}
 ): Promise<string> {
   const isDocument = /<(?:!doctype|html|head|body)(?:\s|>)/i.test(html);
   const dom = new JSDOM(isDocument ? html : "");
@@ -108,6 +112,7 @@ export async function rewriteExportAssets(
       // The Markdown sanitizer only enables src. Supplemental sources cannot override the reviewed image.
       element.removeAttribute("srcset");
     }
+    if (inspectOnly) return html;
     return template?.innerHTML ?? dom.serialize();
   } finally {
     dom.window.close();

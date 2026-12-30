@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, usePanelRef } from "@/components/ui/resizable";
 import { useViewStore, useWorkspaceStore } from "@/stores";
-import { TerminalPanel } from "./terminal-panel";
+
+const TerminalPanel = lazy(async () => ({ default: (await import("./terminal-panel")).TerminalPanel }));
 
 export function TerminalDock({ children }: { children: ReactNode }) {
   const open = useViewStore((state) => state.isTerminalOpen);
@@ -85,7 +86,11 @@ export function TerminalDock({ children }: { children: ReactNode }) {
           }}
         >
           <div inert={!open} className="h-full overflow-hidden">
-            {sessionRevision === revision && <TerminalPanel key={revision} open={open} />}
+            {sessionRevision === revision && (
+              <Suspense fallback={null}>
+                <TerminalPanel key={revision} open={open} />
+              </Suspense>
+            )}
           </div>
         </ResizablePanel>
       </ResizablePanelGroup>

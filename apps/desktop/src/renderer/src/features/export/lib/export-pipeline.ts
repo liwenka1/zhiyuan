@@ -3,7 +3,6 @@ import { normalizeMarkdownPaths } from "@shared/markdown-links";
 import { generateHTMLDocument } from "@/lib/markdown-to-html";
 import { splitMarkdownByHr } from "@/lib/markdown-splitter";
 import { generateWechatHTMLDocument } from "@/lib/wechat-html";
-import { inlineCSS } from "@/lib/css-inliner";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import type { Note } from "@/types";
 import { normalizeExportLayoutConfig, type ExportLayoutConfig } from "@shared";
@@ -41,7 +40,11 @@ export async function buildClipboardDocument(
   themeId: string,
   layout?: Partial<ExportLayoutConfig>
 ): Promise<string> {
-  const html = inlineCSS(await buildExportDocument(note, "html", themeId, layout));
+  const [{ inlineCSS }, source] = await Promise.all([
+    import("@/lib/css-inliner"),
+    buildExportDocument(note, "html", themeId, layout)
+  ]);
+  const html = inlineCSS(source);
   const document = new DOMParser().parseFromString(html, "text/html");
   const prose = document.querySelector<HTMLElement>(".prose");
   if (prose) prose.style.fontSize = `${normalizeExportLayoutConfig(layout).baseFontSize}px`;
@@ -109,5 +112,9 @@ export async function buildWechatClipboardDocument(
   themeId: string,
   layout?: Partial<ExportLayoutConfig>
 ): Promise<string> {
-  return inlineCSS(await buildWechatDocument(note, themeId, layout));
+  const [{ inlineCSS }, source] = await Promise.all([
+    import("@/lib/css-inliner"),
+    buildWechatDocument(note, themeId, layout)
+  ]);
+  return inlineCSS(source);
 }

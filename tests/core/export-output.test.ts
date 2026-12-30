@@ -1114,6 +1114,28 @@ describe("export output", () => {
     expect(copied).toContain("<a>Report</a>");
   });
 
+  it("charges repeated non-adjacent pages for every local attachment without counting unrelated pages twice", async () => {
+    await mkdir(current.workspace);
+    const notePath = path.join(current.workspace, "note.md");
+    const report = path.join(current.workspace, "report.pdf");
+    await writeFile(report, "");
+    await fs.truncate(report, 20 * 1024 * 1024);
+    const page = '<a href="report.pdf">Report</a>';
+    const other = '<a href="memo.txt">Memo</a>';
+    await writeFile(path.join(current.workspace, "memo.txt"), "ok");
+    const assets = await inspectExportAssets(
+      [page, other, page],
+      notePath,
+      current.workspace,
+      "clipboard",
+      validateImages
+    );
+    expect(assets.missing).toEqual([{ name: await fs.realpath(report), reason: "size" }]);
+    expect(await embedExportAssets(other, assets, false, "Omitted from copy", "clipboard")).toContain(
+      'download="memo.txt"'
+    );
+  });
+
   it("reports and removes repeated pre-embedded media that exceed clipboard capacity", async () => {
     const data = "data:image/png;base64,".padEnd(5 * 1024 * 1024, "A");
     const page = `<video poster="${data}"></video>`;
