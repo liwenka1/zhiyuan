@@ -31,7 +31,7 @@ vi.mock("@/stores", async () => ({
 vi.mock("@/ipc", () => ({ workspaceIpc: {}, fileIpc: {}, folderIpc: {}, configIpc: {}, watcherIpc: {} }));
 vi.mock("@/lib/formatter", () => ({ formatMarkdown: vi.fn() }));
 vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh" } }) }));
 vi.mock("@/features/note-workspace/hooks", async () => ({
   useNoteData: (await import("@/features/note-workspace/hooks/use-note-data")).useNoteData,
   useWorkspaceInit: () => {},

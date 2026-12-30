@@ -212,6 +212,7 @@ async function exercise(window) {
     const pictureWidth = `${picture}.getBoundingClientRect().width`;
     await wait("attachment preview", `${picture}?.naturalWidth > 0 && ${pictureWidth} > 0`);
     await checkFileIcon(breadcrumbs, "image");
+    await wait("temporary file from search", `!!${row("late.png")}?.querySelector("[data-temporary-marker]")`);
     await checkToolbar("image");
     const point = await center(picture);
     const initialWidth = await evaluate(pictureWidth);
@@ -237,6 +238,7 @@ async function exercise(window) {
     assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem(${preference})).types`), ["markdown"]);
     await evaluate(`${row("article")}.click()`);
     await wait("return to note", `${body}?.includes("# Article")`);
+    await wait("temporary row dismissed", `!${row("late.png")} && !document.querySelector("[data-temporary-file]")`);
     const query = (name) => `document.querySelector(${JSON.stringify(name)})`;
     const openImage = async () => {
       await evaluate(`document.querySelector('input[role="combobox"]').focus()`);

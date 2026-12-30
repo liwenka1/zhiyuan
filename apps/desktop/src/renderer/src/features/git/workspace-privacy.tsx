@@ -118,7 +118,7 @@ function Privacy({ where }: { where: "settings" | "git" | "share" }) {
             disabled={busy}
             size="xs"
             variant="outline"
-            title={l("将 /.zhiyuan/ 添加到 .git/info/exclude", "Add /.zhiyuan/ to .git/info/exclude")}
+            aria-description={l("将 /.zhiyuan/ 添加到 .git/info/exclude", "Add /.zhiyuan/ to .git/info/exclude")}
             onClick={() => void protect()}
           >
             {l("仅本仓库忽略", "Ignore locally")}

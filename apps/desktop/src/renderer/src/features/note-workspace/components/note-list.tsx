@@ -1,3 +1,4 @@
+import { Tooltip } from "@base-ui/react/tooltip";
 import { AddKnowledge } from "@/features/knowledge/navigation";
 import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
@@ -553,9 +554,24 @@ export function NoteList({
                               <span className="flex items-center gap-1.5">
                                 {compact && pin}
                                 {temporary && (
-                                  <span title={t("filter.temporary")}>
-                                    <FunnelX aria-hidden className="text-muted-foreground size-3.5" />
-                                  </span>
+                                  <Tooltip.Root>
+                                    <Tooltip.Trigger
+                                      delay={300}
+                                      render={<span className="inline-flex cursor-help" data-temporary-marker />}
+                                    >
+                                      <FunnelX aria-hidden className="text-muted-foreground size-3.5" />
+                                    </Tooltip.Trigger>
+                                    <Tooltip.Portal>
+                                      <Tooltip.Positioner sideOffset={6} className="z-50">
+                                        <Tooltip.Popup
+                                          role="tooltip"
+                                          className="bg-popover text-popover-foreground ring-foreground/10 max-w-64 rounded-md px-3 py-2 text-xs leading-relaxed shadow-md ring-1"
+                                        >
+                                          {t("filter.temporary")}
+                                        </Tooltip.Popup>
+                                      </Tooltip.Positioner>
+                                    </Tooltip.Portal>
+                                  </Tooltip.Root>
                                 )}
                                 {git.files.has(note.id) && <GitMark file={note.id} />}
                               </span>

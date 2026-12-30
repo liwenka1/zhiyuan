@@ -171,7 +171,7 @@ export function WelcomePage({ settingsButton }: { settingsButton: ReactNode }) {
                       size="default"
                       type="button"
                       key={workspace}
-                      title={workspace}
+                      aria-label={workspace}
                       onClick={() => handleOpenRecent(workspace)}
                       className="group h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-left"
                     >
