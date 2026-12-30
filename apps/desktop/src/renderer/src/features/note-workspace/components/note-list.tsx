@@ -273,17 +273,13 @@ export function NoteList({
     [handleSelectRange, notes, onSelectNote, onSelectionChange, selectedNoteId, selectedNoteIds]
   );
 
-  const handleNoteContextMenu = useCallback(
-    (note: Note) => {
-      onSelectionChange?.({ noteIds: selectedSet.has(note.id) ? selectedNoteIds : [note.id], anchorId: note.id });
-    },
-    [onSelectionChange, selectedNoteIds, selectedSet]
-  );
-
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || rootRef.current?.closest("[inert]")) return;
-      if (event.target instanceof Element && event.target.closest("[data-file-sort-menu], [data-file-filter-menu]"))
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-file-sort-menu], [data-file-filter-menu], [data-slot=context-menu-content]")
+      )
         return;
       onSelectionChange?.({ noteIds: [], anchorId: null });
     };
@@ -521,7 +517,6 @@ export function NoteList({
                           onMouseLeave={() => setHoveredId(null)}
                           onPointerDown={(event) => handleNotePointerDown(note, event)}
                           onClick={(event) => handleNoteClick(note, event)}
-                          onContextMenu={() => handleNoteContextMenu(note)}
                           leadingClassName={compact ? "w-4" : "mt-px w-4 flex-col gap-2"}
                           leading={
                             <>
@@ -586,7 +581,10 @@ export function NoteList({
                             <span>{t("contextMenu.copyAbsolutePathSelected", { count: contextSelectedCount })}</span>
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => void onDeleteNotes?.(contextSelectedIds)}>
+                          <ContextMenuItem
+                            variant="destructive"
+                            onClick={() => void onDeleteNotes?.(contextSelectedIds)}
+                          >
                             <Trash2 className="h-4 w-4" />
                             <span>{t("contextMenu.deleteSelected", { count: contextSelectedCount })}</span>
                           </ContextMenuItem>

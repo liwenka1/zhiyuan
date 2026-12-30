@@ -1,4 +1,5 @@
-import { memo, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { ItemMenu } from "@/components/app/item-menu";
+import { memo, useLayoutEffect, useRef, useState, type Ref, type ReactNode } from "react";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { Menu } from "@base-ui/react/menu";
 import { ChevronRight, Ellipsis, Folder } from "lucide-react";
@@ -51,9 +52,11 @@ function useCollapsedFolders(id: string) {
 
 export const FileBreadcrumbs = memo(function FileBreadcrumbs({
   id,
+  menu,
   symbolRef
 }: {
   id: string;
+  menu: ReactNode;
   symbolRef: Ref<HTMLSpanElement>;
 }) {
   const { t } = useTranslation("editor");
@@ -114,20 +117,22 @@ export const FileBreadcrumbs = memo(function FileBreadcrumbs({
           </span>
         ))}
         <Tooltip.Root>
-          <Tooltip.Trigger
-            type="button"
-            aria-current="page"
-            className="hover:text-foreground flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-1"
-            onClick={() => revealFolder(parentFolderId(id), false)}
-          >
-            <WorkspaceFileIcon id={id} />
-            <bdi data-file-name className="flex min-w-0">
-              <span data-file-stem className="truncate">
-                {name.slice(0, stemEnd)}
-              </span>
-              <span className="shrink-0">{name.slice(stemEnd)}</span>
-            </bdi>
-          </Tooltip.Trigger>
+          <ItemMenu items={menu}>
+            <Tooltip.Trigger
+              type="button"
+              aria-current="page"
+              className="hover:text-foreground flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-1"
+              onClick={() => revealFolder(parentFolderId(id), false)}
+            >
+              <WorkspaceFileIcon id={id} />
+              <bdi data-file-name className="flex min-w-0">
+                <span data-file-stem className="truncate">
+                  {name.slice(0, stemEnd)}
+                </span>
+                <span className="shrink-0">{name.slice(stemEnd)}</span>
+              </bdi>
+            </Tooltip.Trigger>
+          </ItemMenu>
           <Tooltip.Portal>
             <Tooltip.Positioner className="z-50" side="bottom" sideOffset={5}>
               <Tooltip.Popup className="bg-popover text-popover-foreground max-w-sm rounded-md border px-3 py-2 text-xs break-all shadow-md">

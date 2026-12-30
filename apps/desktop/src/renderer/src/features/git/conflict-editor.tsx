@@ -1,3 +1,5 @@
+import { ItemMenu } from "@/components/app/item-menu";
+import { MergeFileItems } from "./row-menu";
 import { useMemo, useState } from "react";
 import type { GitComparison } from "@shared/git";
 import { useGitComparison } from "./use-git-comparison";
@@ -239,7 +241,15 @@ export function ConflictEditor({
   );
 }
 
-export function MergeFiles({ selected, select }: { selected: string; select: (file: string) => void }) {
+export function MergeFiles({
+  selected,
+  select,
+  onOpened
+}: {
+  selected: string;
+  select: (file: string) => void;
+  onOpened: () => void;
+}) {
   const { pending } = useGitActivity();
   const { t } = useTranslation("editor", { keyPrefix: "git.pull" });
   if (!pending) return null;
@@ -258,22 +268,23 @@ export function MergeFiles({ selected, select }: { selected: string; select: (fi
               <span>{rows.length}</span>
             </h3>
             {rows.map(({ file }) => (
-              <button
-                key={file}
-                data-version-row
-                data-merge-file={file}
-                aria-current={selected === file}
-                ref={selected === file ? revealChange : undefined}
-                onClick={() => select(file)}
-                className="hover:bg-muted aria-current:bg-selection flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[13px]"
-              >
-                {done ? (
-                  <Check className="size-4 shrink-0 text-emerald-600" />
-                ) : (
-                  <span className="w-4 shrink-0 text-center font-bold text-orange-600 dark:text-orange-400">!</span>
-                )}
-                <span className="wrap-anywhere">{file}</span>
-              </button>
+              <ItemMenu key={file} items={<MergeFileItems file={file} select={select} onOpened={onOpened} />}>
+                <button
+                  data-version-row
+                  data-merge-file={file}
+                  aria-current={selected === file}
+                  ref={selected === file ? revealChange : undefined}
+                  onClick={() => select(file)}
+                  className="hover:bg-muted aria-current:bg-selection flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[13px]"
+                >
+                  {done ? (
+                    <Check className="size-4 shrink-0 text-emerald-600" />
+                  ) : (
+                    <span className="w-4 shrink-0 text-center font-bold text-orange-600 dark:text-orange-400">!</span>
+                  )}
+                  <span className="wrap-anywhere">{file}</span>
+                </button>
+              </ItemMenu>
             ))}
           </section>
         );
@@ -285,18 +296,19 @@ export function MergeFiles({ selected, select }: { selected: string; select: (fi
             <span>{normal.length}</span>
           </h3>
           {normal.map((f) => (
-            <button
-              type="button"
-              key={f.file}
-              className={rowClass}
-              data-version-row
-              data-merge-automatic={f.file}
-              aria-current={f.file === selected}
-              ref={f.file === selected ? revealChange : undefined}
-              onClick={() => select(f.file)}
-            >
-              <ChangeFile file={f.file} code={f.code} />
-            </button>
+            <ItemMenu key={f.file} items={<MergeFileItems file={f.file} select={select} onOpened={onOpened} />}>
+              <button
+                type="button"
+                className={rowClass}
+                data-version-row
+                data-merge-automatic={f.file}
+                aria-current={f.file === selected}
+                ref={f.file === selected ? revealChange : undefined}
+                onClick={() => select(f.file)}
+              >
+                <ChangeFile file={f.file} code={f.code} />
+              </button>
+            </ItemMenu>
           ))}
         </section>
       )}

@@ -1,5 +1,6 @@
 // Exercise actual repository operations only in a throwaway workspace and Electron profile.
-import { app } from "electron";
+import { itemMenus } from "./menu-fixture.mjs";
+import { app, clipboard } from "electron";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
@@ -37,6 +38,11 @@ app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 
 const git = (...args) => execFileSync("git", args, { cwd: workspace, encoding: "utf8" });
 async function test(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
+  let copied;
+  clipboard.writeText = (text) => {
+    copied = text;
+  };
   win.setIgnoreMouseEvents(true);
   win.setSize(1000, 650);
   win.setFocusable(false);
@@ -225,6 +231,27 @@ async function test(win) {
   assert.equal(await js(find("[data-git-working]") + ".lastElementChild.textContent"), "2");
   await shot("git-working");
   const selectedRow = "[data-git-file][aria-current=true]";
+  // Staging another path must preserve the selected side, its diff and the editor.
+  const extra = (area) => "[data-git-group=" + area + "] [data-git-file='素材/摘录.md']";
+  const original = "[data-git-group=staged] [data-change=M][aria-current=true]";
+  await js("window.visibleDiff = document.querySelector('[data-comparison]')");
+  await menus.open(extra("working"));
+  await menus.choose("[data-menu-copy-path]");
+  await wait(() => copied === "素材/摘录.md", "path of the right-clicked file");
+  await has(original);
+  await menus.open(extra("working"));
+  await has(original);
+  await menus.dismiss();
+  await has(original);
+  for (const area of ["working", "staged"]) {
+    await menus.open(extra(area));
+    await menus.choose("[data-menu-stage=" + area + "]");
+    await has(extra(area === "working" ? "staged" : "working") + ":enabled");
+    await has(original);
+    assert.equal(await text("after"), staged);
+    assert.ok(await js("window.visibleDiff === document.querySelector('[data-comparison]')"));
+    assert.equal(git("show", ":" + file), staged);
+  }
   // Catch even a one-frame replacement of a file with an empty/loading panel.
   await js(`{
     window.missingDiff = false;
@@ -316,6 +343,15 @@ async function test(win) {
   await has("[data-git-group=commit] [data-change=A]");
   await has("[data-git-detail] [data-single-result]");
   assert.equal(await js(find("[data-record-text] p") + ".textContent"), "记录本周写作计划");
+  for (const [action, expected] of [
+    ["hash", second],
+    ["message", draft]
+  ]) {
+    await menus.open("[data-git-commit='" + second + "']", action === "hash");
+    await menus.choose("[data-menu-" + action + "]");
+    await wait(() => copied?.trim() === expected, action);
+    await has("[data-git-commit='" + initial + "'][aria-current=true]");
+  }
   assert.equal(await js(find("[data-git-push-label]") + ".textContent"), "已推送");
   await js(`{
     window.emptyRevision = false;
@@ -372,7 +408,8 @@ async function test(win) {
   assert.equal(await js(find("[data-record-text]") + ".scrollTop"), 0);
   assert.equal(await text("after"), staged);
   // A whole file would clobber the extra paragraph. A disjoint hunk can be restored safely.
-  await click("[data-git-restore-before]");
+  await menus.open(selectedRow);
+  await menus.choose("[data-menu-restore=before]");
   await has("[data-git-restore-state=unstaged]");
   assert.equal(await js("!!document.querySelector('[data-git-restore-confirm]')"), false);
   await click("[data-git-restore-cancel]");
@@ -558,6 +595,17 @@ async function test(win) {
   assert.ok(await js("document.querySelectorAll('[data-git-file]').length < 80"));
   assert.ok(await js(find("[data-git-list]") + ".scrollTop > 1000"));
   const lastFile = await js(find(selectedRow) + ".dataset.gitFile");
+  await menus.open(selectedRow);
+  assert.ok(
+    await js(`(()=>{
+    const menu=document.querySelector('[role=menu]');
+    const rect=menu.getBoundingClientRect();
+    return menu.innerText.includes('Copy Relative Path') && rect.left>=0 && rect.top>=0 &&
+        rect.right<=innerWidth && rect.bottom<=innerHeight && menu.scrollWidth<=menu.clientWidth+1;
+  })()`)
+  );
+  await menus.dismiss();
+  await wait(selectedInView, "retained last change after dismissing menu");
   await press(selectedRow, "ArrowUp");
   await wait(() => js(find(selectedRow) + ".dataset.gitFile !== " + JSON.stringify(lastFile)), "previous change");
   await press(selectedRow, "ArrowDown");
@@ -657,6 +705,16 @@ exit 1
   assert.ok(git("ls-remote", "--heads", "origin").includes(newest));
   assert.equal(git("write-tree"), indexBeforePush);
   assert.equal(await js(find("[data-git-message]") + ".value"), "Check the final draft");
+  const otherPath = '[data-git-file$=".txt"]';
+  await has(otherPath);
+  const name = await js(find(otherPath) + ".dataset.gitFile.split('/').pop()");
+  await menus.open(otherPath);
+  await menus.choose("[data-menu-open-file]");
+  await has("[data-workspace-mode=files]");
+  await wait(
+    () => js(find("[data-file-name]") + "?.textContent===" + JSON.stringify(name)),
+    "Open clicked worktree file"
+  );
   await click("[data-collaboration-toggle]");
   await has("[data-new-task]");
   assert.ok(await labelsFit("#workspace-folders h2, [data-chat-tab] span"));

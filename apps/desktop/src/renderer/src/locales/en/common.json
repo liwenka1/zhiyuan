@@ -50,7 +50,7 @@
     "new": "New terminal",
     "hide": "Hide terminal",
     "rename": "Rename terminal",
-    "renameSession": "Rename {{name}}",
+    "close": "Close terminal",
     "closeSession": "Close {{name}}",
     "namePlaceholder": "Terminal name"
   },

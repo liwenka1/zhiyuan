@@ -1,4 +1,5 @@
 // Run only against generated notes and an isolated Electron profile. Live model use is opt-in.
+import { itemMenus } from "./menu-fixture.mjs";
 import { app, clipboard, shell } from "electron";
 import fs, {
   mkdtempSync,
@@ -212,6 +213,7 @@ async function liveClient(prompt) {
 }
 async function exercise(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
   web.setBackgroundThrottling(false);
   const js = (expression) => web.executeJavaScript(expression);
   const find = (selector) => "document.querySelector(" + JSON.stringify(selector) + ")";
@@ -661,7 +663,12 @@ async function exercise(win) {
   assert.equal(await js(find("[data-record-detail]") + ".textContent"), explanation);
   // The navigation button resumes historical browsing. Opening the live task from
   // the current note should instead reveal the new suggestion.
-  await click("[data-history-task='" + creation.groupId + "']");
+  const createdTask = "[data-history-task='" + creation.groupId + "']";
+  await menus.open(createdTask);
+  await has("[data-result='1']");
+  await menus.choose("[data-menu-sources]");
+  await has("[data-review-sources][open]");
+  await click("[data-review-sources] summary");
   await has("[data-history-detail]");
   await click("[data-files-toggle]");
   await click("[data-collaboration-toggle]");

@@ -1,4 +1,18 @@
 {
+  "itemMenu": {
+    "copyTask": "Copy task description",
+    "open": "Open file",
+    "diff": "View changes",
+    "hash": "Copy commit ID",
+    "message": "Copy commit message",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "more": "More actions",
+    "sources": "View sources",
+    "access": "Manage access",
+    "viewChat": "View conversation",
+    "details": "View details"
+  },
   "appName": "ZhiYuan",
   "record": {
     "expand": "Show full description",

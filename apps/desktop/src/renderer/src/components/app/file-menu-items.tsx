@@ -39,19 +39,7 @@ export function FileMenuItems({ file, ...actions }: FileMenuActions & { file: Fi
           {t("fileView.choose")}
         </ContextMenuItem>
       )}
-      <ContextMenuItem onClick={() => actions.onShowNoteInExplorer?.(file)}>
-        <FolderOpen />
-        {t("contextMenu.showInExplorer")}
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem onClick={() => actions.onCopyNoteRelativePath?.(file)}>
-        <ListTree />
-        {t("contextMenu.copyRelativePath")}
-      </ContextMenuItem>
-      <ContextMenuItem onClick={() => actions.onCopyNoteAbsolutePath?.(file)}>
-        <HardDrive />
-        {t("contextMenu.copyAbsolutePath")}
-      </ContextMenuItem>
+      <FileLocationItems {...actions} file={file} onRenameNote={undefined} />
       <ContextMenuSeparator />
       {!attachment && (
         <>
@@ -86,6 +74,52 @@ export function FileMenuItems({ file, ...actions }: FileMenuActions & { file: Fi
         <Trash2 />
         {t(attachment ? "contextMenu.deleteFile" : "contextMenu.delete")}
       </ContextMenuItem>
+    </>
+  );
+}
+
+export function FileLocationItems<T>({
+  file,
+  ...actions
+}: {
+  file: T;
+  onShowNoteInExplorer?: (file: T) => void;
+  onCopyNoteRelativePath?: (file: T) => void;
+  onCopyNoteAbsolutePath?: (file: T) => void;
+  onRenameNote?: (file: T) => void;
+}) {
+  const { t } = useTranslation("note");
+  return (
+    <>
+      <ContextMenuItem disabled={!actions.onShowNoteInExplorer} onClick={() => actions.onShowNoteInExplorer?.(file)}>
+        <FolderOpen />
+        {t("contextMenu.showInExplorer")}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        data-menu-copy-path
+        disabled={!actions.onCopyNoteRelativePath}
+        onClick={() => actions.onCopyNoteRelativePath?.(file)}
+      >
+        <ListTree />
+        {t("contextMenu.copyRelativePath")}
+      </ContextMenuItem>
+      <ContextMenuItem
+        disabled={!actions.onCopyNoteAbsolutePath}
+        onClick={() => actions.onCopyNoteAbsolutePath?.(file)}
+      >
+        <HardDrive />
+        {t("contextMenu.copyAbsolutePath")}
+      </ContextMenuItem>
+      {actions.onRenameNote && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={() => actions.onRenameNote?.(file)}>
+            <Pencil />
+            {t("contextMenu.rename")}
+          </ContextMenuItem>
+        </>
+      )}
     </>
   );
 }

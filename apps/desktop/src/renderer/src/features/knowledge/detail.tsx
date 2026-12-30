@@ -1,3 +1,5 @@
+import { MoreMenu } from "@/components/app/item-menu";
+import { RecordItems } from "./record-menu";
 import { Reader } from "./reader";
 import { useKnowledge } from "./navigation";
 import { useRef, useEffect, useState, type ReactNode } from "react";
@@ -590,8 +592,7 @@ function Review({ draft: d }: { draft: KnowledgeDraft & { conflict: boolean } })
 }
 
 function TopicPage({ topic: t, loc }: { topic: TopicInfo; loc?: string }) {
-  const { l, show, send, form, reveal, state } = useKnowledge();
-  const [confirm, setConfirm] = useState(false);
+  const { l, show, form, reveal, state } = useKnowledge();
   const files = t.sources.map((s) => s.file);
   const related = state.topics.filter(
     (other) => other.file !== t.file && other.sources.some((s) => files.includes(s.file))
@@ -609,52 +610,35 @@ function TopicPage({ topic: t, loc }: { topic: TopicInfo; loc?: string }) {
           <RotateCw />
           {l("更新主题", "Update")}
         </Button>
+        <MoreMenu label={l("主题操作", "Topic actions")}>
+          <RecordItems type="topic" id={t.file} />
+        </MoreMenu>
       </Header>
       <div className="min-h-0 flex-1 overflow-auto px-[7%] py-6" data-kb-topic>
         <div className="mx-auto max-w-3xl">
           <div className="text-muted-foreground mb-4 flex flex-wrap items-center gap-2 text-xs">
             <span className={t.state !== "current" ? "text-destructive" : ""}>{status(t, l)}</span> ·{" "}
             {new Date(t.updated).toLocaleString()}
-            <Button size="xs" variant="ghost" onClick={() => form(true, files)}>
-              {l("基于来源提问", "Ask about sources")}
-            </Button>
           </div>
           {t.aliases.length > 0 && (
             <p className="text-muted-foreground mb-3 text-xs wrap-anywhere">{t.aliases.join(" · ")}</p>
           )}
           {t.content !== null && <Reader topic={t} text={t.content} loc={loc} />}
-          <div className="border-divider mt-6 border-t py-4">
-            {related.length > 0 && (
-              <h3 className="text-muted-foreground mb-1 text-xs">
-                {l("共享来源的主题", "Topics using these sources")}
-              </h3>
-            )}
-            {related.map((s) => (
-              <button key={s.file} className={linkClass} onClick={() => show({ kind: "topic", file: s.file })}>
-                <BookOpen className="size-4" />
-                {nameOf(s.file)}
-              </button>
-            ))}
-            <Button
-              size="xs"
-              variant="ghost"
-              className="text-muted-foreground mt-3"
-              onClick={async () => {
-                if (!confirm) {
-                  setConfirm(true);
-                  return;
-                }
-                if (await send({ type: "forget", file: t.file })) show({ kind: "start" });
-              }}
-            >
-              {confirm ? l("确认移出，保留文件", "Confirm · keep file") : l("移出知识库", "Unlist topic")}
-            </Button>
-            {confirm && (
-              <Button variant="ghost" size="xs" onClick={() => setConfirm(false)}>
-                {l("取消", "Cancel")}
-              </Button>
-            )}
-          </div>
+          {related.length > 0 && (
+            <div className="border-divider mt-6 border-t py-4">
+              {related.length > 0 && (
+                <h3 className="text-muted-foreground mb-1 text-xs">
+                  {l("共享来源的主题", "Topics using these sources")}
+                </h3>
+              )}
+              {related.map((s) => (
+                <button key={s.file} className={linkClass} onClick={() => show({ kind: "topic", file: s.file })}>
+                  <BookOpen className="size-4" />
+                  {nameOf(s.file)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       <Evidence topic={t} />
@@ -669,7 +653,6 @@ function Source({ file, loc }: { file: string; loc?: string }) {
   const source = state.sources.find((s) => s.file === file);
   const topics = state.topics.filter((t) => t.sources.some((s) => s.file === file));
   const [offset, setOffset] = useState<number>();
-  const [confirm, setConfirm] = useState(false);
   const data = useMatches({ query: "", file, offset, loc: offset === undefined ? loc : undefined }, !!source?.version);
   const start = data?.start ?? 0;
   const ready = !!data;
@@ -692,6 +675,9 @@ function Source({ file, loc }: { file: string; loc?: string }) {
         <Button size="xs" disabled={!source.version} onClick={() => form(false, [file])}>
           {l("整理主题", "Create topic")}
         </Button>
+        <MoreMenu label={l("来源操作", "Source actions")}>
+          <RecordItems type="source" id={file} />
+        </MoreMenu>
       </Header>
       <div className="min-h-0 flex-1 overflow-auto px-[6%] py-6" data-kb-source ref={ref}>
         <div className="mx-auto max-w-3xl">
@@ -795,33 +781,6 @@ function Source({ file, loc }: { file: string; loc?: string }) {
                 </Button>
               )}
             </div>
-          )}
-          {confirm && (
-            <p className="my-2 text-xs">
-              {l(
-                "仅从当前库移除。保留原件、其他库、已有主题和草稿。相关主题将标为待更新。",
-                "Keeps originals, other libraries, topics and drafts. Affected topics will be marked outdated."
-              )}
-            </p>
-          )}
-          <Button
-            variant="outline"
-            size="xs"
-            data-kb-remove
-            onClick={async () => {
-              if (!confirm) {
-                setConfirm(true);
-                return;
-              }
-              if (await send({ type: "remove", files: [file] })) show({ kind: "start" });
-            }}
-          >
-            {confirm ? l("确认移除", "Confirm removal") : l("移除来源", "Remove source")}
-          </Button>
-          {confirm && (
-            <Button variant="ghost" size="xs" onClick={() => setConfirm(false)}>
-              {l("取消", "Cancel")}
-            </Button>
           )}
         </div>
       </div>

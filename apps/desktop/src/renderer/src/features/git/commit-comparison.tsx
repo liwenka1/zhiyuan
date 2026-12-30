@@ -1,4 +1,4 @@
-import { useRef, useState, type Ref } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Undo2 } from "lucide-react";
 import type {
@@ -22,6 +22,8 @@ type Props = {
   apply: (action: GitAction) => Promise<boolean>;
   showWorking: () => void;
   cancelRef: Ref<HTMLButtonElement>;
+  requested?: "before" | "after";
+  clearRequest: () => void;
 };
 
 type Notice =
@@ -29,7 +31,18 @@ type Notice =
   | Exclude<GitRestorePreview, { status: "ready" }>
   | { status: "ready"; action: Extract<GitAction, { type: "restore" }>; create: boolean; ordinal?: number };
 
-export function CommitComparison({ hash, file, repo, diff, busy, apply, showWorking, cancelRef }: Props) {
+export function CommitComparison({
+  hash,
+  file,
+  repo,
+  diff,
+  busy,
+  apply,
+  showWorking,
+  cancelRef,
+  requested,
+  clearRequest
+}: Props) {
   const { t } = useTranslation("editor", { keyPrefix: "git" });
   const [notice, setNotice] = useState<Notice>();
   const sequence = useRef(0);
@@ -65,6 +78,13 @@ export function CommitComparison({ hash, file, repo, diff, busy, apply, showWork
       if (sequence.current === id) setNotice({ status: "unavailable" });
     }
   }
+  const previewRequested = useEffectEvent((side: "before" | "after") => {
+    clearRequest();
+    if (diff[side] !== null) void preview({ side });
+  });
+  useEffect(() => {
+    if (requested) previewRequested(requested);
+  }, [requested]);
   const confirm = notice?.status === "ready" ? notice : undefined;
   const message = confirm
     ? confirm.action.chunk

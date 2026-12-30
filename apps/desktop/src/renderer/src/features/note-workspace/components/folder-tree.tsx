@@ -418,7 +418,7 @@ export function FolderTree({
                         <span>{t("contextMenu.rename")}</span>
                       </ContextMenuItem>
                       <ContextMenuSeparator />
-                      <ContextMenuItem onClick={() => onDeleteFolder?.(folder)}>
+                      <ContextMenuItem variant="destructive" onClick={() => onDeleteFolder?.(folder)}>
                         <Trash2 className="h-4 w-4" />
                         <span>{t("contextMenu.deleteFolder")}</span>
                       </ContextMenuItem>

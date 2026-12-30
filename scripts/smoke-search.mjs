@@ -1,4 +1,5 @@
 // Run the production editor against a temporary profile and a virtualized, nested note list.
+import { itemMenus } from "./menu-fixture.mjs";
 import { app } from "electron";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +19,7 @@ const content = "清晨沿河步行。\n".repeat(160) + "深处的文字";
 mkdirSync(folder, { recursive: true });
 // Expanding this folder switches the tree to virtual scrolling.
 for (let n = 0; n < 80; n++) mkdirSync(path.join(workspace, "资料", String(n)), { recursive: true });
-writeFileSync(start, "# 开始阅读");
+writeFileSync(start, "# 开始阅读\n\n" + "继续读到这一行。\n".repeat(140));
 writeFileSync(outside, "深处的文字");
 writeFileSync(target, content);
 // Newer siblings should put the target outside the initially rendered rows.
@@ -36,6 +37,7 @@ app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 
 
 async function exercise(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
   win.setIgnoreMouseEvents(true);
   web.setBackgroundThrottling(false);
   const evaluate = (expression) => web.executeJavaScript(expression);
@@ -94,6 +96,51 @@ async function exercise(win) {
     const selectedName = 'document.querySelector("[data-note-item] button[aria-current=true]")?.textContent';
     await wait(selectedName + '?.includes("start")');
     await delay(450);
+    const editor = 'document.querySelector("[data-active-note] .cm-content").cmTile.root.view';
+    await evaluate(`{window.originalEditor=${editor}; window.originalEditor.dispatch({selection:{anchor:2,head:5}});}`);
+    const scroller = "window.readingPane";
+    await evaluate(`{
+      let pane=window.originalEditor.scrollDOM;
+      while (pane && (pane.scrollHeight<=pane.clientHeight || !/auto|scroll/.test(getComputedStyle(pane).overflowY))) pane=pane.parentElement;
+      window.readingPane=pane;
+    }`);
+    await evaluate(scroller + ".scrollTop = 280");
+    await delay(80);
+    const top = await evaluate(scroller + ".scrollTop");
+    assert.ok(top > 100);
+    const neighbor = await evaluate(`(()=>{
+      const selected=document.querySelector("[data-note-item] button[aria-current=true]").closest("[data-note-item]");
+      const other=selected.previousElementSibling??selected.nextElementSibling;
+      return other.dataset.index;
+    })()`);
+    await menus.open("[data-note-item][data-index='" + neighbor + "'] button");
+    await menus.dismiss();
+    await menus.open("[data-file-name]");
+    await wait('document.querySelector("[role=menu]")?.innerText.includes("重命名")');
+    await menus.dismiss();
+    assert.ok(await evaluate(selectedName + '?.includes("start")'));
+    assert.ok(await evaluate(editor + "===window.originalEditor"));
+    assert.equal(await evaluate(editor + ".state.selection.main.from"), 2);
+    assert.equal(await evaluate(editor + ".state.selection.main.to"), 5);
+    assert.equal(await evaluate(scroller + ".scrollTop"), top);
+    // A context click outside a multiple selection only targets that row, even after Escape.
+    const active = "[data-note-item] button[aria-current=true]";
+    const other = "[data-note-item][data-index='" + neighbor + "'] button";
+    await evaluate(
+      `document.querySelector(${JSON.stringify(other)}).dispatchEvent(new MouseEvent("click",{bubbles:true,metaKey:true}))`
+    );
+    const third = await evaluate(`(()=>{
+      const second=document.querySelector(${JSON.stringify(other)}).closest("[data-note-item]");
+      const third=[second.previousElementSibling,second.nextElementSibling].find(row=>row && !row.querySelector("button[aria-current=true]"));
+      return third.dataset.index;
+    })()`);
+    await menus.open("[data-note-item][data-index='" + third + "'] button");
+    await wait('document.querySelector("[data-menu-copy-path]")');
+    await menus.dismiss();
+    await menus.open(active);
+    await wait('document.querySelector("[role=menu]")?.innerText.includes("删除 2 个文件")');
+    await menus.dismiss();
+    await click("document.querySelector(" + JSON.stringify(active) + ")");
     const arrow = (name) => row(name) + '.parentElement.querySelector("button[aria-label]")';
     const folderRows = 'Array.from(document.querySelectorAll("button[data-folder-id]"))';
     const columns = (name) =>

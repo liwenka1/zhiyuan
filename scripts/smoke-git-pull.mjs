@@ -1,4 +1,5 @@
 // Exercise actual repository operations only in a throwaway workspace and Electron profile.
+import { itemMenus } from "./menu-fixture.mjs";
 import { app } from "electron";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
@@ -67,6 +68,7 @@ const publish = (name, text, subject) => {
 };
 async function test(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
   win.setIgnoreMouseEvents(true);
   win.setSize(1000, 650);
   win.setFocusable(false);
@@ -190,9 +192,14 @@ async function test(win) {
   await click("[data-git-open-conflict]");
   await has("[data-merge-file='" + note + "'][aria-current=true]");
   await click("[data-use-local]:enabled");
-  await click("[data-merge-automatic='" + file + "']");
+  await menus.open("[data-merge-automatic='" + file + "']");
+  await has("[data-merge-file='" + note + "'][aria-current=true]");
+  await menus.choose("[data-menu-diff]");
   await has("[data-merge-review] [aria-busy=false] [data-comparison]");
   assert.ok(await js(find("[data-merge-review] [data-comparison]") + ".textContent.includes('复核')"));
+  await menus.open("[data-merge-file='" + note + "']");
+  await has("[data-merge-automatic='" + file + "'][aria-current=true]");
+  await menus.dismiss();
   await click("[data-merge-file='" + note + "']");
   git("switch", "-qc", "same-commit");
   await has("[data-pull-suspended]");

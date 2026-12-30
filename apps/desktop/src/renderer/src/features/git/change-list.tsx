@@ -1,4 +1,5 @@
-import { useCallback, useMemo, type RefObject } from "react";
+import { ItemMenu } from "@/components/app/item-menu";
+import { useCallback, useMemo, type ReactNode, type RefObject } from "react";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import type { GitFile } from "@shared/git";
@@ -13,6 +14,7 @@ type ListProps = {
   viewport: RefObject<HTMLDivElement | null>;
   loading: boolean;
   select: (row: GitFile) => void;
+  menu: (row: GitFile) => ReactNode;
 };
 
 const headerHeight = 28;
@@ -20,7 +22,7 @@ const groupGap = 12;
 const height = (row: GitFile) => (row.file.includes("/") ? 52 : 36);
 export const changeKey = (row: GitFile) => row.area + ":" + row.file;
 
-function Group({ files, selected, viewport, loading, select, area, top }: ListProps & Section) {
+function Group({ files, selected, viewport, loading, select, menu, area, top }: ListProps & Section) {
   const { t } = useTranslation("editor", { keyPrefix: "git" });
   const heading = area !== "commit";
   const margin = top + (heading ? headerHeight : 0);
@@ -52,21 +54,22 @@ function Group({ files, selected, viewport, loading, select, area, top }: ListPr
     overscan: 8
   });
   const render = (row: GitFile, start?: number) => (
-    <button
-      type="button"
-      key={changeKey(row)}
-      data-version-row
-      data-git-file={row.file}
-      data-change={row.code}
-      disabled={loading}
-      ref={selected === row ? revealChange : undefined}
-      aria-current={selected === row}
-      className={cn(rowClass, heading && "scroll-mt-7", virtual && "absolute inset-x-0")}
-      style={{ height: height(row), top: start }}
-      onClick={() => select(row)}
-    >
-      <ChangeFile file={row.file} code={row.code} />
-    </button>
+    <ItemMenu key={changeKey(row)} items={menu(row)}>
+      <button
+        type="button"
+        data-version-row
+        data-git-file={row.file}
+        data-change={row.code}
+        disabled={loading}
+        ref={selected === row ? revealChange : undefined}
+        aria-current={selected === row}
+        className={cn(rowClass, heading && "scroll-mt-7", virtual && "absolute inset-x-0")}
+        style={{ height: height(row), top: start }}
+        onClick={() => select(row)}
+      >
+        <ChangeFile file={row.file} code={row.code} />
+      </button>
+    </ItemMenu>
   );
   return (
     <section data-git-group={area} style={{ marginBottom: groupGap }}>

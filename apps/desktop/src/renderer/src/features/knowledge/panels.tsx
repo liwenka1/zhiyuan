@@ -1,16 +1,19 @@
+import { ItemMenu } from "@/components/app/item-menu";
+import { LibraryItems } from "./record-menu";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useContext, useState } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, LibraryBig, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import { BookOpen, LibraryBig, LoaderCircle, Plus } from "lucide-react";
 import { WorkspaceSlots } from "@/layouts/workspace-slots";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useKnowledge } from "./navigation";
 import { KnowledgeDetail } from "./detail";
 import { Library, Progress } from "./library";
-import type { Page } from "./context";
+import type { Management } from "./context";
 
 function Libraries() {
-  const { state, all, choose, show, l, busy } = useKnowledge();
+  const { state, all, choose, setManagement, l, busy } = useKnowledge();
   const row =
     "hover:bg-row-hover flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left aria-current:bg-selection aria-current:text-primary";
   return (
@@ -23,7 +26,7 @@ function Libraries() {
           aria-label={l("新建知识库", "New library")}
           title={l("新建知识库", "New library")}
           disabled={busy}
-          onClick={() => show({ kind: "manage", action: "create", id: "" })}
+          onClick={() => setManagement({ action: "create", id: "" })}
         >
           <Plus />
         </IconButton>
@@ -42,99 +45,142 @@ function Libraries() {
         </button>
         <div className="border-divider space-y-1 border-t pt-2">
           {state.libraries.map((lib) => (
-            <button
-              key={lib.id}
-              className={row}
-              title={lib.name}
-              data-kb-library={lib.id}
-              aria-current={(!all && lib.id === state.library) || undefined}
-              disabled={busy}
-              onClick={() => void choose(lib.id)}
-            >
-              <BookOpen className="size-4 shrink-0 @max-[132px]/left:hidden" />
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 text-[13px] leading-5 wrap-anywhere">{lib.name}</span>
-                <span className="text-muted-foreground mt-0.5 block text-xs">
-                  {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
+            <ItemMenu key={lib.id} items={<LibraryItems library={lib} />}>
+              <button
+                className={row}
+                title={lib.name}
+                data-kb-library={lib.id}
+                aria-current={(!all && lib.id === state.library) || undefined}
+                disabled={busy}
+                onClick={() => void choose(lib.id)}
+              >
+                <BookOpen className="size-4 shrink-0 @max-[132px]/left:hidden" />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-[13px] leading-5 wrap-anywhere">{lib.name}</span>
+                  <span className="text-muted-foreground mt-0.5 block text-xs">
+                    {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
+                  </span>
                 </span>
-              </span>
-              {lib.running ? (
-                <LoaderCircle className="text-primary size-3.5 shrink-0 animate-spin" />
-              ) : lib.failed ? (
-                <span className="text-destructive">!</span>
-              ) : lib.drafts > 0 ? (
-                <span className="text-primary text-xs">{lib.drafts}</span>
-              ) : null}
-            </button>
+                {lib.running ? (
+                  <LoaderCircle className="text-primary size-3.5 shrink-0 animate-spin" />
+                ) : lib.failed ? (
+                  <span className="text-destructive">!</span>
+                ) : lib.drafts > 0 ? (
+                  <span className="text-primary text-xs">{lib.drafts}</span>
+                ) : null}
+              </button>
+            </ItemMenu>
           ))}
         </div>
       </div>
     </>
   );
 }
-function Manage({ page }: { page: Extract<Page, { kind: "manage" }> }) {
-  const { state, l, show, manage, busy } = useKnowledge();
+function Manage({ page }: { page: Management }) {
+  const { state, l, setManagement, manage, busy, error } = useKnowledge();
   const current = state.libraries.find((lib) => lib.id === page.id);
   const [name, setName] = useState(current?.name ?? "");
-  const remove = page.action === "delete";
+  const unlink = "file" in page;
+  const remove = page.action === "delete" || unlink;
   const duplicate = state.libraries.some(
     (lib) => lib.id !== page.id && lib.name.normalize().toLowerCase() === name.trim().normalize().toLowerCase()
   );
-  const ok = !busy && (remove ? !!current : !!name.trim() && !duplicate);
-  const cancel = () => show({ kind: "start" });
+  const ok =
+    !busy &&
+    (unlink
+      ? !!current && page.id === state.library
+      : page.action === "delete"
+        ? !!current && !current.running && state.libraries.length > 1
+        : !!name.trim() && !duplicate && (page.action === "create" || !!current));
+  const cancel = () => {
+    if (!busy) setManagement(undefined);
+  };
   return (
-    <form
-      className="mx-auto w-full max-w-xl space-y-4 p-8"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ok) void manage(page.action, page.id, name);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") cancel();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) cancel();
       }}
     >
-      <h1 className="text-lg font-semibold wrap-anywhere">
-        {remove
-          ? l("删除知识库", "Delete library") + " · " + current?.name
-          : current
-            ? l("重命名知识库", "Rename library")
-            : l("新建知识库", "New library")}
-      </h1>
-      {remove ? (
-        <p className="text-muted-foreground text-sm leading-6">
-          {l(
-            "将清除此库的资料关联和待审草稿，并终止对此库的授权。保留原件、已生成的 Markdown 文件、历史记录和其他知识库。",
-            "Remove this library’s memberships, access and drafts. Keep originals, published files, history and other libraries."
+      <DialogContent showCloseButton={false}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ok) void manage(page, name);
+          }}
+        >
+          <DialogTitle className="text-lg font-semibold wrap-anywhere">
+            {unlink
+              ? (page.action === "remove" ? l("移除来源", "Remove source") : l("移出知识库", "Unlist topic")) +
+                " · " +
+                current?.name
+              : remove
+                ? l("删除知识库", "Delete library") + " · " + current?.name
+                : current
+                  ? l("重命名知识库", "Rename library")
+                  : l("新建知识库", "New library")}
+          </DialogTitle>
+          {unlink ? (
+            <>
+              <p className="text-sm wrap-anywhere">{page.file}</p>
+              <p className="text-muted-foreground text-sm">
+                {page.action === "remove"
+                  ? l(
+                      "保留原件、其他库、已有主题和草稿。相关主题将标为待更新。",
+                      "Keep originals, other libraries, topics and drafts. Affected topics will be marked outdated."
+                    )
+                  : l("仅从此库移出主题，保留原文件。", "Remove the topic from this library only. Keep its file.")}
+              </p>
+            </>
+          ) : remove ? (
+            <p className="text-muted-foreground text-sm leading-6">
+              {l(
+                "将清除此库的资料关联和待审草稿，并终止对此库的授权。保留原件、已生成的 Markdown 文件、历史记录和其他知识库。",
+                "Remove this library’s memberships, access and drafts. Keep originals, published files, history and other libraries."
+              )}
+            </p>
+          ) : (
+            <>
+              <input
+                data-kb-name
+                autoFocus
+                className="bg-background border-divider focus:border-primary h-9 w-full rounded-md border px-3 outline-none"
+                value={name}
+                maxLength={64}
+                placeholder={l("知识库名称", "Library name")}
+                aria-label={l("知识库名称", "Library name")}
+                onChange={(e) => setName(e.target.value)}
+              />
+              {duplicate && (
+                <p role="alert" className="text-destructive text-xs">
+                  {l("名称已被使用", "Name already in use")}
+                </p>
+              )}
+            </>
           )}
-        </p>
-      ) : (
-        <>
-          <input
-            data-kb-name
-            autoFocus
-            className="bg-background border-divider focus:border-primary h-9 w-full rounded-md border px-3 outline-none"
-            value={name}
-            maxLength={64}
-            placeholder={l("知识库名称", "Library name")}
-            aria-label={l("知识库名称", "Library name")}
-            onChange={(e) => setName(e.target.value)}
-          />
-          {duplicate && (
-            <p role="alert" className="text-destructive text-xs">
-              {l("名称已被使用", "Name already in use")}
+          {error && (
+            <p role="alert" className="text-destructive text-xs wrap-anywhere">
+              {error}
             </p>
           )}
-        </>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" size="sm" variant="ghost" onClick={cancel}>
-          {l("取消", "Cancel")}
-        </Button>
-        <Button type="submit" size="sm" disabled={!ok} data-kb-confirm variant={remove ? "destructive" : "default"}>
-          {remove ? l("确认删除", "Delete") : current ? l("保存", "Save") : l("创建", "Create")}
-        </Button>
-      </div>
-    </form>
+          <div className="flex justify-end gap-2">
+            <Button type="button" disabled={busy} size="sm" variant="ghost" onClick={cancel}>
+              {l("取消", "Cancel")}
+            </Button>
+            <Button type="submit" size="sm" disabled={!ok} data-kb-confirm variant={remove ? "destructive" : "default"}>
+              {unlink
+                ? l("确认移除", "Remove")
+                : remove
+                  ? l("确认删除", "Delete")
+                  : current
+                    ? l("保存", "Save")
+                    : l("创建", "Create")}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -157,25 +203,26 @@ function Directory({ files }: { files?: string[] }) {
               )}
         </p>
         {state.libraries.map((lib) => (
-          <button
-            type="button"
-            key={lib.id}
-            disabled={busy}
-            data-kb-target={lib.id}
-            className="hover:bg-row-hover border-divider flex w-full cursor-pointer flex-wrap items-center gap-3 border-t px-1 py-4 text-left"
-            onClick={() =>
-              files?.length
-                ? pick(files, undefined, lib.id)
-                : void choose(lib.id, files ? { kind: "pick" } : { kind: "start" })
-            }
-          >
-            <BookOpen className="text-muted-foreground size-4" />
-            <span className="min-w-0 flex-1 font-medium wrap-anywhere">{lib.name}</span>
-            <span className="text-muted-foreground text-xs">
-              {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
-              {lib.drafts > 0 && " · " + lib.drafts + l(" 待审", " pending")}
-            </span>
-          </button>
+          <ItemMenu key={lib.id} items={<LibraryItems library={lib} />}>
+            <button
+              type="button"
+              disabled={busy}
+              data-kb-target={lib.id}
+              className="hover:bg-row-hover border-divider flex w-full cursor-pointer flex-wrap items-center gap-3 border-t px-1 py-4 text-left"
+              onClick={() =>
+                files?.length
+                  ? pick(files, undefined, lib.id)
+                  : void choose(lib.id, files ? { kind: "pick" } : { kind: "start" })
+              }
+            >
+              <BookOpen className="text-muted-foreground size-4" />
+              <span className="min-w-0 flex-1 font-medium wrap-anywhere">{lib.name}</span>
+              <span className="text-muted-foreground text-xs">
+                {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
+                {lib.drafts > 0 && " · " + lib.drafts + l(" 待审", " pending")}
+              </span>
+            </button>
+          </ItemMenu>
         ))}
       </div>
     </div>
@@ -183,23 +230,17 @@ function Directory({ files }: { files?: string[] }) {
 }
 
 function Detail() {
-  const { page, library, state, all, l, show, choose, busy } = useKnowledge();
-  if (page.kind === "manage" || page.kind === "target" || (all && page.kind === "start") || !library)
+  const { page, library, state, all, l, choose } = useKnowledge();
+  if (page.kind === "target" || (all && page.kind === "start") || !library)
     return (
       <>
         <Progress />
-        {page.kind === "manage" ? (
-          <Manage key={page.action + page.id} page={page} />
-        ) : page.kind === "target" ? (
-          <Directory files={page.files} />
-        ) : state.libraries.length ? (
-          <Directory />
-        ) : null}
+        {page.kind === "target" ? <Directory files={page.files} /> : state.libraries.length ? <Directory /> : null}
       </>
     );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {all ? (
+      {all && (
         <button
           data-kb-owner
           className="text-primary hover:bg-row-hover shrink-0 cursor-pointer truncate px-4 py-2 text-left text-xs"
@@ -207,31 +248,6 @@ function Detail() {
         >
           {l("进入知识库", "Open library")} · {library.name} →
         </button>
-      ) : (
-        page.kind === "start" && (
-          <div className="flex shrink-0 items-center justify-end gap-1 px-3 pt-3">
-            <IconButton
-              data-kb-rename
-              aria-label={l("重命名", "Rename")}
-              title={l("重命名", "Rename")}
-              disabled={busy}
-              onClick={() => show({ kind: "manage", action: "rename", id: library.id })}
-            >
-              <Pencil />
-            </IconButton>
-            {state.libraries.length > 1 && (
-              <IconButton
-                data-kb-delete
-                title={l("删除知识库", "Delete library")}
-                aria-label={l("删除知识库", "Delete library")}
-                disabled={busy}
-                onClick={() => show({ kind: "manage", action: "delete", id: library.id })}
-              >
-                <Trash2 />
-              </IconButton>
-            )}
-          </div>
-        )
       )}
       <div key={library.id} className="relative min-h-0 flex-1">
         <KnowledgeDetail />
@@ -240,11 +256,12 @@ function Detail() {
   );
 }
 export function KnowledgePanels() {
-  const { active, state } = useKnowledge();
+  const { active, state, management } = useKnowledge();
   const slots = useContext(WorkspaceSlots);
   if (!slots?.left || !slots.middle || !slots.detail || (!active && !state.library)) return null;
   return (
     <>
+      {active && management && <Manage page={management} />}
       {createPortal(
         <div className={active ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Libraries />

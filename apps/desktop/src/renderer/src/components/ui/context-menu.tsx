@@ -1,11 +1,37 @@
 import * as React from "react";
+import type { Menu } from "@base-ui/react/menu";
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 
 import { cn } from "@/lib/utils";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 
-function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
+// There is a frame between mounting a menu and moving focus into its portal.
+// Escape in that frame belongs to the menu, even if a search input still has focus.
+export function useMenuDismissal() {
+  const actionsRef = React.useRef<Menu.Root.Actions>(null);
+  const [open, onOpenChange] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      actionsRef.current?.close();
+    }
+    window.addEventListener("keydown", dismiss, true);
+    return () => window.removeEventListener("keydown", dismiss, true);
+  }, [open]);
+  return { actionsRef, onOpenChange };
+}
+
+function ContextMenu({ children }: Pick<ContextMenuPrimitive.Root.Props, "children">) {
+  const dismissal = useMenuDismissal();
+  return (
+    <ContextMenuPrimitive.Root data-slot="context-menu" {...dismissal}>
+      {children}
+    </ContextMenuPrimitive.Root>
+  );
 }
 
 function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
@@ -23,7 +49,29 @@ function ContextMenuTrigger({
     return (
       <ContextMenuPrimitive.Trigger
         data-slot="context-menu-trigger"
-        className={cn("select-none", className)}
+        className={cn(
+          "data-[popup-open]:ring-primary/40 select-none data-[popup-open]:ring-1 data-[popup-open]:ring-inset",
+          className
+        )}
+        onMouseDown={(event) => {
+          if (event.button === 2) event.preventDefault();
+        }}
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || !(event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)))
+            return;
+          event.preventDefault();
+          const target = event.currentTarget;
+          const box = target.getBoundingClientRect();
+          target.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              button: 2,
+              clientX: box.left + 12,
+              clientY: box.bottom - 4
+            })
+          );
+        }}
         render={children}
         {...props}
       />

@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AccessDetails, ReviewSession } from "@shared/collaboration";
 
-export function GrantDetails({ session }: { session: ReviewSession }) {
+export function GrantDetails({ session, ref }: { session: ReviewSession; ref: Ref<HTMLDetailsElement> }) {
   const { t, i18n } = useTranslation("editor", { keyPrefix: "collaboration" });
   const [items, setItems] = useState<AccessDetails | null>();
   const [limit, setLimit] = useState(50);
@@ -19,6 +19,7 @@ export function GrantDetails({ session }: { session: ReviewSession }) {
   ].filter(Boolean);
   return (
     <details
+      ref={ref}
       className="group text-muted-foreground border-divider shrink-0 border-t px-2 py-1 text-xs"
       onToggle={(e) => {
         if (!e.currentTarget.open) return;

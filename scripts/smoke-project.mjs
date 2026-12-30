@@ -1,5 +1,6 @@
 // Offline integration test. The CLI, local MCP transport, app server and desktop
 // are real. Only the Responses stream and the final OS URL launch are simulated.
+import { itemMenus } from "./menu-fixture.mjs";
 import { app, clipboard, shell } from "electron";
 import { mkdtempSync, realpathSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -103,6 +104,7 @@ const check = async (fn, label) => {
 };
 async function exercise(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
   web.setBackgroundThrottling(false);
   const js = (expr) => web.executeJavaScript(expr);
   const el = (s) => "document.querySelector(" + JSON.stringify(s) + ")";
@@ -231,8 +233,9 @@ async function exercise(win) {
   await turn("检查一下本地样例文件。", [patch("*** Update File: private.ts\n@@\n-local\n+unrelated")]);
   const after = await history();
   assert.equal(after.length, 2);
-  await click("[data-history-task]");
-  await click("[data-turn-conversation]");
+  await has("[data-history-task]");
+  await menus.open("[data-history-task]");
+  await menus.choose("[data-menu-chat]");
   await has("[data-chat-status=available]");
   const text = await js(el("[data-chat-messages]") + ".textContent");
   assert.ok(
@@ -269,6 +272,14 @@ async function exercise(win) {
     async () => await js("document.querySelectorAll('[data-snapshot-row]').length===2"),
     "two local snapshots"
   );
+  await has("[data-chat-messages]");
+  const previousSnapshot = await js(el("[data-snapshot-row][aria-current=true]") + ".innerText");
+  await menus.open("[data-snapshot-row][aria-current=false]");
+  await menus.choose("[data-menu-star]");
+  assert.equal(await js(el("[data-snapshot-row][aria-current=true]") + ".innerText"), previousSnapshot);
+  await menus.open("[data-snapshot-row][aria-current=false]");
+  await menus.dismiss();
+  await has("[data-chat-tab=true][aria-pressed=true]");
   await click("[data-chat-tab=false]");
   await click("[data-history-task]");
   const revisionId = updated.find((r) => r.file === "main.ts").id;
@@ -276,7 +287,8 @@ async function exercise(win) {
   await has("[data-history-detail='" + revisionId + "'] [data-restore-before]");
   await js('window.api.theme.set("light")');
   await shot("project-diff");
-  await click("[data-restore-before]");
+  await menus.open("[data-revision][aria-current=true]");
+  await menus.choose("[data-menu-revision=before]");
   await click("[data-confirm-restore]");
   await check(() => readFileSync(file, "utf8") === "const mode = 2;\n", "restore in worktree");
   assert.equal(git("rev-parse", "HEAD"), head);
@@ -289,7 +301,8 @@ async function exercise(win) {
   assert.notEqual(opened, thread.id);
   await call("thread/delete", { threadId: opened });
   await call("thread/delete", { threadId: thread.id });
-  await click("[data-chat-refresh]");
+  await click("[data-chat-view] [data-item-more]");
+  await menus.choose("[data-chat-refresh]");
   await has("[data-chat-status=unknown]");
   await click("[data-chat-snapshot]");
   await has("[data-chat-confirm]");
@@ -312,7 +325,8 @@ async function exercise(win) {
     "No subsequent turn or task key included"
   );
   console.log("Verified snapshot context in a separate client after deleting the source");
-  await click("[data-chat-forget]");
+  await click("[data-chat-view] [data-item-more]");
+  await menus.choose("[data-chat-forget]");
   await click("[data-chat-confirm]");
   await has("[data-chat-status=unknown]");
   await check(() => js("!" + el("[data-chat-snapshot]")), "deletion of local text");

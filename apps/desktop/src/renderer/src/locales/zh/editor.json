@@ -1,4 +1,18 @@
 {
+  "itemMenu": {
+    "copyTask": "复制任务说明",
+    "open": "打开文件",
+    "diff": "查看差异",
+    "hash": "复制提交 ID",
+    "message": "复制提交说明",
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "more": "更多操作",
+    "sources": "查看来源",
+    "access": "管理授权",
+    "viewChat": "查看对话",
+    "details": "查看详情"
+  },
   "appName": "纸鸢",
   "record": {
     "expand": "展开完整说明",

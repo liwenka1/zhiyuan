@@ -1,3 +1,5 @@
+import { ItemMenu } from "@/components/app/item-menu";
+import { CommitItems, GitFileItems } from "./row-menu";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -18,7 +20,15 @@ import {
   Plus,
   RefreshCw
 } from "lucide-react";
-import type { GitAction, GitCommitDetails, GitFile, GitPushRequest, GitState, GitSync } from "@shared/git";
+import type {
+  GitComparison,
+  GitAction,
+  GitCommitDetails,
+  GitFile,
+  GitPushRequest,
+  GitState,
+  GitSync
+} from "@shared/git";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
@@ -115,6 +125,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   const cancelRestore = useRef<HTMLButtonElement>(null);
   const scrollPosition = useRef(0);
   const [key, setKey] = useState("");
+  const [restoreRequest, setRestoreRequest] = useState<{ row: GitFile; side: "before" | "after" }>();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -272,6 +283,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
     const escape = (e: KeyboardEvent) => {
       if (
         e.key !== "Escape" ||
+        (e.target instanceof Element && !!e.target.closest("[data-slot=context-menu-content]")) ||
         e.isComposing ||
         e.defaultPrevented ||
         loading ||
@@ -317,7 +329,23 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       setLoadingMore(false);
     }
   }
+  function selectFile(row: GitFile, side?: "before" | "after") {
+    setRestoreRequest(side ? { row, side } : undefined);
+    setKey(keyOf(row));
+    setError("");
+  }
+  function stageFile(row: GitFile, comparison: GitComparison) {
+    if (!repo || busy || git.pending || repo.merging || row.code === "U" || row.area === "commit") return;
+    void apply({
+      type: row.area === "staged" ? "unstage" : "stage",
+      file: row.file,
+      worktreeKey: comparison.worktreeKey,
+      head: repo.head,
+      stagedKey: repo.stagedKey
+    });
+  }
   function choose(next: string | null) {
+    setRestoreRequest(undefined);
     pull.setReview(false);
     if (hash === next) return;
     setHash(next);
@@ -354,7 +382,11 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
         if (historyList.current) historyList.current.scrollTop = 0;
       }
       if (action.type === "stage" || action.type === "unstage")
-        setKey((action.type === "stage" ? "staged:" : "working:") + action.file);
+        setKey(
+          selected && keyOf(selected) !== (action.type === "stage" ? "working:" : "staged:") + action.file
+            ? keyOf(selected)
+            : (action.type === "stage" ? "staged:" : "working:") + action.file
+        );
       await refresh(action.type === "commit");
       git.refresh();
       return true;
@@ -524,32 +556,33 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 @max-[124px]/left:px-1"
       >
         {repo.commits.map((c) => (
-          <button
-            type="button"
-            className={rowClass}
-            data-version-row
-            data-git-commit={c.hash}
-            disabled={loading}
-            aria-current={!reviewing && c.hash === hash}
-            key={c.hash}
-            onClick={() => choose(c.hash)}
-          >
-            <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 font-medium wrap-anywhere" dir="auto">
-                {c.subject || c.hash.slice(0, 8)}
-              </span>
-              <span
-                title={c.author}
-                className="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs @max-[124px]/left:gap-1"
-              >
-                <span className={cn("truncate", outgoing && "@max-[124px]/left:sr-only")}>{c.author}</span>
-                <span className="shrink-0">
-                  {new Date(c.time).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
+          <ItemMenu key={c.hash} items={<CommitItems hash={c.hash} select={() => choose(c.hash)} />}>
+            <button
+              type="button"
+              className={rowClass}
+              data-version-row
+              data-git-commit={c.hash}
+              disabled={loading}
+              aria-current={!reviewing && c.hash === hash}
+              onClick={() => choose(c.hash)}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 font-medium wrap-anywhere" dir="auto">
+                  {c.subject || c.hash.slice(0, 8)}
                 </span>
-                {outgoing && <CommitPushStatus pending={outgoing.has(c.hash)} />}
+                <span
+                  title={c.author}
+                  className="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs @max-[124px]/left:gap-1"
+                >
+                  <span className={cn("truncate", outgoing && "@max-[124px]/left:sr-only")}>{c.author}</span>
+                  <span className="shrink-0">
+                    {new Date(c.time).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
+                  </span>
+                  {outgoing && <CommitPushStatus pending={outgoing.has(c.hash)} />}
+                </span>
               </span>
-            </span>
-          </button>
+            </button>
+          </ItemMenu>
         ))}
         {!repo.commits.length && <p className={emptyClass}>{t("noHistory")}</p>}
         {repo.more && (
@@ -651,7 +684,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
       fileListRef={fileList}
       files={
         reviewing ? (
-          <MergeFiles selected={mergeFile} select={pull.select} />
+          <MergeFiles selected={mergeFile} select={pull.select} onOpened={onBack} />
         ) : (
           repo && (
             <RetainedContent pending={waitingForEntry}>
@@ -660,10 +693,21 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
                 selected={selected}
                 viewport={fileList}
                 loading={loading}
-                select={(row) => {
-                  setKey(keyOf(row));
-                  setError("");
-                }}
+                select={selectFile}
+                menu={(row) => (
+                  <GitFileItems
+                    row={row}
+                    hash={hash}
+                    status={git.status}
+                    selected={row === selected}
+                    current={view}
+                    disabled={busy || !!git.pending || repo.merging}
+                    blocked={repo.blocked}
+                    select={(side) => selectFile(row, side)}
+                    stage={(diff) => stageFile(row, diff)}
+                    onOpened={onBack}
+                  />
+                )}
               />
             </RetainedContent>
           )
@@ -728,15 +772,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
                     variant="outline"
                     disabled={busy || !view || !!git.pending || repo.merging}
                     data-git-stage={selected.area}
-                    onClick={() =>
-                      void apply({
-                        type: selected.area === "staged" ? "unstage" : "stage",
-                        file: selected.file,
-                        worktreeKey: view?.worktreeKey,
-                        head: repo.head,
-                        stagedKey: repo.stagedKey
-                      })
-                    }
+                    onClick={() => view && stageFile(selected, view)}
                   >
                     {selected.area === "staged" ? <Minus /> : <Plus />}
                     {t(selected.area === "staged" ? "unstage" : "stage")}
@@ -772,6 +808,8 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
                   busy={busy || !!git.pending || repo.merging || repo.blocked}
                   apply={apply}
                   cancelRef={cancelRestore}
+                  requested={restoreRequest?.row === selected ? restoreRequest.side : undefined}
+                  clearRequest={() => setRestoreRequest(undefined)}
                   showWorking={() => {
                     choose(null);
                     setKey("working:" + selected.file);
@@ -779,7 +817,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
                 />
               ) : view?.kind === "text" ? (
                 <Comparison
-                  key={(hash ?? "") + keyOf(selected) + repo.stagedKey + (view.worktreeKey ?? "")}
+                  key={(hash ?? "") + keyOf(selected) + (view.worktreeKey ?? "")}
                   before={view.before}
                   after={view.after}
                   left={left}

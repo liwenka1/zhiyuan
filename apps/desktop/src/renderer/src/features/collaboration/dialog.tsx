@@ -111,7 +111,9 @@ export function CollaborationDialog({
     const id = session.groupId;
     setEdits((prev) => ({ ...prev, [id]: update(prev[id] ?? {}) }));
   }
-  function focusTask(id: string) {
+  const [accessTask, setAccessTask] = useState<string>();
+  function focusTask(id: string, access = false) {
+    setAccessTask(access ? id : undefined);
     setCurrent(id);
     setItemId(0);
     setStopping(false);
@@ -422,6 +424,8 @@ export function CollaborationDialog({
         description={session?.goal ?? ""}
         sessions={sessions}
         switchSession={focusTask}
+        accessTask={accessTask}
+        clearAccess={() => setAccessTask(undefined)}
         requests={requests}
         approve={(req) => compose(undefined, req)}
         deny={(req) => void deny(req)}

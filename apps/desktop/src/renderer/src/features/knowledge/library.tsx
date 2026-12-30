@@ -1,3 +1,5 @@
+import { ItemMenu, MoreMenu } from "@/components/app/item-menu";
+import { RecordItems, LibraryItems } from "./record-menu";
 import { useKnowledge } from "./navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -95,42 +97,44 @@ function RecordRow({
   const selected = type === page.kind && (page.kind === "draft" ? id === page.id : "file" in page && page.file === id);
   return (
     <div>
-      <button
-        type="button"
-        data-kb-row={type}
-        data-id={id}
-        title={[id, libs.map((lib) => lib.name).join(" · "), detail].join("\n")}
-        aria-current={selected || undefined}
-        onClick={() => select(owners?.includes(state.library) ? state.library : libs[0]?.id)}
-        className={cn(
-          "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-2.5 text-left",
-          selected ? "bg-selection" : "hover:bg-row-hover"
-        )}
-      >
-        {type === "source" ? (
-          <span className="mt-0.5 shrink-0">
-            <WorkspaceFileIcon id={id} />
-          </span>
-        ) : type === "draft" ? (
-          <ListChecks className="text-primary mt-0.5 size-4 shrink-0" />
-        ) : (
-          <BookOpen className="text-muted-foreground mt-0.5 size-4 shrink-0" />
-        )}
-        <span className="min-w-0 flex-1">
-          {all && libs.length === 1 && (
-            <span className="text-primary mb-0.5 block truncate text-xs">{libs[0].name}</span>
+      <ItemMenu items={<RecordItems type={type} id={id} owners={owners} select={select} />}>
+        <button
+          type="button"
+          data-kb-row={type}
+          data-id={id}
+          title={[id, libs.map((lib) => lib.name).join(" · "), detail].join("\n")}
+          aria-current={selected || undefined}
+          onClick={() => select(owners?.includes(state.library) ? state.library : libs[0]?.id)}
+          className={cn(
+            "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-2.5 text-left",
+            selected ? "bg-selection" : "hover:bg-row-hover"
           )}
-          <span className="line-clamp-2 text-sm leading-5 wrap-anywhere">{label}</span>
-          <span
-            className={cn(
-              "mt-1 line-clamp-2 text-xs leading-4 wrap-anywhere",
-              warn ? "text-destructive" : "text-muted-foreground"
+        >
+          {type === "source" ? (
+            <span className="mt-0.5 shrink-0">
+              <WorkspaceFileIcon id={id} />
+            </span>
+          ) : type === "draft" ? (
+            <ListChecks className="text-primary mt-0.5 size-4 shrink-0" />
+          ) : (
+            <BookOpen className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+          )}
+          <span className="min-w-0 flex-1">
+            {all && libs.length === 1 && (
+              <span className="text-primary mb-0.5 block truncate text-xs">{libs[0].name}</span>
             )}
-          >
-            {detail}
+            <span className="line-clamp-2 text-sm leading-5 wrap-anywhere">{label}</span>
+            <span
+              className={cn(
+                "mt-1 line-clamp-2 text-xs leading-4 wrap-anywhere",
+                warn ? "text-destructive" : "text-muted-foreground"
+              )}
+            >
+              {detail}
+            </span>
           </span>
-        </span>
-      </button>
+        </button>
+      </ItemMenu>
       {all && libs.length > 1 && (
         <div className="mb-2 flex flex-wrap gap-1 pl-8">
           {libs.map((lib) => (
@@ -329,14 +333,16 @@ export function Library() {
         >
           {all ? l("全部知识库", "All libraries") : library?.name}
         </button>
-        <IconButton
-          aria-label={l("检查更新", "Check for changes")}
-          title={l("检查更新", "Check for changes")}
-          data-kb-refresh
-          onClick={() => void send({ type: "list" })}
-        >
-          <RefreshCw />
-        </IconButton>
+        {all && (
+          <IconButton
+            aria-label={l("检查更新", "Check for changes")}
+            title={l("检查更新", "Check for changes")}
+            data-kb-refresh
+            onClick={() => void send({ type: "list" })}
+          >
+            <RefreshCw />
+          </IconButton>
+        )}
         {!all && (
           <IconButton
             aria-label={l("添加来源", "Add sources")}
@@ -346,6 +352,11 @@ export function Library() {
           >
             <BookPlus />
           </IconButton>
+        )}
+        {!all && library && (
+          <MoreMenu label={l("知识库操作", "Library actions")}>
+            <LibraryItems library={library} toolbar />
+          </MoreMenu>
         )}
       </header>
       <div className="bg-muted/60 text-muted-foreground focus-within:ring-ring mx-3 flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 focus-within:ring-1">

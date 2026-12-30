@@ -1,4 +1,5 @@
 // Use an isolated profile, project and interactive shell. Never send input to an existing session.
+import { itemMenus } from "./menu-fixture.mjs";
 import { app } from "electron";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -37,6 +38,7 @@ app.on("quit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 
 
 async function test(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
   web.setBackgroundThrottling(false);
   win.setSize(1000, 600);
   web.debugger.attach("1.3");
@@ -109,6 +111,10 @@ async function test(win) {
   await run(windows ? "echo dir=%CD%" : "printf 'dir=%s\\n' \"$PWD\"");
   await wait("window.ptyOutput.includes(" + JSON.stringify("dir=" + workspace) + ")");
   await js("window.firstShell=document.activeElement");
+  await menus.open("[data-terminal-name]");
+  assert.ok(await js("!!" + q("[data-terminal-rename]") + " && !" + q("[data-terminal-close]")));
+  await menus.dismiss();
+  await js("window.firstShell.focus()");
   const initialHeight = await js(term + ".clientHeight");
   const drag = async (dy) => {
     const { x, y } = await js(
@@ -231,7 +237,8 @@ async function test(win) {
   await shot("git");
   assert.equal(await js("document.querySelectorAll('#workspace-terminal button button').length"), 0);
   const second = "[data-terminal-tab]:last-child ";
-  await click(second + "[data-terminal-rename]");
+  await menus.open(second + " .terminal-panel__list-item");
+  await menus.choose("[data-terminal-rename]");
   await wait("document.activeElement?.matches('[role=dialog] input')");
   await js("document.activeElement.select()");
   const name = "测试环境运行检查与构建".repeat(4);
@@ -245,7 +252,9 @@ async function test(win) {
   assert.deepEqual(overflowing, []);
   await click(".terminal-panel__list-item");
   await wait("document.activeElement===window.firstShell");
-  await click(second + "[data-terminal-close]");
+  await menus.open(second + " .terminal-panel__list-item");
+  assert.ok(await js(q("[data-terminal-name]") + ".textContent !== " + JSON.stringify(name)));
+  await menus.choose("[data-terminal-close]");
   await wait("!" + q("[data-terminal-tab]"));
   assert.ok(
     await js(

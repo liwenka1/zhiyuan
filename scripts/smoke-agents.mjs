@@ -1,5 +1,6 @@
 // Exercise parallel connections using a temporary desktop profile. Live turns
 // use the logged-in CLI only when explicitly enabled, with synthetic data only.
+import { itemMenus } from "./menu-fixture.mjs";
 import { app, clipboard } from "electron";
 import { seedConnection } from "./connection-fixture.mjs";
 import { gzipSync } from "node:zlib";
@@ -140,6 +141,7 @@ async function wait(test, label, timeout = 12000) {
 }
 async function exercise(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
   web.setBackgroundThrottling(false);
   const js = (code) => web.executeJavaScript(code);
   const query = (s) => "document.querySelector(" + JSON.stringify(s) + ")";
@@ -364,8 +366,10 @@ async function exercise(win) {
   const rights = () => js(query("[data-grant-body]") + ".innerText");
   await wait(async () => (await rights()).includes("beta.md"), "beta grant");
   assert.ok(!(await rights()).includes("alpha.md"));
-  await choose("[data-session-row]", "First", ".click()");
-  await click("[data-access-details]");
+  await menus.open("[data-session-row][aria-current=false]");
+  assert.ok((await rights()).includes("beta.md"));
+  await menus.choose("[data-menu-access]");
+  await has("details[open] [data-access-details]");
   await wait(async () => (await rights()).includes("sample.pdf"), "alpha grant");
   assert.ok(!(await rights()).includes("beta.md"));
   await click("[data-access-details]");

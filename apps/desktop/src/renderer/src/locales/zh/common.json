@@ -50,7 +50,7 @@
     "new": "新建终端",
     "hide": "收起终端",
     "rename": "重命名终端",
-    "renameSession": "重命名{{name}}",
+    "close": "关闭终端",
     "closeSession": "关闭{{name}}",
     "namePlaceholder": "终端名称"
   },

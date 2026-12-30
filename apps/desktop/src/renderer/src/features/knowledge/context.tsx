@@ -8,9 +8,11 @@ import { knowledgeSource, type KnowledgeAction, type KnowledgeView } from "@shar
 
 type Tab = "topics" | "sources" | "care";
 type FormPage = { kind: "form"; question: boolean; files: string[]; update?: string; prompt?: string; split?: boolean };
+export type Management =
+  | { action: "create" | "rename" | "delete"; id: string }
+  | { action: "remove" | "forget"; id: string; file: string };
 export type Page =
   | { kind: "start" }
-  | { kind: "manage"; action: "create" | "rename" | "delete"; id: string }
   | { kind: "target"; files: string[] }
   | { kind: "pick"; resume?: FormPage }
   | { kind: "draft"; id: string }
@@ -32,6 +34,7 @@ function useModel(root: string, open: (file: string) => boolean | void, active: 
   const [indexing, setIndexing] = useState(false);
   const activeReads = useRef(0);
   const [page, setPage] = useState<Page>({ kind: "start" });
+  const [management, setManagement] = useState<Management>();
   const [tab, setTab] = useState<Tab>("topics");
   const [query, setQuery] = useState("");
   const request = useRef(0);
@@ -97,6 +100,12 @@ function useModel(root: string, open: (file: string) => boolean | void, active: 
       if (appliedFile)
         await useNoteStore.getState().handleFileAddedEvent(appliedFile, joinWorkspacePath(root, appliedFile));
       if (id === request.current) {
+        // A management action on a different row returns that library's view.
+        // Refresh the directory without adopting its selection, query or page.
+        if ((action.type === "rename" || action.type === "delete") && selected.current !== library) {
+          setState((current) => ({ ...current, libraries: result.value.libraries }));
+          return result.value;
+        }
         if (selected.current && selected.current !== result.value.library) {
           setPage({ kind: "start" });
           setOrigin(undefined);
@@ -160,12 +169,31 @@ function useModel(root: string, open: (file: string) => boolean | void, active: 
     }
     show(value.library === id ? next : { kind: "start" });
   }
-  async function manage(action: "create" | "rename" | "delete", library: string, name: string) {
-    const value = await send(action === "delete" ? { type: "delete" } : { type: action, name }, undefined, library);
-    if (value) {
+  async function manage(target: Management, name: string) {
+    const { action, id } = target;
+    if ("file" in target && id !== state.library) return;
+    const command: KnowledgeAction =
+      "file" in target
+        ? target.action === "remove"
+          ? { type: "remove", files: [target.file] }
+          : { type: "forget", file: target.file }
+        : target.action === "delete"
+          ? { type: "delete" }
+          : { type: target.action, name };
+    const value = await send(command, undefined, id);
+    if (!value) return;
+    setManagement(undefined);
+    if (action === "create" || (action === "delete" && id === state.library)) {
       setAll(false);
       setTab("topics");
       setQuery("");
+      show({ kind: "start" });
+    } else if (
+      "file" in target &&
+      "file" in page &&
+      page.file === target.file &&
+      page.kind === (action === "remove" ? "source" : "topic")
+    ) {
       show({ kind: "start" });
     }
   }
@@ -203,6 +231,8 @@ function useModel(root: string, open: (file: string) => boolean | void, active: 
     all,
     choose,
     manage,
+    management,
+    setManagement,
     addFromFiles,
     library: state.libraries.find((lib) => lib.id === state.library),
     page,

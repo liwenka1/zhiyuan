@@ -1,6 +1,7 @@
 // Temporary desktop profile and generated sources only. Set ZHIYUAN_LIVE_TEST=1
 // to exercise the user's installed Codex with disposable threads.
 import { seedConnection } from "./connection-fixture.mjs";
+import { itemMenus } from "./menu-fixture.mjs";
 import { app, clipboard } from "electron";
 import { createInterface } from "node:readline";
 import { renameSync } from "node:fs";
@@ -189,6 +190,7 @@ async function verifyClient(task, name, expected, forbidden) {
 
 async function exercise(win) {
   const web = win.webContents;
+  const menus = itemMenus(web);
   web.setBackgroundThrottling(false);
   const js = (code) => web.executeJavaScript(code);
   const q = (s) => "document.querySelector(" + JSON.stringify(s) + ")";
@@ -293,6 +295,10 @@ async function exercise(win) {
   await key("[data-kb-search]", "signatures");
   await click('[data-kb-row="source"]');
   await has("[data-kb-source]");
+  await menus.open("[data-kb-row=source]");
+  await has("[data-kb-remove]");
+  await menus.dismiss();
+  await has("[data-kb-source]");
   for (const composing of [true, false]) {
     await js(
       search +
@@ -316,11 +322,19 @@ async function exercise(win) {
     const main = '[data-kb-library="main"]',
       second = '[data-kb-library="' + lib + '"]';
     await has(second + "[aria-current=true]");
-    await click("[data-kb-rename]");
+    await click(main);
+    await click("[data-kb-compose]");
+    await key("[data-kb-purpose]", "保留这段未提交的说明");
+    await menus.open(second);
+    await has(main + "[aria-current=true]");
+    await menus.choose("[data-kb-rename]");
     await key("[data-kb-name]", "财务复核");
     await click("[data-kb-confirm]:enabled");
     assert.equal((await state()).libraries[1].name, "财务复核");
-    await click("[data-kb-add-source]");
+    await has(main + "[aria-current=true]");
+    assert.equal(await js(q("[data-kb-purpose]") + ".value"), "保留这段未提交的说明");
+    await menus.open(second);
+    await menus.choose("[data-kb-add-sources]");
     await click("[data-kb-reuse]");
     assert.equal(await js("document.querySelectorAll('[data-kb-check]').length"), 4);
     await click('[data-kb-check="概述.md"]');
@@ -332,6 +346,15 @@ async function exercise(win) {
     await has("[data-kb-membership]");
     assert.equal(await js("document.querySelectorAll('[data-kb-row=source]').length"), 1);
     assert.equal(await js("document.querySelectorAll('[data-kb-membership]').length"), 2);
+    await menus.open("[data-kb-row=source]");
+    assert.ok(!(await present("[data-kb-remove]")), "No unscoped removal of a shared source");
+    // Send Escape to the old focus target as if menu autofocus had not run yet.
+    await js(search + ".dispatchEvent(new KeyboardEvent('keydown',{key:'Escape', bubbles:true, cancelable:true}))");
+    await until(() => js("!document.querySelector('[role=menu]')"), "Escape closes the menu");
+    assert.equal(await js(search + ".value"), marker);
+    await menus.open("[data-kb-row=source]");
+    await menus.dismiss();
+    assert.equal(await js(search + ".value"), marker);
     await click('[data-kb-membership="' + lib + '"]');
     await has("[data-kb-source]");
     assert.ok((await js(q("[data-kb-owner]") + ".innerText")).includes("财务复核"));
@@ -415,14 +438,31 @@ async function exercise(win) {
     await click("[data-knowledge-entry]");
     assert.equal(await js(q("[data-kb-purpose]") + ".value"), "只在财务库");
     await click(second);
-    await click("[data-kb-delete]");
+    await menus.open(second);
+    await menus.choose("[data-kb-delete]");
     await click("[data-kb-confirm]");
     await has(main + "[aria-current=true]");
     assert.equal((await state()).libraries.length, 1);
     assert.equal((await state()).sources.length, 4);
     await call("knowledge", { library: "main", type: "add", files: ["无文本.pdf"] });
     assert.equal((await state()).sources.find((s) => s.file === "无文本.pdf").state, "unreadable");
-    await call("knowledge", { library: "main", type: "remove", files: ["无文本.pdf"] });
+    await click("[data-kb-tab=sources]");
+    const reading = '[data-kb-row=source][data-id="概述.md"]';
+    await click(reading);
+    await has("[data-kb-source]");
+    const removed = '[data-kb-row=source][data-id="无文本.pdf"]';
+    await menus.open(removed);
+    await has("[data-kb-organize][data-disabled]");
+    await menus.choose("[data-kb-remove]");
+    await has("[data-kb-confirm]");
+    assert.ok((await js(q("[role=dialog]") + ".innerText")).includes("无文本.pdf"));
+    await click("[data-kb-confirm]");
+    await until(() => js("!" + q(removed)), "unlink only right-clicked source");
+    await has(reading + "[aria-current=true]");
+    assert.ok(existsSync(file("无文本.pdf")));
+    await menus.open(main);
+    await has("[data-kb-delete][data-disabled]");
+    await menus.dismiss();
     await click('[data-kb-tab="care"]');
     await has('[data-kb-row="source"]');
     // A result page can end far below the fold. Paging must return to the first match.
@@ -497,6 +537,9 @@ async function exercise(win) {
   await shot("kb-published");
   await key("[data-kb-search]", marker);
   await has('[data-kb-row="topic"]');
+  await menus.open("[data-kb-row=topic]");
+  await has("[data-kb-ask-sources]");
+  await menus.dismiss();
   await key("[data-kb-search]", "");
   await click("[data-kb-ask]");
   await click('[data-kb-check="概述.md"]');
@@ -558,7 +601,8 @@ async function exercise(win) {
     moved = "概述（已归档）.md";
   renameSync(file(old), file(moved));
   await click('[data-kb-tab="care"]');
-  await click("[data-kb-refresh]");
+  await click("[data-kb-list] [data-item-more]");
+  await menus.choose("[data-kb-refresh]");
   await until(
     () => js("!!Array.from(document.querySelectorAll('[data-kb-row=source]')).find(r=>r.innerText.includes('概述'))"),
     "missing source"

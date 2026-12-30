@@ -1,3 +1,5 @@
+import { ItemMenu } from "@/components/app/item-menu";
+import { ArchiveItems, ReviewFileItems, TaskItems, type ChatCommand } from "./review-menu";
 import { GrantDetails } from "./grant-details";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -44,7 +46,9 @@ type Props = {
   requests: AccessRequest[];
   approve: (request: AccessRequest) => void;
   deny: (request: AccessRequest) => void;
-  switchSession: (task: string) => void;
+  switchSession: (task: string, access?: boolean) => void;
+  accessTask?: string;
+  clearAccess: () => void;
   itemId: number;
   select: (id: number) => void;
   drafts: Record<number, { text: string; batch: string }>;
@@ -95,6 +99,9 @@ export function ReviewWorkspace(props: Props) {
   const offsets = useRef({ tasks: 0, chats: 0 });
   const [refresh, setRefresh] = useState(0);
   const cancelChat = useRef<HTMLButtonElement>(null);
+  const [requestChat, setRequestChat] = useState<{ id: string; action: ChatCommand }>();
+  const [expand, setExpand] = useState<number>();
+  const grantRef = useRef<HTMLDetailsElement>(null);
   const [chat, setChat] = useState<string>();
   const [archive, setArchive] = useState<{ rows: ConversationSummary[]; query: string | null }>({
     rows: [],
@@ -148,6 +155,13 @@ export function ReviewWorkspace(props: Props) {
   const selectedChat = showChats ? (archives.find((a) => a.groupId === chat) ?? archives[0]) : undefined;
   const previewChat =
     selectedChat?.groupId ?? (!showChats && selectedGroup && chat === selectedGroup ? chat : undefined);
+  const { accessTask, clearAccess } = props;
+  useLayoutEffect(() => {
+    if (visible && accessTask && accessTask === task && grantRef.current) {
+      grantRef.current.open = true;
+      clearAccess();
+    }
+  }, [visible, task, accessTask, clearAccess]);
   const groups = useMemo(() => {
     const result = new Map<string, RevisionInfo[]>();
     for (const entry of versions) {
@@ -201,7 +215,10 @@ export function ReviewWorkspace(props: Props) {
           .conversations(query)
           .then(unwrapIpcResult)
           .then((rows) => {
-            if (live) setArchive({ rows, query });
+            if (!live) return;
+            // Starring a different conversation can reorder the list. Pin even the implicit first row.
+            setArchive({ rows, query });
+            setChat((current) => (rows.some((row) => row.groupId === current) ? current : rows[0]?.groupId));
           })
           .catch(() => {
             if (live) setLoadError(true);
@@ -233,6 +250,7 @@ export function ReviewWorkspace(props: Props) {
   useEffect(() => {
     if (!visible || composing) return;
     const escape = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest("[data-slot=context-menu-content]")) return;
       if (e.key === "Escape" && !busy && !e.defaultPrevented && !e.isComposing) {
         if (cancelChat.current) cancelChat.current.click();
         else if (confirm) setConfirm(null);
@@ -294,6 +312,8 @@ export function ReviewWorkspace(props: Props) {
   if (!visible) {
     // Keep the chosen task and any draft, but never carry a restore confirmation across views.
     if (pending) setConfirm(null);
+    if (expand) setExpand(undefined);
+    if (requestChat) setRequestChat(undefined);
     return null;
   }
   const waitingForDetail =
@@ -320,6 +340,8 @@ export function ReviewWorkspace(props: Props) {
   }
   const liveTitle = props.description || session?.target || t("title");
   const changeVersion = (id: number) => {
+    setRequestChat(undefined);
+    setExpand(undefined);
     setShowChats(false);
     setChat(undefined);
     select(itemId);
@@ -338,11 +360,21 @@ export function ReviewWorkspace(props: Props) {
     filterInput.current?.focus();
   }
   const returnToTask = (id: number) => {
+    setRequestChat(undefined);
+    setExpand(undefined);
     setShowChats(false);
     setChat(undefined);
     setCurrent(null);
     select(id);
     setConfirm(null);
+  };
+  function focusSession(id: string, access = false) {
+    returnToTask(0);
+    if (access || id !== session?.task) props.switchSession(id, access);
+  }
+  const updateArchive = () => {
+    setArchiveRefresh((x) => x + 1);
+    setRefresh((x) => x + 1);
   };
   return (
     <VersionColumns
@@ -368,6 +400,10 @@ export function ReviewWorkspace(props: Props) {
         <>
           {!previewChat && (item ? citations.length > 0 : !!version?.sourceCount) && (
             <details
+              open={!!version && expand === version.id ? true : undefined}
+              onToggle={(e) => {
+                if (!e.currentTarget.open && expand === version?.id) setExpand(undefined);
+              }}
               data-review-sources
               key={item ? "p" + item.id : "r" + version?.id}
               className="group border-divider text-muted-foreground shrink-0 border-t px-2 py-1 text-xs"
@@ -392,7 +428,9 @@ export function ReviewWorkspace(props: Props) {
               </ul>
             </details>
           )}
-          {session && !showChats && !selectedGroup && <GrantDetails session={session} key={session.task} />}
+          {session && !showChats && !selectedGroup && (
+            <GrantDetails ref={grantRef} session={session} key={session.task} />
+          )}
           {session && !showChats && !selectedGroup && (
             <div className="border-divider flex shrink-0 flex-wrap items-center justify-center gap-1 border-t p-2">
               {props.taskActions}
@@ -440,74 +478,81 @@ export function ReviewWorkspace(props: Props) {
                 const count = s.proposals.filter((p) => p.state === "pending").length;
                 const title = s.goal || s.target || t("title");
                 return (
-                  <button
+                  <ItemMenu
                     key={s.task}
-                    type="button"
-                    className={rowClass}
-                    data-version-row
-                    data-session-row
-                    aria-current={s.task === session?.task && !selected && !showChats}
-                    disabled={busy}
-                    onClick={() => {
-                      if (s.task === session?.task) returnToTask(0);
-                      else props.switchSession(s.task);
-                    }}
+                    items={
+                      <TaskItems
+                        title={title}
+                        view={() => focusSession(s.task)}
+                        access={() => focusSession(s.task, true)}
+                      />
+                    }
                   >
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 font-medium wrap-anywhere" title={title}>
-                        {title}
-                      </span>
-                      <span className="text-muted-foreground mt-1 block text-xs wrap-anywhere">
-                        {t(
-                          s.scope === "materials"
-                            ? "activeResources"
-                            : s.scope === "project"
-                              ? "activeProject"
-                              : "active",
-                          {
-                            scope: t(s.scope),
-                            count: s.scope === "materials" ? s.documentCount : s.count,
-                            time: new Date(s.expires).toLocaleTimeString(i18n.language, {
-                              hour: "2-digit",
-                              minute: "2-digit"
-                            })
-                          }
+                    <button
+                      type="button"
+                      className={rowClass}
+                      data-version-row
+                      data-session-row
+                      aria-current={s.task === session?.task && !selected && !showChats}
+                      disabled={busy}
+                      onClick={() => focusSession(s.task)}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 font-medium wrap-anywhere" title={title}>
+                          {title}
+                        </span>
+                        <span className="text-muted-foreground mt-1 block text-xs wrap-anywhere">
+                          {t(
+                            s.scope === "materials"
+                              ? "activeResources"
+                              : s.scope === "project"
+                                ? "activeProject"
+                                : "active",
+                            {
+                              scope: t(s.scope),
+                              count: s.scope === "materials" ? s.documentCount : s.count,
+                              time: new Date(s.expires).toLocaleTimeString(i18n.language, {
+                                hour: "2-digit",
+                                minute: "2-digit"
+                              })
+                            }
+                          )}
+                        </span>
+                        {(s.requestCode ||
+                          s.readOnly ||
+                          s.historyCount ||
+                          s.discussionCount ||
+                          s.documentCount ||
+                          s.liveContext ||
+                          count > 0) && (
+                          <span className="text-primary block text-xs wrap-anywhere">
+                            {[
+                              s.requestCode,
+                              s.historyCount ? t("historyCount", { count: s.historyCount }) : null,
+                              s.historyText ? t("fullBadge") : null,
+                              s.discussionCount ? t("chatCount", { count: s.discussionCount }) : null,
+                              s.liveContext ? t("liveBadge") : null,
+                              s.documentCount ? t("documentCount", { count: s.documentCount }) : null,
+                              s.readOnly ? t("readOnlyBadge") : null,
+                              count ? t("pendingLabel", { count }) : null
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        )}
+                        {s.tracking && (
+                          <span className="text-muted-foreground mt-1 block text-xs" data-tracking={s.tracking}>
+                            {t("tracking." + s.tracking)}
+                          </span>
+                        )}
+                        {s.referenceCount > 0 && (
+                          <span className="text-muted-foreground block text-xs">
+                            {t("readOnlyCount", { count: s.referenceCount })}
+                          </span>
                         )}
                       </span>
-                      {(s.requestCode ||
-                        s.readOnly ||
-                        s.historyCount ||
-                        s.discussionCount ||
-                        s.documentCount ||
-                        s.liveContext ||
-                        count > 0) && (
-                        <span className="text-primary block text-xs wrap-anywhere">
-                          {[
-                            s.requestCode,
-                            s.historyCount ? t("historyCount", { count: s.historyCount }) : null,
-                            s.historyText ? t("fullBadge") : null,
-                            s.discussionCount ? t("chatCount", { count: s.discussionCount }) : null,
-                            s.liveContext ? t("liveBadge") : null,
-                            s.documentCount ? t("documentCount", { count: s.documentCount }) : null,
-                            s.readOnly ? t("readOnlyBadge") : null,
-                            count ? t("pendingLabel", { count }) : null
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      )}
-                      {s.tracking && (
-                        <span className="text-muted-foreground mt-1 block text-xs" data-tracking={s.tracking}>
-                          {t("tracking." + s.tracking)}
-                        </span>
-                      )}
-                      {s.referenceCount > 0 && (
-                        <span className="text-muted-foreground block text-xs">
-                          {t("readOnlyCount", { count: s.referenceCount })}
-                        </span>
-                      )}
-                    </span>
-                  </button>
+                    </button>
+                  </ItemMenu>
                 );
               })}
             </div>
@@ -579,26 +624,42 @@ export function ReviewWorkspace(props: Props) {
           >
             {showChats &&
               archives.map((c) => (
-                <button
+                <ItemMenu
                   key={c.groupId}
-                  type="button"
-                  data-version-row
-                  data-snapshot-row
-                  className={rowClass}
-                  aria-current={selectedChat?.groupId === c.groupId}
-                  onClick={() => setChat(c.groupId)}
+                  items={
+                    <ArchiveItems
+                      record={c}
+                      update={updateArchive}
+                      run={(action) => {
+                        setChat(c.groupId);
+                        setRequestChat({ id: c.groupId, action });
+                      }}
+                    />
+                  }
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 font-medium wrap-anywhere">{c.title || t("chat.title")}</span>
-                    <span
-                      className="text-muted-foreground mt-0.5 block text-xs"
-                      title={new Date(c.created).toLocaleString(i18n.language)}
-                    >
-                      {formatDate(new Date(c.created).toString())}
+                  <button
+                    type="button"
+                    data-version-row
+                    data-snapshot-row
+                    className={rowClass}
+                    aria-current={selectedChat?.groupId === c.groupId}
+                    onClick={() => {
+                      setRequestChat(undefined);
+                      setChat(c.groupId);
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 font-medium wrap-anywhere">{c.title || t("chat.title")}</span>
+                      <span
+                        className="text-muted-foreground mt-0.5 block text-xs"
+                        title={new Date(c.created).toLocaleString(i18n.language)}
+                      >
+                        {formatDate(new Date(c.created).toString())}
+                      </span>
                     </span>
-                  </span>
-                  {c.starred && <Star className="text-primary size-3.5 shrink-0 fill-current" />}
-                </button>
+                    {c.starred && <Star className="text-primary size-3.5 shrink-0 fill-current" />}
+                  </button>
+                </ItemMenu>
               ))}
 
             {!showChats &&
@@ -606,25 +667,50 @@ export function ReviewWorkspace(props: Props) {
                 const group = rows[0];
                 const files = new Set(rows.filter((row) => row.file).map((row) => row.file)).size;
                 return (
-                  <button
+                  <ItemMenu
                     key={group.groupId}
-                    data-version-row
-                    data-history-task={group.groupId}
-                    type="button"
-                    className={rowClass}
-                    aria-current={selectedGroup === group.groupId}
-                    onClick={() => changeVersion(group.id)}
+                    items={
+                      <TaskItems
+                        title={taskTitle(group)}
+                        view={() => changeVersion(group.id)}
+                        chat={
+                          group.origin === "codex"
+                            ? () => {
+                                changeVersion(group.id);
+                                setChat(group.groupId);
+                              }
+                            : undefined
+                        }
+                        sources={
+                          group.sourceCount
+                            ? () => {
+                                changeVersion(group.id);
+                                setExpand(group.id);
+                              }
+                            : undefined
+                        }
+                      />
+                    }
                   >
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 font-medium wrap-anywhere">{taskTitle(group)}</span>
-                      <span className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1 text-xs">
-                        <span title={new Date(group.created).toLocaleString(i18n.language)}>
-                          {formatDate(new Date(group.created).toString())}
+                    <button
+                      data-version-row
+                      data-history-task={group.groupId}
+                      type="button"
+                      className={rowClass}
+                      aria-current={selectedGroup === group.groupId}
+                      onClick={() => changeVersion(group.id)}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 font-medium wrap-anywhere">{taskTitle(group)}</span>
+                        <span className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1 text-xs">
+                          <span title={new Date(group.created).toLocaleString(i18n.language)}>
+                            {formatDate(new Date(group.created).toString())}
+                          </span>
+                          <span className="shrink-0">· {files ? t("changes", { count: files }) : t("reply")}</span>
                         </span>
-                        <span className="shrink-0">· {files ? t("changes", { count: files }) : t("reply")}</span>
                       </span>
-                    </span>
-                  </button>
+                    </button>
+                  </ItemMenu>
                 );
               })}
             {!showChats && !groups.length && !fetching && session && (
@@ -679,23 +765,42 @@ export function ReviewWorkspace(props: Props) {
               const row = changes[0];
               const marker = !row.file ? "" : row.deleted ? "D" : changes.some((x) => x.added) ? "A" : "M";
               const current = !previewChat && row.file === (selected?.file ?? chosen?.file);
+              const inspect = () => (row.live ? returnToTask(row.id) : changeVersion(row.id));
               return (
-                <button
-                  type="button"
+                <ItemMenu
                   key={row.file}
-                  className={rowClass}
-                  aria-current={current || undefined}
-                  ref={current ? revealChange : undefined}
-                  data-proposal={row.live ? row.id : undefined}
-                  data-revision={!row.live ? row.id : undefined}
-                  data-state={row.state}
-                  data-version-row
-                  data-change={marker}
-                  onClick={() => (row.live ? returnToTask(row.id) : changeVersion(row.id))}
+                  items={
+                    <ReviewFileItems
+                      file={row.file}
+                      revision={row.live ? undefined : row.id}
+                      disabled={busy}
+                      select={inspect}
+                      onOpened={onBack}
+                      restore={(request) => {
+                        inspect();
+                        setConfirm({ request });
+                      }}
+                    />
+                  }
                 >
-                  <ChangeFile file={row.file} code={marker} />
-                  {changes.some((x) => x.state === "pending") && <span className="bg-primary size-1.5 rounded-full" />}
-                </button>
+                  <button
+                    type="button"
+                    className={rowClass}
+                    aria-current={current || undefined}
+                    ref={current ? revealChange : undefined}
+                    data-proposal={row.live ? row.id : undefined}
+                    data-revision={!row.live ? row.id : undefined}
+                    data-state={row.state}
+                    data-version-row
+                    data-change={marker}
+                    onClick={inspect}
+                  >
+                    <ChangeFile file={row.file} code={marker} />
+                    {changes.some((x) => x.state === "pending") && (
+                      <span className="bg-primary size-1.5 rounded-full" />
+                    )}
+                  </button>
+                </ItemMenu>
               );
             })}
           {!showChats && (selected || session) && !files.length && (
@@ -720,10 +825,10 @@ export function ReviewWorkspace(props: Props) {
             groupId={previewChat}
             cancelRef={cancelChat}
             key={previewChat}
-            onUpdate={() => {
-              setArchiveRefresh((x) => x + 1);
-              setRefresh((x) => x + 1);
-            }}
+            onUpdate={updateArchive}
+            starred={selectedChat?.starred}
+            requested={requestChat?.id === previewChat ? requestChat : undefined}
+            consume={() => setRequestChat(undefined)}
           />
         ) : waitingForDetail ? null : noMatches ? (
           <div data-review-empty className="text-muted-foreground m-auto flex flex-col items-center gap-3 p-4 text-sm">

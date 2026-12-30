@@ -23,7 +23,7 @@ import {
 } from "@/hooks";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle, useGroupRef } from "@/components/ui/resizable";
 import type { Note } from "@/types";
-import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
+import { FileLocationItems, FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
 import { useGitMarks } from "@/features/git/git-marks";
 import { FileConflict } from "@/features/git/conflict-editor";
 
@@ -201,7 +201,19 @@ export function EditorArea({
 
       {/* Narrow panes collapse breadcrumb segments and secondary preview controls first. */}
       <div className="@container/filebar flex min-w-0 shrink-0 items-center justify-end" inert={!!preparing}>
-        {displayed && <FileBreadcrumbs id={displayed.id} symbolRef={setSymbolSlot} />}
+        {displayed && (
+          <FileBreadcrumbs
+            id={displayed.id}
+            menu={
+              <FileLocationItems
+                file={displayed}
+                {...fileActions}
+                onRenameNote={conflict ? undefined : fileActions.onRenameNote}
+              />
+            }
+            symbolRef={setSymbolSlot}
+          />
+        )}
         {conflict ? null : attachment ? (
           <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
             <div ref={setFileTools} className="flex shrink-0 items-center gap-1 empty:hidden" />

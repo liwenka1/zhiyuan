@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { MoreMenu } from "@/components/app/item-menu";
+import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
+import type { ChatCommand } from "./review-menu";
+import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
 import { ExternalLink, GitFork, RefreshCw, Star, Trash2, MessageSquareText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Conversation, ConversationAction } from "@shared/collaboration";
@@ -10,14 +13,21 @@ import { toast } from "sonner";
 
 export function ConversationPanel({
   groupId,
+  starred,
+  requested,
+  consume,
   onUpdate,
   cancelRef
 }: {
   groupId: string;
+  starred?: boolean;
+  requested?: { id: string; action: ChatCommand };
+  consume: () => void;
   onUpdate: () => void;
   cancelRef: Ref<HTMLButtonElement>;
 }) {
   const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
+  const { t: text } = useTranslation("editor");
   const [record, setRecord] = useState<Conversation>();
   const [confirm, setConfirm] = useState<"snapshot" | "forget">();
   const [busy, setBusy] = useState(true);
@@ -81,6 +91,18 @@ export function ConversationPanel({
   }
   const hasSnapshot = !!record?.messages.length;
   const native = record?.status === "available" || record?.status === "archived";
+  const marked = starred ?? record?.starred;
+  const run = useEffectEvent((action: ChatCommand) => {
+    consume();
+    if (!record) return;
+    if (action === "forget" && hasSnapshot) setConfirm("forget");
+    else if (action === "fork" && hasSnapshot && (!native || showSnapshot)) setConfirm("snapshot");
+    else if (action !== "forget" && native) void act(action);
+    else toast.error(t("chat.actionFailed"));
+  });
+  useEffect(() => {
+    if (requested && !busy) run(requested.action);
+  }, [requested, busy]);
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-chat-view>
       <header className="border-divider flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
@@ -93,30 +115,37 @@ export function ConversationPanel({
             {t("chat." + record.status)} · {t("chat." + record.snapshot)}
           </span>
         )}
-        <IconButton data-chat-refresh aria-label={t("chat.retry")} disabled={busy} onClick={check}>
-          <RefreshCw />
-        </IconButton>
         {hasSnapshot && (
-          <>
-            <IconButton
-              data-chat-star
-              aria-label={t(record?.starred ? "chat.unstar" : "chat.star")}
-              aria-pressed={record?.starred}
-              disabled={busy}
-              onClick={() => void act("star")}
-            >
-              <Star className={record?.starred ? "text-primary fill-current" : ""} />
-            </IconButton>
-            <IconButton
-              data-chat-forget
-              aria-label={t("chat.forget")}
-              disabled={busy}
-              onClick={() => setConfirm("forget")}
-            >
-              <Trash2 />
-            </IconButton>
-          </>
+          <IconButton
+            data-chat-star
+            aria-label={t(marked ? "chat.unstar" : "chat.star")}
+            aria-pressed={marked}
+            disabled={busy}
+            onClick={() => void act("star")}
+          >
+            <Star className={marked ? "text-primary fill-current" : ""} />
+          </IconButton>
         )}
+        <MoreMenu label={text("itemMenu.more")}>
+          <ContextMenuItem data-chat-refresh disabled={busy} onClick={check}>
+            <RefreshCw />
+            {t("chat.retry")}
+          </ContextMenuItem>
+          {hasSnapshot && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                data-chat-forget
+                variant="destructive"
+                disabled={busy}
+                onClick={() => setConfirm("forget")}
+              >
+                <Trash2 />
+                {t("chat.forget")}
+              </ContextMenuItem>
+            </>
+          )}
+        </MoreMenu>
       </header>
       <div data-chat-messages className="min-h-0 flex-1 overflow-auto px-5 py-4 select-text">
         {failed && (
