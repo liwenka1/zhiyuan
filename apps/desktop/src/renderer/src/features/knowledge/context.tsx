@@ -130,8 +130,12 @@ function useModel(root: string, open: (file: string) => boolean | void, active: 
   useEffect(() => {
     if (active) reload();
   }, [active, tick]);
+  // Entering the view already refreshes the catalog. Only debounce subsequent file changes.
+  const previousNotes = useRef(notes);
   useEffect(() => {
-    if (!active) return;
+    const changed = previousNotes.current !== notes;
+    previousNotes.current = notes;
+    if (!active || !changed) return;
     const timer = setTimeout(() => reload(), 240);
     return () => clearTimeout(timer);
   }, [notes, active]);

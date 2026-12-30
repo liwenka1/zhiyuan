@@ -1,5 +1,5 @@
 import { useKnowledge } from "./navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Files,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { KnowledgeMatches, KnowledgeQuery, TopicInfo, SourceInfo } from "@shared/knowledge";
 import { Button, IconButton } from "@/components/ui/button";
+import { DelayedProgress } from "@/components/ui/delayed-progress";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { cn } from "@/lib/utils";
 import { nameOf } from "./context";
@@ -28,16 +29,20 @@ export function useMatches({ query, file, offset, loc }: KnowledgeQuery, enabled
   useEffect(() => {
     if (!enabled || !active || !library) return;
     let alive = true;
-    const timer = setTimeout(
-      () => {
-        void window.api.collaboration.knowledgeSearch({ library, query, file, offset, loc }).then((r) => {
-          if (!alive) return;
-          if (!r.ok) setError(r.error.message);
-          set(r.ok ? r.value : { hits: [], total: 0, start: 0 });
-        });
-      },
-      query ? 180 : 0
-    );
+    const read = async () => {
+      const empty = { hits: [], total: 0, start: offset ?? 0 };
+      try {
+        const r = await window.api.collaboration.knowledgeSearch({ library, query, file, offset, loc });
+        if (!alive) return;
+        if (!r.ok) setError(r.error.message);
+        set(r.ok ? r.value : empty);
+      } catch {
+        if (!alive) return;
+        setError("Read failed");
+        set(empty);
+      }
+    };
+    const timer = setTimeout(read, query && !offset ? 180 : 0);
     return () => {
       clearTimeout(timer);
       alive = false;
@@ -150,6 +155,12 @@ function Results({ query }: { query: string }) {
   const { l, form, state, all, choose, show, page } = useKnowledge();
   const [offset, setOffset] = useState(0);
   const data = useMatches({ query, offset }, true, all);
+  const heading = useRef<HTMLDivElement>(null);
+  const paging = data && data.start !== offset;
+  useLayoutEffect(() => {
+    const viewport = heading.current?.parentElement;
+    if (viewport) viewport.scrollTop = 0;
+  }, [data?.start]);
   const files = new Set<string>();
   const groups = new Map<string, KnowledgeMatches["hits"]>();
   for (const hit of data?.hits ?? []) {
@@ -161,11 +172,11 @@ function Results({ query }: { query: string }) {
   }
   return (
     <>
-      {!all && (
+      {!all && files.size > 0 && (
         <Button
           variant="outline"
           size="sm"
-          disabled={!files.size}
+          disabled={paging}
           className="mb-2 w-full"
           onClick={() => form(true, [...files].slice(0, 16), undefined, query)}
         >
@@ -173,11 +184,17 @@ function Results({ query }: { query: string }) {
           {l("基于结果提问", "Ask about results")}
         </Button>
       )}
-      {data && (
-        <div className="text-muted-foreground px-2 py-1.5 text-xs">
-          {data.total} {l("处匹配", "matches")}
-        </div>
-      )}
+      <div ref={heading} data-kb-results className="text-muted-foreground px-2 py-1.5 text-xs" aria-live="polite">
+        {!data ? (
+          <DelayedProgress label={l("正在搜索…", "Searching…")} />
+        ) : data.total ? (
+          <>
+            {data.total} {l("处匹配", "matches")}
+          </>
+        ) : (
+          l("未找到匹配项，试试其他关键词。", "No matches. Try another keyword.")
+        )}
+      </div>
       {[...groups].map(([file, hits]) => {
         const { kind, libraries } = hits[0];
         const first = hits.find((hit) => hit.loc && hit.loc !== "L1") ?? hits.find((hit) => hit.loc) ?? hits[0];
@@ -229,12 +246,24 @@ function Results({ query }: { query: string }) {
       })}
       <div className="flex flex-wrap justify-between">
         {offset > 0 && (
-          <Button size="xs" variant="ghost" onClick={() => setOffset(offset - 50)}>
+          <Button
+            size="xs"
+            variant="ghost"
+            data-kb-page="prev"
+            disabled={paging}
+            onClick={() => setOffset(offset - 50)}
+          >
             {l("上一页", "Previous")}
           </Button>
         )}
         {data && data.total > offset + 50 && (
-          <Button size="xs" variant="ghost" onClick={() => setOffset(offset + 50)}>
+          <Button
+            size="xs"
+            variant="ghost"
+            data-kb-page="next"
+            disabled={paging}
+            onClick={() => setOffset(offset + 50)}
+          >
             {l("下一页", "Next")}
           </Button>
         )}
@@ -276,6 +305,9 @@ function AcrossLibraries() {
 export function Library() {
   const { state, library, all, l, tab, setTab, form, show, send, query, setQuery } = useKnowledge();
   const { sources, topics, drafts } = state;
+  const search = useRef<HTMLInputElement>(null);
+  const placeholder = all ? l("跨库搜索主题和原文", "Search all libraries") : l("搜索主题和原文", "Search library");
+  const term = query.trim();
   const care = topics.filter((t) => t.state !== "current");
   const todo = sources.filter((s) => s.state !== "current" || s.sameAs);
   const folders = [
@@ -316,17 +348,40 @@ export function Library() {
           </IconButton>
         )}
       </header>
-      <label className="bg-muted/60 text-muted-foreground focus-within:ring-ring mx-3 flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 focus-within:ring-1">
-        <Search className="size-3.5 shrink-0" />
+      <div className="bg-muted/60 text-muted-foreground focus-within:ring-ring mx-3 flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 focus-within:ring-1">
+        <Search aria-hidden className="size-3.5 shrink-0" />
         <input
+          ref={search}
           type="search"
+          maxLength={500}
           data-kb-search
           value={query}
-          placeholder={all ? l("跨库搜索主题和原文", "Search all libraries") : l("搜索主题和原文", "Search library")}
-          className="text-foreground min-w-0 flex-1 text-[13px] outline-none"
+          aria-label={placeholder}
+          placeholder={placeholder}
+          className="text-foreground h-full min-w-0 flex-1 text-[13px] text-ellipsis outline-none [&::-webkit-search-cancel-button]:hidden"
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery("");
+            }
+          }}
         />
-      </label>
+        {query && (
+          <IconButton
+            size="icon-xs"
+            data-clear-kb-search
+            aria-label={l("清空搜索", "Clear search")}
+            onClick={() => {
+              setQuery("");
+              search.current?.focus();
+            }}
+          >
+            <X />
+          </IconButton>
+        )}
+      </div>
       <div className="border-divider mx-3 my-2 flex flex-wrap justify-between border-b">
         {folders
           .filter(([id]) => !all || id !== "care")
@@ -335,10 +390,10 @@ export function Library() {
               type="button"
               key={id}
               data-kb-tab={id}
-              aria-pressed={tab === id && !query}
+              aria-pressed={tab === id && !term}
               className={cn(
                 "cursor-pointer border-b-2 px-1 py-1.5 text-xs @min-[225px]:px-2 @min-[250px]:text-sm",
-                tab === id && !query
+                tab === id && !term
                   ? "border-primary text-primary font-medium"
                   : "text-muted-foreground hover:text-foreground border-transparent"
               )}
@@ -354,9 +409,12 @@ export function Library() {
             </button>
           ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
-        {query.trim() ? (
-          <Results key={(all ? "all" : state.library) + query} query={query.trim()} />
+      <div
+        key={JSON.stringify([all ? "all" : state.library, tab, term])}
+        className="min-h-0 flex-1 overflow-auto px-2 pb-3"
+      >
+        {term ? (
+          <Results query={term} />
         ) : all ? (
           <AcrossLibraries />
         ) : (

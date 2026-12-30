@@ -79,23 +79,23 @@
 
 [独立适配包](../skills/zhiyuan-notes/package.json)包含 Skill 和本地命令行，版本由包清单提供。桌面构建将它们复制到应用资源目录下的 `zhiyuan-notes`。用户点击连接后，纸鸢在 `~/.agents/skills/zhiyuan-notes` 安装说明，在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）中注册 `zhiyuan_notes`。服务由 Codex 按需启动，使用纸鸢自带的运行环境。自定义了 `CODEX_HOME` 时请确保两个应用使用相同目录。
 
-| 工具                | 用途                                               |
-| ------------------- | -------------------------------------------------- |
-| `zhiyuan_request`   | 发起申请，获取识别码及领取凭据                     |
-| `zhiyuan_wait`      | 等待用户决定，成功后向申请方交付授权               |
-| `zhiyuan_context`   | 读取授权编辑区的最新状态                           |
-| `zhiyuan_document`  | 读取指定文档的页、段或单元格                       |
-| `zhiyuan_knowledge` | 跨授权库检索最新主题，可用 `library` 指定库名，按当前授权返回的 `ref` 读取           |
-| `zhiyuan_history`   | 检索选定的历史变更、原因及讨论，按授权读取前后全文 |
-| `zhiyuan_catalog`   | 授权目录、相对路径、版本、来源和新稿保存位置       |
-| `zhiyuan_search`    | 检索文本并返回片段和行号                           |
-| `zhiyuan_inspect`   | 检查大纲、链接、反向引用和重复内容                 |
-| `zhiyuan_read`      | 按起始行、列和长度取原文                           |
-| `zhiyuan_reply`     | 向任务交回文字结果                                 |
-| `zhiyuan_create`    | 直接创建有历史记录的新笔记或副本                   |
-| `zhiyuan_draft`     | 提交可编辑的新笔记或副本草稿                       |
-| `zhiyuan_edit`      | 提交唯一片段或整篇的修改建议                       |
-| `zhiyuan_status`    | 查看交付、待审、采纳、拒绝和撤销结果               |
+| 工具                | 用途                                                                       |
+| ------------------- | -------------------------------------------------------------------------- |
+| `zhiyuan_request`   | 发起申请，获取识别码及领取凭据                                             |
+| `zhiyuan_wait`      | 等待用户决定，成功后向申请方交付授权                                       |
+| `zhiyuan_context`   | 读取授权编辑区的最新状态                                                   |
+| `zhiyuan_document`  | 读取指定文档的页、段或单元格                                               |
+| `zhiyuan_knowledge` | 跨授权库检索最新主题，可用 `library` 指定库名，按当前授权返回的 `ref` 读取 |
+| `zhiyuan_history`   | 检索选定的历史变更、原因及讨论，按授权读取前后全文                         |
+| `zhiyuan_catalog`   | 授权目录、相对路径、版本、来源和新稿保存位置                               |
+| `zhiyuan_search`    | 检索文本并返回片段和行号                                                   |
+| `zhiyuan_inspect`   | 检查大纲、链接、反向引用和重复内容                                         |
+| `zhiyuan_read`      | 按起始行、列和长度取原文                                                   |
+| `zhiyuan_reply`     | 向任务交回文字结果                                                         |
+| `zhiyuan_create`    | 直接创建有历史记录的新笔记或副本                                           |
+| `zhiyuan_draft`     | 提交可编辑的新笔记或副本草稿                                               |
+| `zhiyuan_edit`      | 提交唯一片段或整篇的修改建议                                               |
+| `zhiyuan_status`    | 查看交付、待审、采纳、拒绝和撤销结果                                       |
 
 ## 回归测试
 

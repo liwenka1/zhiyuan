@@ -281,10 +281,31 @@ async function exercise(win) {
   await key("[data-kb-purpose]", "根据项目资料整理预算与评审安排，标注出处和待确认事项。");
   await shot("kb-scope");
   console.log("Four extracted formats, location search, private file and hidden sheet isolation passed");
+  const search = q("[data-kb-search]");
+  await key("[data-kb-search]", "   ");
+  await has("[data-kb-tab][aria-pressed=true]");
+  await key("[data-kb-search]", "no-such-source-" + marker);
+  await until(() => js(q("[data-kb-results]") + "?.textContent.includes('未找到')"), "empty search");
+  await click("[data-clear-kb-search]");
+  assert.ok(await js("document.activeElement === " + search));
+  assert.equal(await js(search + ".value"), "");
+  await key("[data-kb-search]", marker);
   await key("[data-kb-search]", "signatures");
   await click('[data-kb-row="source"]');
   await has("[data-kb-source]");
-  await key("[data-kb-search]", "");
+  for (const composing of [true, false]) {
+    await js(
+      search +
+        ".dispatchEvent(new KeyboardEvent('keydown',{key:'Escape', bubbles:true, cancelable:true, isComposing:" +
+        composing +
+        "}))"
+    );
+    await until(
+      () => js(search + ".value === " + JSON.stringify(composing ? "signatures" : "")),
+      "composition-safe Escape"
+    );
+  }
+  await has("[data-kb-source]");
   await click("[data-kb-compose]");
   if (!live || multiLive) {
     const act = (library, type, payload = {}) => call("knowledge", { library, type, ...payload });
@@ -404,6 +425,22 @@ async function exercise(win) {
     await call("knowledge", { library: "main", type: "remove", files: ["无文本.pdf"] });
     await click('[data-kb-tab="care"]');
     await has('[data-kb-row="source"]');
+    // A result page can end far below the fold. Paging must return to the first match.
+    write("分页.md", Array.from({ length: 112 }, (_, i) => "分页测试 " + i).join("\n"));
+    await act("main", "add", { files: ["分页.md"] });
+    await key("[data-kb-search]", "分页测试");
+    await has("[data-kb-page=next]");
+    const viewport = q("[data-kb-results]") + ".parentElement";
+    await js(q("[data-kb-occurrences]") + ".click()");
+    await js(viewport + ".scrollTop=500");
+    assert.ok(await js(viewport + ".scrollTop>0"));
+    await click("[data-kb-page=next]:enabled");
+    await has("[data-kb-page=prev]:enabled");
+    assert.equal(await js(viewport + ".scrollTop"), 0);
+    await click("[data-kb-page=next]:enabled");
+    await until(() => js("!" + q("[data-kb-page=next]")), "last results page");
+    await click("[data-kb-page=prev]:enabled");
+    await has("[data-kb-page=next]:enabled");
     assert.equal(copied, false);
     return;
   }
