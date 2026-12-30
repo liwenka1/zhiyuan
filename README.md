@@ -104,7 +104,7 @@ Zhiyuan saves preview choices locally and checks the branch and files again when
 
 Check the counts below the branch name to see how far ahead or behind it is. Cloud icons in the history show which commits have been pushed. When `git push` or `git fetch` in a terminal or another client updates a local remote-tracking branch, Zhiyuan updates the view automatically without contacting the remote.
 
-Zhiyuan excludes private `.zhiyuan/` snapshots from its Git view and blocks commits that include them. Open the repository root and choose **Ignore locally** to add `/.zhiyuan/` to `.git/info/exclude` on this machine. This leaves `.gitignore`, tracked files and history intact. Copies of the folder may still include private data.
+Zhiyuan automatically excludes `.zhiyuan/` from local Git repositories opened at the workspace root. Once the directory exists, Zhiyuan adds `/.zhiyuan/` to `.git/info/exclude` if needed, including when Git is initialized later. Shared `.gitignore` files, tracked files and history remain untouched. You can turn this off in **Settings → AI collaboration → Automatically ignore the collaboration folder**. Existing rules stay in place. Force-adding files or copying or syncing the folder can still include private data.
 
 ## Screenshots
 

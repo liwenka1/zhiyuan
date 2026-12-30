@@ -18,7 +18,12 @@ export function localExclude(root: string, append: boolean) {
   const git = path.join(root, ".git");
   const info = path.join(git, "info");
   const file = path.join(info, "exclude");
-  if (!lstatSync(git).isDirectory() || realpathSync(git) !== git) return false;
+  if (
+    !lstatSync(git).isDirectory() ||
+    realpathSync(git) !== git ||
+    lstatSync(path.join(git, "commondir"), { throwIfNoEntry: false })
+  )
+    return false;
   let parent = lstatSync(info, { throwIfNoEntry: false });
   if (!parent) {
     if (!append) return true;

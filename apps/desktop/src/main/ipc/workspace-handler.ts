@@ -215,6 +215,7 @@ function isApprovedWorkspacePath(workspacePath: string): boolean {
  * 注册工作区和文件系统相关的 IPC 处理器
  */
 export function registerWorkspaceHandlers(): void {
+  const observePrivacy = registerGitHandlers();
   // 选择工作区
   handleAppIpc(
     "workspace:select",
@@ -276,6 +277,7 @@ export function registerWorkspaceHandlers(): void {
         // 只有扫描成功后才绑定工作区并启动文件监听。
         windowManager.setWorkspacePath(win.id, workspacePath);
         fileWatcherManager.startWatching(workspacePath, win.id);
+        observePrivacy(event);
         return data;
       } finally {
         if (pendingWorkspaceScans.get(win.id) === scanToken) {
@@ -310,7 +312,6 @@ export function registerWorkspaceHandlers(): void {
 
   registerWatcherHandlers();
   registerCollaborationHandlers(getWorkspaceEntryPath);
-  registerGitHandlers();
 
   // 打开文件
   handleAppIpc(

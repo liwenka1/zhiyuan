@@ -20,7 +20,18 @@ import type {
   GitSync
 } from "@shared/git";
 export const gitApi = {
-  privacy: (enable?: boolean): Promise<IpcResultDTO<PrivateGitInfo>> => ipcRenderer.invoke("git:privacy", enable),
+  privacy: (): Promise<IpcResultDTO<PrivateGitInfo>> => ipcRenderer.invoke("git:privacy"),
+  autoIgnore: (enabled?: boolean): Promise<IpcResultDTO<boolean>> => ipcRenderer.invoke("git:auto-ignore", enabled),
+  onPrivacyChanged(callback: (state: PrivateGitInfo) => void) {
+    const listener = (_event: Electron.IpcRendererEvent, state: PrivateGitInfo) => callback(state);
+    ipcRenderer.on("git:privacy-changed", listener);
+    return () => ipcRenderer.removeListener("git:privacy-changed", listener);
+  },
+  onAutoIgnoreChanged(callback: (enabled: boolean) => void) {
+    const listener = (_event: Electron.IpcRendererEvent, enabled: boolean) => callback(enabled);
+    ipcRenderer.on("git:auto-ignore-changed", listener);
+    return () => ipcRenderer.removeListener("git:auto-ignore-changed", listener);
+  },
   fileStatus: (): Promise<IpcResultDTO<GitFileStatus | null>> => ipcRenderer.invoke("git:file-status"),
   previewPull: (head: string, branch: string, resumeKey?: string): Promise<IpcResultDTO<GitPullPreview>> =>
     ipcRenderer.invoke("git:preview-pull", head, branch, resumeKey),

@@ -161,35 +161,48 @@ export class WorkspaceGit {
     }
   }
   async privacy(enable = false): Promise<PrivateGitInfo> {
-    const location = await this.location();
-    if (location !== "repository" && location !== "nested") return { state: "outside", exists: false, ignored: false };
+    const outside: PrivateGitInfo = { state: "outside", exists: false, ignored: false };
     const root = await realpath(this.root);
     const info = await lstat(path.join(root, ".zhiyuan")).catch((err: NodeJS.ErrnoException) => {
       if (err.code !== "ENOENT") throw err;
       return undefined;
     });
     const exists = !!info;
+    const location = await this.location();
+    if (location === "uninitialized") return outside;
+    if (location === "missing") {
+      if (exists && (await lstat(path.join(root, ".git")).catch(() => null))) throw new Error("Git unavailable");
+      return outside;
+    }
     const tracked = (await this.git(["ls-files", "--cached", "-z", "--", ".zhiyuan"])).length > 0;
-    const check = () =>
-      this.git(["check-ignore", "--no-index", "-q", "--", ".zhiyuan/"]).then(
+    if (!exists && !tracked) return outside;
+    if (info && !info.isDirectory()) return { exists, ignored: false, state: tracked ? "tracked" : "manual" };
+    // Match the directory itself. A wildcard covering only its children may still expose exceptions.
+    const matches = (flag: "-q" | "-v") =>
+      this.git(["check-ignore", "--no-index", flag, "--", ".zhiyuan"]).then(
         () => true,
         (err) => {
           if (err.code !== 1) throw err;
           return false;
         }
       );
-    let ignored = await check();
-    const allowed =
-      !tracked && !ignored && location === "repository" && (!info || info.isDirectory()) && localExclude(root, false);
-    if (enable && allowed) {
-      if (!this.valid() || !localExclude(root, true)) throw new Error("Cannot change local exclusions");
-      ignored = await check();
-    }
-    return {
-      exists,
-      ignored,
-      state: tracked ? "tracked" : ignored ? "ignored" : !allowed ? "manual" : enable ? "overridden" : "exposed"
-    };
+    const ignored = await matches("-q");
+    if (tracked || ignored) return { exists, ignored, state: tracked ? "tracked" : "ignored" };
+    if (location !== "repository" || !localExclude(root, false)) return { exists, ignored, state: "manual" };
+    // With -v Git also reports explicit negations. Never silently override them, even in info/exclude.
+    if (await matches("-v")) return { exists, ignored, state: "overridden" };
+    if (!enable) return { exists, ignored, state: "exposed" };
+    const current = await lstat(path.join(root, ".zhiyuan"));
+    if (
+      !current.isDirectory() ||
+      current.dev !== info?.dev ||
+      current.ino !== info.ino ||
+      !this.valid() ||
+      !localExclude(root, true)
+    )
+      throw new Error("Cannot change local exclusions");
+    const verified = await matches("-q");
+    return { exists, ignored: verified, state: verified ? "ignored" : "overridden" };
   }
   private async requireRoot() {
     if ((await this.location()) !== "repository") throw new Error("Open the repository root");

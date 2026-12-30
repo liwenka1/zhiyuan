@@ -267,7 +267,7 @@
       },
       "git": {
         "label": "Git",
-        "body": "Browse commits and uncommitted changes separately. Before committing, check that Git ignores local data in .zhiyuan/."
+        "body": "Browse commits and uncommitted changes separately. Zhiyuan ignores .zhiyuan/ locally by default."
       }
     }
   }

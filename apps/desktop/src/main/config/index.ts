@@ -80,6 +80,7 @@ function isSecureTokenStorageAvailable(): boolean {
 interface AppConfig {
   recentWorkspaces: string[];
   pinnedNotes: Record<string, string[]>;
+  autoIgnoreCollaboration: boolean;
   theme: ThemeMode; // 主题模式（light/dark/system）
   accent: AccentPreference;
   surface: SurfacePreference;
@@ -139,6 +140,7 @@ const store = new Store<AppConfig>({
   defaults: {
     recentWorkspaces: [],
     pinnedNotes: {},
+    autoIgnoreCollaboration: true,
     theme: "system", // 默认跟随系统
     accent: defaultAccent,
     surface: defaultSurface,
@@ -162,6 +164,13 @@ const store = new Store<AppConfig>({
  * 每个窗口的工作区路径由 WindowManager 在内存中管理。
  */
 export const configManager = {
+  getAutoIgnoreCollaboration(): boolean {
+    return store.get("autoIgnoreCollaboration") === true;
+  },
+  setAutoIgnoreCollaboration(enabled: boolean): void {
+    store.set("autoIgnoreCollaboration", enabled);
+  },
+
   /**
    * 获取最近打开的工作区列表
    */

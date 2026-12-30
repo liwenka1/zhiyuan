@@ -112,6 +112,9 @@ function useActivity(root: string, showGit: () => void) {
       fileIpc.onDeleted(schedule),
       folderIpc.onAdded(schedule),
       folderIpc.onDeleted(schedule),
+      // Hidden files bypass the note watcher. A new repository or a change to
+      // its ignore rules can still affect every row in the working tree.
+      window.api.git.onPrivacyChanged(schedule),
       useNoteStore.subscribe((cur, prev) => {
         if (cur.savingNoteIds.size < prev.savingNoteIds.size) schedule();
       }),

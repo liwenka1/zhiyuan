@@ -242,9 +242,14 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
   }, [git.references]);
   const latestStatus = useRef(git.status);
   useEffect(() => {
-    if (latestStatus.current === git.status) return;
+    // A working-tree update can arrive while the previous list is still loading.
+    // Consume it only when we can act on it, including initialization in a terminal.
+    if (!active || busy || latestStatus.current === git.status) return;
     latestStatus.current = git.status;
-    if (!active || !repo || busy || !git.status) return;
+    if (!repo || !git.status) {
+      if (!!repo !== !!git.status) void refresh();
+      return;
+    }
     if (repo.stagedKey !== git.status.stagedKey || JSON.stringify(repo.files) !== JSON.stringify(git.status.files)) {
       void refresh();
     }
@@ -715,7 +720,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
         )
       }
     >
-      {repo && !hash && !reviewing && <WorkspacePrivacy where="git" />}
+      {active && repo && !hash && !reviewing && <WorkspacePrivacy where="git" index={repo.stagedKey} />}
       {!busy && git.suspended && (
         <div
           data-pull-suspended
