@@ -19,6 +19,13 @@ import { useKnowledge } from "./navigation";
 export function LibraryItems({ library, toolbar = false }: { library: LibraryInfo; toolbar?: boolean }) {
   const { l, setManagement, choose, busy, state, send } = useKnowledge();
   const id = library.id;
+  if (library.problem)
+    return (
+      <ContextMenuItem onClick={() => void choose(id)}>
+        <RefreshCw />
+        {l("查看问题", "Inspect issue")}
+      </ContextMenuItem>
+    );
   return (
     <>
       {toolbar ? (

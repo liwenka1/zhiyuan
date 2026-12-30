@@ -1,3 +1,4 @@
+import { MetadataNotice } from "@/features/collaboration/metadata-notice";
 import { ItemMenu } from "@/components/app/item-menu";
 import { LibraryItems } from "./record-menu";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -19,13 +20,16 @@ function Libraries() {
   return (
     <>
       <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-12">
-        <h2 className="min-w-0 flex-1 truncate font-medium @max-[129px]/left:hidden">{l("知识库", "Knowledge")}</h2>
+        <h2 title={l("知识库", "Knowledge")} className="min-w-0 flex-1 truncate font-medium @max-[129px]/left:hidden">
+          <span className="@max-[171px]/left:hidden">{l("知识库", "Knowledge")}</span>
+          <span className="hidden @max-[171px]/left:inline">{l("知识库", "Wiki")}</span>
+        </h2>
         <IconButton
           className="ml-auto"
           data-kb-create
           aria-label={l("新建知识库", "New library")}
           title={l("新建知识库", "New library")}
-          disabled={busy}
+          disabled={busy || !!state.registryIssue}
           onClick={() => setManagement({ action: "create", id: "" })}
         >
           <Plus />
@@ -58,7 +62,14 @@ function Libraries() {
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 text-[13px] leading-5 wrap-anywhere">{lib.name}</span>
                   <span className="text-muted-foreground mt-0.5 block text-xs">
-                    {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
+                    {lib.problem ? (
+                      <span className="text-destructive">{l("无法读取", "Unreadable")}</span>
+                    ) : (
+                      <>
+                        {" "}
+                        {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
+                      </>
+                    )}
                   </span>
                 </span>
                 {lib.running ? (
@@ -206,7 +217,7 @@ function Directory({ files }: { files?: string[] }) {
           <ItemMenu key={lib.id} items={<LibraryItems library={lib} />}>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !!(files?.length && lib.problem)}
               data-kb-target={lib.id}
               className="hover:bg-row-hover border-divider flex w-full cursor-pointer flex-wrap items-center gap-3 border-t px-1 py-4 text-left"
               onClick={() =>
@@ -218,7 +229,14 @@ function Directory({ files }: { files?: string[] }) {
               <BookOpen className="text-muted-foreground size-4" />
               <span className="min-w-0 flex-1 font-medium wrap-anywhere">{lib.name}</span>
               <span className="text-muted-foreground text-xs">
-                {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
+                {lib.problem ? (
+                  <span className="text-destructive">{l("无法读取", "Unreadable")}</span>
+                ) : (
+                  <>
+                    {" "}
+                    {lib.topics.length} {l("主题", "topics")} · {lib.files.length} {l("来源", "sources")}
+                  </>
+                )}
                 {lib.drafts > 0 && " · " + lib.drafts + l(" 待审", " pending")}
               </span>
             </button>
@@ -230,7 +248,12 @@ function Directory({ files }: { files?: string[] }) {
 }
 
 function Detail() {
-  const { page, library, state, all, l, choose } = useKnowledge();
+  const { page, library, state, all, l, choose, send } = useKnowledge();
+  const issue = state.registryIssue ?? library?.problem;
+  if (issue)
+    return (
+      <MetadataNotice key={issue.id} name={library?.name} issues={[issue]} reload={() => void send({ type: "list" })} />
+    );
   if (page.kind === "target" || (all && page.kind === "start") || !library)
     return (
       <>
@@ -256,7 +279,7 @@ function Detail() {
   );
 }
 export function KnowledgePanels() {
-  const { active, state, management } = useKnowledge();
+  const { active, state, management, library, l } = useKnowledge();
   const slots = useContext(WorkspaceSlots);
   if (!slots?.left || !slots.middle || !slots.detail || (!active && !state.library)) return null;
   return (
@@ -270,7 +293,14 @@ export function KnowledgePanels() {
       )}
       {createPortal(
         <div className={active ? "h-full min-h-0" : "hidden"}>
-          <Library />
+          {state.registryIssue || library?.problem ? (
+            <div className="text-muted-foreground space-y-2 p-4 text-xs">
+              <strong className="block wrap-anywhere">{library?.name ?? l("知识库", "Knowledge")}</strong>
+              <p>{l("此处资料暂时不可用，请查看右侧提示。", "See the details pane to recover this library.")}</p>
+            </div>
+          ) : (
+            <Library />
+          )}
         </div>,
         slots.middle
       )}

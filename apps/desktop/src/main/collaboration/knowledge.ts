@@ -90,12 +90,22 @@ function reader(event: Electron.IpcMainInvokeEvent, panel: Panel) {
     return sample({ kind: "knowledge", file });
   };
 }
+export function notifyLibraryRepair(root: string) {
+  requireInput(
+    !writing.has(root) &&
+      ![...panels.values()].some(
+        (panel) => panel.libraries.root === root && [...panel.jobs.values()].some((w) => w.job)
+      ),
+    "Busy"
+  );
+  notify(root);
+}
 export function registerKnowledge(save: Save) {
   handleAppIpc(
     "collaboration:knowledgeLibraries",
     wrapIpcHandlerWithEvent(async (event) => {
       const { workspacePath } = getCallerWorkspaceScope(event);
-      return new KnowledgeLibraries(workspacePath, app.getPath("userData")).directory();
+      return new KnowledgeLibraries(workspacePath, app.getPath("userData")).directory().filter((lib) => !lib.problem);
     })
   );
   handleAppIpc(
@@ -115,19 +125,36 @@ export function registerKnowledge(save: Save) {
       const root = libraries.root;
       const read = reader(event, panel);
       const view = async (library: string): Promise<KnowledgeView> => {
-        const state =
-          library === "all" ? { sources: [], topics: [], drafts: [] } : await libraries.get(library).view(read);
-        requireInput(valid());
-        const work = jobs.get(library);
         const directory = libraries
           .directory()
           .map((lib) => ({ ...lib, running: !!jobs.get(lib.id)?.running, failed: !!jobs.get(lib.id)?.error }));
-        requireInput(library === "all" || directory.some((lib) => lib.id === library), "Library unavailable");
+        const current = directory.find((lib) => lib.id === library);
+        requireInput(library === "all" || current, "Library unavailable");
+        const state =
+          !current || current.problem
+            ? { sources: [], topics: [], drafts: [] }
+            : await libraries.get(library).view(read);
+        requireInput(valid());
+        const work = jobs.get(library);
         return { ...state, library, libraries: directory, running: work?.running, error: work?.error };
       };
       let library = action.library;
       if (action.type === "list") {
-        const list = libraries.list();
+        let list;
+        try {
+          list = libraries.list();
+        } catch {
+          const registryIssue = libraries.problem()?.issue;
+          requireInput(registryIssue);
+          return {
+            library: "",
+            libraries: [],
+            sources: [],
+            topics: [],
+            drafts: [],
+            registryIssue
+          } satisfies KnowledgeView;
+        }
         return view(library === "all" || list.some((v) => v.id === library) ? library : list[0].id);
       }
       const related = () => [...panels.values()].filter((other) => other.libraries.root === root);
@@ -147,6 +174,7 @@ export function registerKnowledge(save: Save) {
         return view(library);
       }
       const store = libraries.get(library);
+      if (action.type !== "stop" && action.type !== "dismiss") store.describe();
       const p: Work = jobs.get(library) ?? {};
       jobs.set(library, p);
       switch (action.type) {

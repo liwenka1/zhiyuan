@@ -183,7 +183,12 @@ export function CollaborationDialog({
     setShareKnowledge([]);
     setLibraries([]);
     void window.api.collaboration.knowledgeLibraries().then((r) => {
-      if (valid() && r.ok) setLibraries(r.value);
+      if (valid() && r.ok)
+        setLibraries(
+          r.value.map((lib) =>
+            lib.builtIn && !i18n.language.startsWith("zh") ? { ...lib, name: "Default library" } : lib
+          )
+        );
     });
     setPast(noHistory);
     setAvailable(docs);

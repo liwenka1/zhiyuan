@@ -1,5 +1,5 @@
 import { Context } from "./navigation";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNoteStore, useWorkspaceStore, flushAllDebouncedSaves } from "@/stores";
 import { beginFileOperation } from "@/stores/note-store/operation-guard";
@@ -28,7 +28,16 @@ function useModel(root: string, open: (file: string) => boolean | void, active: 
   const switching = useRef(false);
   const pendingReload = useRef(false);
   const [tick, refresh] = useState(0);
-  const [state, setState] = useState(empty);
+  const [savedState, setState] = useState(empty);
+  const state = useMemo(
+    () => ({
+      ...savedState,
+      libraries: savedState.libraries.map((lib) =>
+        lib.builtIn ? { ...lib, name: i18n.language.startsWith("zh") ? "默认知识库" : "Default library" } : lib
+      )
+    }),
+    [savedState, i18n.language]
+  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [indexing, setIndexing] = useState(false);

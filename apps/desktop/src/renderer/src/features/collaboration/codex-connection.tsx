@@ -1,3 +1,4 @@
+import { HistoryStoragePanel } from "./history-storage";
 import { WorkspacePrivacy } from "@/features/git/workspace-privacy";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -63,7 +64,7 @@ export function CodexConnectionPanel({ onReady }: { onReady?: (ready: boolean) =
   }
 
   const compact = !!onReady;
-  if (compact && ready) return null;
+  if (compact && ready) return <WorkspacePrivacy where="share" />;
   const failed = message === "failed";
   const issue = failed || state === "invalid" || state === "conflict" || state === "unavailable";
   return (
@@ -175,6 +176,7 @@ export function CodexConnectionPanel({ onReady }: { onReady?: (ready: boolean) =
       </div>
       {!compact && <p className="text-muted-foreground text-xs leading-relaxed">{t("privacy")}</p>}
       <WorkspacePrivacy where={compact ? "share" : "settings"} />
+      {!compact && <HistoryStoragePanel />}
     </section>
   );
 }

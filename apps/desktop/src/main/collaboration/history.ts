@@ -1,3 +1,5 @@
+import { setImmediate as yieldToApp } from "node:timers/promises";
+import { BrokenMetadata, mirror, readRegular } from "./safe-metadata";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -43,10 +45,11 @@ interface Task extends Activity {
 }
 
 type HistoryRow = { task: Task; change: Change };
-const taskName = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+export const taskName = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const objectName = /^[a-f0-9]{64}$/;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
-const limit = 8 * 1024 * 1024;
+export const manifestLimit = 8 * 1024 * 1024;
+const limit = manifestLimit;
 let lastId = 0;
 export const recording = new Set<string>();
 
@@ -64,22 +67,28 @@ function ensureDirectory(root: string, segments: string[], create = false) {
   return directory;
 }
 
-function readObject(file: string) {
+export function readSnapshot(file: string, name: string) {
   const stat = lstatSync(file);
   requireInput(stat.isFile() && stat.size <= limit, "Invalid history entry");
-  return readFileSync(file);
+  const text = gunzipSync(readFileSync(file), { maxOutputLength: limit }).toString("utf8");
+  requireInput(hash(text) === name, "Damaged snapshot");
+  return text;
 }
 
-function readTask(directory: string, groupId: string): Task {
+function readTask(directory: string, groupId: string) {
   requireInput(taskName.test(groupId));
-  const data: Task = JSON.parse(readObject(path.join(directory, groupId + ".json")).toString("utf8"));
+  return parseManifest(readRegular(path.join(directory, groupId + ".json"), limit), groupId);
+}
+export function parseManifest(dataBytes: Buffer, groupId: string): Task {
+  requireInput(taskName.test(groupId));
+  const data: Task = JSON.parse(dataBytes.toString("utf8"));
   requireInput(
     data.format === 1 &&
       data.groupId === groupId &&
       typeof data.goal === "string" &&
       Array.isArray(data.sources) &&
       data.sources.every((s) => typeof s === "string") &&
-      (!data.commits ||
+      (data.commits === undefined ||
         (Array.isArray(data.commits) &&
           data.commits.every((c) => typeof c === "string" && /^[a-f0-9]{40,64}$/.test(c)))) &&
       Array.isArray(data.changes)
@@ -102,7 +111,9 @@ function readTask(directory: string, groupId: string): Task {
 
 // Immutable compressed snapshots. Task manifests contain only relative paths and content IDs.
 export class NoteHistory {
-  private cached?: { stamp: string; rows: HistoryRow[] };
+  private cached?: { stamp: string; rows: HistoryRow[]; issues: BrokenMetadata[] };
+  private files = new Map<string, { stamp: string; task: Task }>();
+  private loading?: Promise<void>;
   constructor(readonly workspace: string) {}
   private directory(type: "objects" | "tasks", create = false) {
     return ensureDirectory(this.workspace, [".zhiyuan", type], create);
@@ -112,9 +123,7 @@ export class NoteHistory {
     requireInput(objectName.test(name));
     const dir = this.directory("objects");
     requireInput(dir);
-    const text = gunzipSync(readObject(path.join(dir, name)), { maxOutputLength: limit }).toString("utf8");
-    requireInput(hash(text) === name, "Damaged snapshot");
-    return text;
+    return readSnapshot(path.join(dir, name), name);
   }
   private put(text: string | null) {
     if (text === null) return null;
@@ -131,28 +140,87 @@ export class NoteHistory {
     }
     return name;
   }
-  private entries() {
+  private stamp(dir: string) {
+    const s = lstatSync(dir, { bigint: true });
+    requireInput(s.isDirectory());
+    return [s.dev, s.ino, s.ctimeNs, s.mtimeNs].join("/");
+  }
+  issue(id: string) {
     const dir = this.directory("tasks");
-    if (!dir) return [];
-    // All published manifests are atomic renames. Reuse only their metadata while browsing
-    // an unchanged directory. Snapshot contents are verified on every read.
-    const stat = lstatSync(dir, { bigint: true });
-    const stamp = [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs].join("/");
-    if (this.cached?.stamp === stamp) return this.cached.rows;
+    requireInput(dir && taskName.test(id));
+    return new BrokenMetadata(path.join(dir, id + ".json"), { kind: "history", id }, limit, (b) =>
+      parseManifest(b, id)
+    );
+  }
+  // Both synchronous actions and interruptible first-page reads build the
+  // same index. Never publish partial results from a changed directory.
+  private *scan(force = false) {
+    const dir = this.directory("tasks");
+    if (!dir) {
+      this.cached = undefined;
+      this.files.clear();
+      return;
+    }
+    const stamp = this.stamp(dir);
+    if (!force && this.cached?.stamp === stamp) return;
+    const files = new Map<string, { stamp: string; task: Task }>();
     const rows: HistoryRow[] = [];
+    const issues: BrokenMetadata[] = [];
+    let slice = performance.now();
     for (const name of readdirSync(dir)) {
       if (!name.endsWith(".json") || !taskName.test(name.slice(0, -5))) continue;
-      const task = readTask(dir, name.slice(0, -5));
-      const files = new Map<string, Change>();
-      for (const change of task.changes) {
-        const first = files.get(change.file);
-        files.set(change.file, first ? { ...change, before: first.before } : change);
+      const id = name.slice(0, -5);
+      if (performance.now() - slice > 5) {
+        yield;
+        if (this.directory("tasks") !== dir || this.stamp(dir) !== stamp) return;
+        slice = performance.now();
       }
-      for (const change of files.values()) rows.push({ task, change });
+      try {
+        const stat = lstatSync(path.join(dir, name), { bigint: true });
+        requireInput(stat.isFile() && stat.nlink === 1n);
+        const mark = [stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].join("/");
+        const cached = this.files.get(id);
+        const task = cached?.stamp === mark ? cached.task : readTask(dir, id);
+        files.set(id, { stamp: mark, task });
+        const changes = new Map<string, Change>();
+        for (const change of task.changes) {
+          const first = changes.get(change.file);
+          changes.set(change.file, first ? { ...change, before: first.before } : change);
+        }
+        for (const change of changes.values()) rows.push({ task, change });
+      } catch {
+        issues.push(this.issue(id));
+      }
     }
     rows.sort((a, b) => b.change.id - a.change.id);
-    this.cached = { stamp, rows };
-    return rows;
+    this.files = files;
+    this.cached = { stamp, rows, issues };
+  }
+  private entries() {
+    const work = this.scan();
+    while (!work.next().done) {
+      /* synchronous callers verify before writing */
+    }
+    return this.cached?.rows ?? [];
+  }
+  async page(before?: number, query?: string, matches?: Set<string>) {
+    if (!this.loading) {
+      const work = this.scan((!before && !query) || !!this.cached?.issues.length);
+      this.loading = (async () => {
+        while (!work.next().done) await yieldToApp();
+      })().finally(() => {
+        this.loading = undefined;
+      });
+    }
+    await this.loading;
+    return this.list(before, query, matches);
+  }
+  private verify(row: HistoryRow) {
+    const dir = this.directory("tasks");
+    requireInput(
+      dir && JSON.stringify(readTask(dir, row.task.groupId)) === JSON.stringify(row.task),
+      "History changed"
+    );
   }
   private info(task: Task, change: Change): RevisionInfo {
     const { id, file, reason, action, created } = change;
@@ -196,7 +264,11 @@ export class NoteHistory {
           rows.some((row) => [row.file, row.goal, row.reason].some((value) => value.toLowerCase().includes(needle))))
     );
     const page = tasks.slice(0, 50);
-    return { items: page.flat(), next: tasks.length > page.length ? page.at(-1)![0].id : null };
+    return {
+      items: page.flat(),
+      next: tasks.length > page.length ? page.at(-1)![0].id : null,
+      issues: this.cached?.issues.map((v) => v.issue) ?? []
+    };
   }
   // Pin only the selected net changes at authorization time. No subsequent
   // edits, chat messages, source paths or current versions enter this grant.
@@ -209,6 +281,7 @@ export class NoteHistory {
         row && row.change.file && row.change.before !== row.change.after && !recording.has(row.task.groupId),
         "History changed"
       );
+      this.verify(row);
       const { task, change } = row;
       return { info: this.info(task, change), read: (side: "before" | "after") => this.read(change[side]) };
     });
@@ -218,6 +291,7 @@ export class NoteHistory {
     const rows = this.entries();
     const row = rows.find((r) => r.change.id === id);
     requireInput(row, "Missing version");
+    this.verify(row);
     const { task, change } = row;
     return {
       ...this.info(task, change),
@@ -265,6 +339,7 @@ export class NoteHistory {
     const tmp = path.join(dir, "." + randomUUID() + ".pending");
     writeFileSync(tmp, data, { mode: 0o600, flag: "wx" });
     renameSync(tmp, target);
+    mirror(target, data);
     this.cached = undefined;
     return rows.some((row) => !!row.file);
   }
@@ -317,13 +392,16 @@ export class NoteHistory {
           });
           renameSync(ready, temp);
         }
+        const metadata = readRegular(temp, limit).toString("utf8");
         renameSync(temp, file);
+        mirror(file, metadata);
         this.cached = undefined;
       }
     };
   }
   restore(request: RevisionRequest, live?: string) {
     const selected = this.get(request.id);
+    requireInput(!this.cached?.issues.length, "Incomplete history");
     requireInput(selected.file && (request.side === "before" || request.side === "after"));
     requireInput(selected.head === request.head, "Version changed");
     let expected = selected.head === selected.id ? selected.after : this.get(selected.head).after;
@@ -346,6 +424,7 @@ export class NoteHistory {
   }
   assertIdentity(file: string, target: string) {
     const current = this.entries().find((row) => row.change.file === file)?.change;
+    requireInput(!this.cached?.issues.length, "Incomplete history");
     requireInput(current?.identity && current.identity === fileIdentity(target), "Note replaced");
   }
 }

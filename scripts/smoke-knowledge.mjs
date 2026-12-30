@@ -366,6 +366,23 @@ async function exercise(win) {
     assert.equal((await call("knowledgeSearch", { library: lib, query: "signatures" })).total, 0);
     assert.equal((await call("knowledgeSearch", { library: "all", query: "signatures" })).total, 1);
     console.log("Multiple libraries, deduplicated results, source reuse, links and navigation passed");
+    if (!multiLive) {
+      const meta = ".zhiyuan/knowledge/libraries/" + lib + "/index.json";
+      const before = readFileSync(file(meta), "utf8");
+      const content = readFileSync(file("概述.md"), "utf8");
+      write(meta, "{");
+      await click(main);
+      await has("[data-kb-add-source]");
+      assert.equal((await call("knowledgeSearch", { library: "all", query: marker })).total, 1);
+      await click(second);
+      await has("[data-metadata-issue=library]");
+      await click("[data-restore-metadata]");
+      await click("[data-confirm-metadata]");
+      await until(() => js("!document.querySelector('[data-metadata-issue]')"), "restored one library");
+      assert.equal(readFileSync(file(meta), "utf8"), before);
+      assert.equal(readFileSync(file("概述.md"), "utf8"), content);
+      console.log("Damaged library isolated, cross-library search and recovery passed");
+    }
     if (multiLive) {
       const ids = ["main", lib];
       const proofs = ids.map(() => randomBytes(9).toString("hex"));

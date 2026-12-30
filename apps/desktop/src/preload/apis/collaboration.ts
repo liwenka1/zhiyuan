@@ -1,3 +1,4 @@
+import type { MetadataAction, MetadataIssue, HistoryStorage } from "@shared/workspace-care";
 import type { KnowledgeRequest, KnowledgeMatches, KnowledgeSearch, KnowledgeView } from "@shared/knowledge";
 import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
@@ -20,6 +21,10 @@ import type {
 } from "@shared/collaboration";
 
 export const collaborationApi = {
+  storage: (token?: string): Promise<IpcResultDTO<HistoryStorage>> =>
+    ipcRenderer.invoke("collaboration:storage", token),
+  metadata: (action: MetadataAction): Promise<IpcResultDTO<void>> =>
+    ipcRenderer.invoke("collaboration:metadata", action),
   knowledgeLibraries: (): Promise<IpcResultDTO<KnowledgeView["libraries"]>> =>
     ipcRenderer.invoke("collaboration:knowledgeLibraries"),
   knowledge: (action: KnowledgeRequest): Promise<IpcResultDTO<KnowledgeView>> =>
@@ -53,7 +58,7 @@ export const collaborationApi = {
     before?: number,
     query?: string,
     forSharing?: boolean
-  ): Promise<IpcResultDTO<{ items: RevisionInfo[]; next: number | null }>> =>
+  ): Promise<IpcResultDTO<{ items: RevisionInfo[]; next: number | null; issues: MetadataIssue[] }>> =>
     ipcRenderer.invoke("collaboration:history", before, query, forSharing),
   conversations: (query: string): Promise<IpcResultDTO<ConversationSummary[]>> =>
     ipcRenderer.invoke("collaboration:conversations", query),

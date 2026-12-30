@@ -1,3 +1,5 @@
+import { BrokenMetadata, mirror } from "./safe-metadata";
+import type { MetadataTarget } from "@shared/workspace-care";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, writeFileSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -86,6 +88,16 @@ export class JsonFile<T> {
     requireInput(!stat || (stat.isFile() && stat.nlink === 1 && stat.size <= maxMetadata));
     return create || stat ? file : undefined;
   }
+  problem(target: MetadataTarget) {
+    try {
+      this.read();
+      return undefined;
+    } catch {
+      const file = this.path(false);
+      requireInput(file);
+      return new BrokenMetadata(file, target, maxMetadata, (b) => this.check(JSON.parse(b.toString("utf8"))));
+    }
+  }
   read(): T {
     const name = this.path(false);
     if (!name) return this.empty();
@@ -98,10 +110,12 @@ export class JsonFile<T> {
     const data = JSON.stringify(value);
     requireInput(Buffer.byteLength(data) <= maxMetadata, "Storage full");
     const file = this.path(true)!;
+    if (lstatSync(file, { throwIfNoEntry: false })) this.read();
     const tmp = file + "." + randomUUID();
     writeFileSync(tmp, data, { flag: "wx", mode: 0o600 });
     try {
       renameSync(tmp, file);
+      if (!this.folders.includes("versions")) mirror(file, data);
     } finally {
       rmSync(tmp, { force: true });
     }
@@ -201,6 +215,9 @@ export class KnowledgeStore {
         }
       }
     );
+  }
+  problem(id: string) {
+    return this.catalog.problem({ kind: "library", id }) ?? this.pending.problem({ kind: "drafts", id });
   }
   describe() {
     const { files, topics } = this.catalog.read();

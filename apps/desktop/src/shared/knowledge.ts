@@ -1,3 +1,4 @@
+import type { MetadataIssue } from "./workspace-care";
 import { isMaterial } from "./collaboration";
 import { workspaceFileKind } from "./workspace-files";
 
@@ -58,6 +59,8 @@ export interface KnowledgeState {
   error?: string;
 }
 export interface LibraryInfo {
+  problem?: MetadataIssue;
+  builtIn?: boolean;
   id: string;
   name: string;
   files: string[];
@@ -67,6 +70,7 @@ export interface LibraryInfo {
   failed?: boolean;
 }
 export interface KnowledgeView extends KnowledgeState {
+  registryIssue?: MetadataIssue;
   library: string;
   libraries: LibraryInfo[];
 }

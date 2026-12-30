@@ -101,7 +101,7 @@ function Privacy({ where }: { where: "settings" | "git" | "share" }) {
         {!small && (
           <p className="text-muted-foreground mt-1">
             {l(
-              "仅本机忽略会在 .git/info/exclude 添加规则。复制或同步整个文件夹仍会包含这些资料。",
+              "只写入本机当前仓库的 .git/info/exclude，不会改动 .gitignore。复制或同步整个文件夹仍会包含这些资料。",
               "The local rule goes in .git/info/exclude. Folder copies and sync may still include these files."
             )}
           </p>
@@ -121,7 +121,7 @@ function Privacy({ where }: { where: "settings" | "git" | "share" }) {
             title={l("将 /.zhiyuan/ 添加到 .git/info/exclude", "Add /.zhiyuan/ to .git/info/exclude")}
             onClick={() => void protect()}
           >
-            {l("仅本机忽略", "Ignore locally")}
+            {l("仅本仓库忽略", "Ignore locally")}
           </Button>
         )
       )}

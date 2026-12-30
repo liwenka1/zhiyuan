@@ -1,3 +1,5 @@
+import { MetadataNotice } from "./metadata-notice";
+import type { MetadataIssue } from "@shared/workspace-care";
 import { ItemMenu } from "@/components/app/item-menu";
 import { ArchiveItems, ReviewFileItems, TaskItems, type ChatCommand } from "./review-menu";
 import { GrantDetails } from "./grant-details";
@@ -85,6 +87,8 @@ export function ReviewWorkspace(props: Props) {
     () => createFileDateFormatter(today, i18n.language, noteText("yesterday")),
     [today, i18n.language, noteText]
   );
+  const [problems, setProblems] = useState<MetadataIssue[]>([]);
+  const incomplete = problems.length > 0;
   const [history, setHistory] = useState<{ items: RevisionInfo[]; next: number | null; query: string | null }>({
     items: [],
     next: null,
@@ -180,10 +184,12 @@ export function ReviewWorkspace(props: Props) {
         window.api.collaboration
           .history(undefined, query)
           .then(unwrapIpcResult)
-          .then(({ items, next }) => {
+          .then(({ items, next, issues }) => {
             if (!alive) return;
+            setProblems(issues);
             // Reopening the view shouldn't discard older pages when the archive hasn't changed.
             setHistory((previous) =>
+              !issues.length &&
               previous.query === query &&
               next !== null &&
               previous.items.length > items.length &&
@@ -241,7 +247,11 @@ export function ReviewWorkspace(props: Props) {
         if (alive) setDetail(row);
       })
       .catch(() => {
-        if (alive) setLoadError(true);
+        if (alive) {
+          setDetail(undefined);
+          setConfirm(null);
+          setLoadError(true);
+        }
       });
     return () => {
       alive = false;
@@ -267,6 +277,7 @@ export function ReviewWorkspace(props: Props) {
     try {
       if (!more || history.query !== query) return;
       const page = unwrapIpcResult(await window.api.collaboration.history(more, query));
+      setProblems(page.issues);
       setHistory((prev) =>
         prev === history ? { items: [...prev.items, ...page.items], next: page.next, query } : prev
       );
@@ -773,7 +784,7 @@ export function ReviewWorkspace(props: Props) {
                     <ReviewFileItems
                       file={row.file}
                       revision={row.live ? undefined : row.id}
-                      disabled={busy}
+                      disabled={busy || (!row.live && incomplete)}
                       select={inspect}
                       onOpened={onBack}
                       restore={(request) => {
@@ -815,9 +826,31 @@ export function ReviewWorkspace(props: Props) {
         data-result={item?.id}
         data-history-detail={version?.id}
       >
+        {incomplete && !showChats && (
+          <MetadataNotice
+            issues={problems}
+            reload={() => {
+              setConfirm(null);
+              setRefresh((n) => n + 1);
+            }}
+          />
+        )}
         {(error || loadError) && (
           <p role="alert" className="bg-destructive/5 text-destructive px-4 py-2 text-xs">
             {error || t("historyError")}
+            {loadError && (
+              <Button
+                className="ml-2"
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  setRefresh((n) => n + 1);
+                  setLoadError(false);
+                }}
+              >
+                {i18n.language.startsWith("zh") ? "重试" : "Retry"}
+              </Button>
+            )}
           </p>
         )}
         {previewChat ? (
@@ -872,7 +905,7 @@ export function ReviewWorkspace(props: Props) {
               pendingChange={confirm?.ordinal}
               onNavigate={confirm?.ordinal ? () => setConfirm(null) : undefined}
               onRestore={
-                version && version.before !== null && version.after !== null
+                !incomplete && version && version.before !== null && version.after !== null
                   ? (position, ordinal) => {
                       setConfirm({
                         request: { id: version.id, head: version.head, side: "before", chunk: position },
@@ -964,7 +997,7 @@ export function ReviewWorkspace(props: Props) {
                     <Button
                       data-confirm-restore
                       size="sm"
-                      disabled={busy}
+                      disabled={busy || incomplete}
                       onClick={() =>
                         restore(confirm.request, version.file, () => {
                           setConfirm(null);
@@ -984,7 +1017,7 @@ export function ReviewWorkspace(props: Props) {
                       <Button
                         data-restore-before
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || incomplete}
                         variant="outline"
                         onClick={() => {
                           setConfirm({ request: { id: version.id, head: version.head, side: "before" } });
@@ -998,7 +1031,7 @@ export function ReviewWorkspace(props: Props) {
                       <Button
                         data-restore-after
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || incomplete}
                         onClick={() => {
                           setConfirm({ request: { id: version.id, head: version.head, side: "after" } });
                         }}

@@ -11,6 +11,8 @@ import fs, {
   existsSync,
   renameSync
 } from "node:fs";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { once } from "node:events";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -811,6 +813,42 @@ async function exercise(win) {
   await restore("[data-restore-before]", () => !existsSync(clone));
   await has("[data-review-list] [data-change=D]");
   await restore("[data-restore-before]", () => readFileSync(clone, "utf8") === selected);
+  const objects = path.join(workspace, ".zhiyuan", "objects");
+  const originalObjects = fs.readdirSync(objects).sort();
+  const unused = path.join(objects, createHash("sha256").update("unused").digest("hex"));
+  writeFileSync(unused, gzipSync("unused"));
+  fs.utimesSync(unused, new Date(0), new Date(0));
+  await click("[data-settings-toggle]");
+  await click(connectionTab);
+  await has("[data-storage-check]");
+  await click("[data-storage-check]");
+  await has("[data-storage-clean]");
+  await click("[data-storage-clean]");
+  await has("[data-storage-confirm]");
+  assert.ok(existsSync(unused));
+  await click("[data-storage-confirm]");
+  await wait(() => !existsSync(unused), "clean unreferenced snapshot");
+  assert.deepEqual(fs.readdirSync(objects).sort(), originalObjects);
+  await click("[data-settings-page] [data-workspace-toolbar] button:last-child:not([role=tab])");
+  await wait(() => js("!" + find("[data-settings-page]")), "storage closed");
+  console.log("Cleaned an expired unreferenced snapshot, preserving all active versions.");
+  // Damage only one temporary task. The other tasks must remain visible and the mirror is opt-in.
+  const manifest = path.join(workspace, ".zhiyuan", "tasks", creation.groupId + ".json");
+  const originalMetadata = readFileSync(manifest, "utf8");
+  await click("[data-files-toggle]");
+  writeFileSync(manifest, "{");
+  await click("[data-collaboration-toggle]");
+  await has("[data-metadata-issue=history]");
+  await has("[data-history-task]");
+  await click("[data-restore-metadata]");
+  await has("[data-confirm-metadata]");
+  assert.equal(readFileSync(manifest, "utf8"), "{");
+  await click("[data-confirm-metadata]");
+  await wait(() => js("!document.querySelector('[data-metadata-issue]')"), "metadata restored");
+  await has(createdTask);
+  assert.equal(readFileSync(manifest, "utf8"), originalMetadata);
+  assert.equal(readFileSync(clone, "utf8"), selected);
+  console.log("Recovered one task in isolation. Note body unchanged.");
   await click("[data-files-toggle]");
   await wait(() => js(editor + '.state.doc.toString().includes("暂缓开发")'), "writer position");
   await click("[data-file-more-trigger]");

@@ -3,7 +3,7 @@ import type { KnowledgeMatches, KnowledgeSearch, LibraryInfo } from "@shared/kno
 import { requireInput } from "./notebook";
 import { JsonFile, KnowledgeStore, SourceCache, type ReadMaterial } from "./knowledge-store";
 
-type Library = Pick<LibraryInfo, "id" | "name">;
+type Library = Pick<LibraryInfo, "id" | "name" | "builtIn">;
 const key = (name: string) => name.normalize().toLowerCase();
 function check(libraries: Library[]) {
   requireInput(Array.isArray(libraries) && libraries.length > 0 && libraries.length <= 100);
@@ -37,9 +37,12 @@ export class KnowledgeLibraries {
     this.registry = new JsonFile<Library[]>(
       root,
       [".zhiyuan", "knowledge", "libraries"],
-      () => [{ id: "main", name: "默认知识库" }],
+      () => [{ id: "main", name: "默认知识库", builtIn: true }],
       check
     );
+  }
+  problem(id?: string) {
+    return id === undefined ? this.registry.problem({ kind: "registry", id: "" }) : this.get(id).problem(id);
   }
   list() {
     return this.registry.read();
@@ -56,8 +59,25 @@ export class KnowledgeLibraries {
   }
   directory(): LibraryInfo[] {
     return this.list().map((lib) => {
-      const { files, topics, drafts } = this.store(lib.id).describe();
-      return { ...lib, files, topics, drafts };
+      const store = this.store(lib.id);
+      try {
+        const { files, topics, drafts } = store.describe();
+        return { ...lib, files, topics, drafts };
+      } catch {
+        let problem: LibraryInfo["problem"];
+        try {
+          problem = store.problem(lib.id)?.issue;
+        } catch {
+          /* Unsafe path. Never open it for recovery. */
+        }
+        return {
+          ...lib,
+          files: [],
+          topics: [],
+          drafts: 0,
+          problem: problem ?? { id: lib.id, kind: "library" as const }
+        };
+      }
     });
   }
   create(name: string) {
@@ -70,10 +90,12 @@ export class KnowledgeLibraries {
       target = libs.find((v) => v.id === id);
     requireInput(target);
     target.name = name.trim().normalize();
+    delete target.builtIn;
     this.registry.write(libs);
   }
   delete(id: string) {
     const store = this.get(id);
+    store.describe();
     const rest = this.list().filter((v) => v.id !== id);
     requireInput(rest.length > 0, "Last library");
     this.registry.write(rest);
@@ -90,7 +112,7 @@ export class KnowledgeLibraries {
   }
   async search(req: KnowledgeSearch, read: ReadMaterial): Promise<KnowledgeMatches> {
     if (req.library !== "all") return this.get(req.library).search(req, read);
-    const libs = this.directory();
+    const libs = this.directory().filter((lib) => !lib.problem);
     const seen = new Map<string, { version: string; matchedHeader: boolean }>();
     const start = req.offset ?? 0;
     requireInput(Number.isSafeInteger(start) && start >= 0);

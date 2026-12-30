@@ -1,5 +1,7 @@
+import { historyStorage } from "./history-storage";
+import type { MetadataAction } from "@shared/workspace-care";
 import { KnowledgeLibraries } from "./knowledge-libraries";
-import { cancelKnowledge, registerKnowledge } from "./knowledge";
+import { cancelKnowledge, registerKnowledge, notifyLibraryRepair } from "./knowledge";
 import path from "node:path";
 import { app, shell } from "electron";
 import { Conversations } from "./conversations";
@@ -211,16 +213,51 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
   }
 
   handleAppIpc(
+    "collaboration:storage",
+    wrapIpcHandlerWithEvent(async (event, token?: string) => {
+      const { workspacePath, workspaceRevision } = getCallerWorkspaceScope(event);
+      const valid = () => {
+        const scope = getCallerWorkspaceScope(event);
+        return scope.workspacePath === workspacePath && scope.workspaceRevision === workspaceRevision;
+      };
+      return historyStorage(workspacePath, valid, token);
+    })
+  );
+  handleAppIpc(
+    "collaboration:metadata",
+    wrapIpcHandlerWithEvent(async (event, action: MetadataAction) => {
+      const { workspacePath } = getCallerWorkspaceScope(event);
+      const { issue } = action;
+      const broken =
+        issue.kind === "history"
+          ? browse(event).issue(issue.id)
+          : new KnowledgeLibraries(workspacePath, app.getPath("userData")).problem(
+              issue.kind === "registry" ? undefined : issue.id
+            );
+      requireInput(broken && broken.issue.kind === issue.kind && broken.issue.id === issue.id);
+      if (action.type === "locate") {
+        shell.showItemInFolder(broken.locate());
+        return;
+      }
+      requireInput(
+        action.type === "recover" && ![...writing].some((file) => file.startsWith(workspacePath + path.sep))
+      );
+      if (issue.kind !== "history") notifyLibraryRepair(workspacePath);
+      broken.recover(issue.backup?.token);
+      archives.delete(event.sender);
+    })
+  );
+  handleAppIpc(
     "collaboration:history",
     wrapIpcHandlerWithEvent(async (event, before?: number, query?: string, forSharing = false) => {
       const history = browse(event);
       if (forSharing) {
-        const page = history.list(before, query);
+        const page = await history.page(before, query);
         return { ...page, items: page.items.filter((row) => !/^wiki\//i.test(row.file)) };
       }
       const store = local(history);
       const matched = query?.trim() ? await store.list(query) : [];
-      const page = history.list(before, query, new Set(matched.map((row) => row.groupId)));
+      const page = await history.page(before, query, new Set(matched.map((row) => row.groupId)));
       const ids = new Set(page.items.filter((row) => row.origin === "codex").map((row) => row.groupId));
       if (ids.size) {
         const titles = new Map((await store.list("", ids)).map((row) => [row.groupId, row.title]));
