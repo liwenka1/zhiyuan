@@ -88,6 +88,12 @@ jobs:
       - name: Local Git workspace smoke
         run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:git --no-sandbox
 
+      - name: Merge conflicts and private workspace protection
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:git-pull --no-sandbox
+
+      - name: Local knowledge libraries and metadata recovery
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:knowledge --no-sandbox
+
   # 三平台真机打包冒烟：只出包、不发布，确保 electron-builder 各平台配置都没问题
   package:
     needs: verify
@@ -139,3 +145,11 @@ jobs:
       - name: Run packaged macOS app and terminal
         if: runner.os == 'macOS'
         run: pnpm smoke:desktop apps/desktop/dist/mac*/纸鸢.app/Contents/MacOS/纸鸢
+
+      - name: Run packaged Windows app and terminal
+        if: runner.os == 'Windows'
+        run: pnpm smoke:desktop apps/desktop/dist/win-unpacked/zhiyuan.exe
+
+      - name: Run packaged Linux app and terminal
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" pnpm smoke:desktop apps/desktop/dist/linux-unpacked/zhiyuan

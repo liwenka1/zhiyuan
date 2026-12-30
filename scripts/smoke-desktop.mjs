@@ -14,9 +14,14 @@ const mainEntry = path.join(repoRoot, "apps", "desktop", "out", "main", "index.j
 if (process.argv.length > 3) throw new Error("Usage: pnpm smoke:desktop [path-to-packaged-executable]");
 const packagedApp = process.argv[2] ? await realpath(process.argv[2]) : null;
 const executable = packagedApp ?? require("electron");
-const launchArgs = packagedApp ? [] : ["--no-sandbox", mainEntry];
+// Only the isolated hosted Linux test process lacks a configured Chromium sandbox helper.
+const launchArgs = !packagedApp
+  ? ["--no-sandbox", mainEntry]
+  : process.platform === "linux" && process.env.GITHUB_ACTIONS === "true"
+    ? ["--no-sandbox"]
+    : [];
 const smokeRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), "zhiyuan-desktop-smoke-")));
-const workspace = path.join(smokeRoot, "workspace");
+const workspace = path.join(smokeRoot, "工作区 smoke");
 const workspaceAlias = path.join(smokeRoot, "workspace-alias");
 const noteName = `${"s".repeat(245)}.md`;
 const notePath = path.join(workspace, noteName);
@@ -73,12 +78,12 @@ async function runSmokeCase(name, startupPath, bundle) {
         ELECTRON_RUN_AS_NODE: "",
         ELECTRON_RENDERER_URL: "",
         ZHIYUAN_SMOKE_TEST: "1",
-        ZHIYUAN_SMOKE_TERMINAL: process.platform === "darwin" && packagedApp ? "1" : "",
+        ZHIYUAN_SMOKE_TERMINAL: packagedApp ? "1" : "",
         ZHIYUAN_SMOKE_EXPORT: packagedApp ? "1" : "",
         ZHIYUAN_SMOKE_USER_DATA: profileRoot,
         ZHIYUAN_SMOKE_NOTE: notePath,
         ZHIYUAN_SMOKE_MEDIA: mediaPath,
-        ...(process.platform === "darwin" && packagedApp ? { SHELL: "/bin/sh" } : {}),
+        ...(packagedApp && process.platform !== "win32" ? { SHELL: "/bin/sh" } : {}),
         XDG_CONFIG_HOME: path.join(profileRoot, "config"),
         XDG_CACHE_HOME: path.join(profileRoot, "cache"),
         XDG_DATA_HOME: path.join(profileRoot, "data")
@@ -106,8 +111,8 @@ async function runSmokeCase(name, startupPath, bundle) {
     if (!output.split(/\r?\n/).includes(mediaMarker)) {
       throw new Error("Desktop smoke did not verify the local media protocol");
     }
-    if (packagedApp && process.platform === "darwin" && !output.split(/\r?\n/).includes(terminalMarker)) {
-      throw new Error("Packaged macOS app did not confirm a working terminal");
+    if (packagedApp && !output.split(/\r?\n/).includes(terminalMarker)) {
+      throw new Error("Packaged app did not confirm a working terminal");
     }
     if (packagedApp && !output.split(/\r?\n/).includes(exportMarker)) {
       throw new Error("Packaged app did not confirm working image and HTML package exports");
@@ -128,7 +133,7 @@ async function runSmokeCase(name, startupPath, bundle) {
   }
   console.log(`desktop editor smoke passed: ${name} startup automatically selected, edited and saved the note`);
   console.log(`desktop local media smoke passed: ${name} startup loaded the image and verified a partial response`);
-  if (packagedApp && process.platform === "darwin") console.log(`desktop terminal smoke passed: ${name} startup`);
+  if (packagedApp) console.log(`desktop terminal smoke passed: ${name} startup`);
   if (packagedApp) console.log(`desktop image and HTML package export smoke passed: ${name} startup`);
 }
 
@@ -171,7 +176,7 @@ async function checkPackagedAdapter(appPath) {
     .map((line) => JSON.parse(line));
   if (init.result?.serverInfo?.name !== "zhiyuan-notes" || list.result?.tools?.length !== 15)
     throw new Error("Packaged runtime did not start all collaboration tools");
-  console.log("desktop packaged adapter smoke passed: skill, version and fourteen local tools");
+  console.log(`desktop packaged adapter smoke passed: skill, version and ${list.result.tools.length} local tools`);
   return bundle;
 }
 

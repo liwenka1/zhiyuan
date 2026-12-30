@@ -105,6 +105,13 @@ async function runLocalMediaSmoke(window: BrowserWindow, fixture: string): Promi
 }
 
 function runTerminalSmoke(window: BrowserWindow): Promise<boolean> {
+  // The full marker must only appear in the output, never in the echoed command.
+  const command =
+    process.platform === "win32"
+      ? process.env.ComSpec
+        ? "echo zhiyuan-pty-^ready\r"
+        : "'zhiyuan-pty-' + 'ready'\r"
+      : "printf '%s%s\\n' 'zhiyuan-pty-' 'ready'\r";
   return window.webContents.executeJavaScript(`
     (async () => {
       const terminal = window.api.terminal;
@@ -126,7 +133,7 @@ function runTerminalSmoke(window: BrowserWindow): Promise<boolean> {
       try {
         const create = await terminal.create(id);
         if (!create.ok) throw new Error(create.error.message);
-        const write = await terminal.write(id, "printf '%s%s\\\\n' 'zhiyuan-pty-' 'ready'\\r");
+        const write = await terminal.write(id, ${JSON.stringify(command)});
         if (!write.ok) throw new Error(write.error.message);
         return await result;
       } finally {
