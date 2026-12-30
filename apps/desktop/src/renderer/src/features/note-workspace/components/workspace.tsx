@@ -110,7 +110,8 @@ export function NoteWorkspace({
     fileFilter,
     setFileFilter,
     getTypeCounts,
-    hasHiddenFiles
+    hiddenCount,
+    temporaryId
   } = useNoteData();
   const importDestination =
     selectedFolderId === null
@@ -476,7 +477,7 @@ export function NoteWorkspace({
                 notes={formattedNotes}
                 fileSort={fileSort}
                 onFileSortChange={setFileSort}
-                filter={{ value: fileFilter, onChange: setFileFilter, getTypeCounts, hasHiddenFiles }}
+                filter={{ value: fileFilter, onChange: setFileFilter, getTypeCounts, hiddenCount, temporaryId }}
                 selectedNoteId={selectedNoteId ?? undefined}
                 selectedNoteIds={effectiveSelectedNoteIds}
                 selectionAnchorId={selectionAnchorId}

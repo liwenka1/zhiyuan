@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, type ReactNode } from "react";
-import { FolderOpen, FileText } from "lucide-react";
+import { FolderOpen, FileText, CircleHelp, Library, GitBranch, History } from "lucide-react";
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -7,6 +7,7 @@ import { DropHoverMask } from "@/components/app";
 import { Logo } from "@/components/icons";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger, PopoverTitle } from "@/components/ui/popover";
 import { useWorkspaceStore } from "@/stores";
 import { useMarkdownFileDrop } from "@/hooks";
 import { workspaceIpc } from "@/ipc";
@@ -81,15 +82,15 @@ export function WelcomePage({ settingsButton }: { settingsButton: ReactNode }) {
   };
 
   const getFolderName = (fullPath: string) => {
-    return fullPath.split("/").pop() || fullPath;
+    return fullPath.split(/[\\/]/).pop() || fullPath;
   };
 
   return (
     <div className="bg-background relative flex h-full w-full flex-col" {...dragHandlers}>
       <DropHoverMask visible={isFileDropHover} bottomGapPx={0} />
 
-      <div className="flex flex-1 items-center justify-center select-none">
-        <div className="relative flex w-full max-w-sm flex-col items-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto py-5 select-none">
+        <div className="relative my-auto flex w-full max-w-sm shrink-0 flex-col items-center">
           {isFileDropHover && (
             <div className="border-primary/30 bg-background/85 text-primary pointer-events-none absolute inset-x-0 -top-6 z-10 rounded-lg border px-3 py-2 text-center text-sm backdrop-blur-sm">
               {t("welcome.openFile")}
@@ -116,7 +117,7 @@ export function WelcomePage({ settingsButton }: { settingsButton: ReactNode }) {
 
           {/* 副标题 */}
           <motion.p
-            className="text-muted-foreground/60 mt-2 text-sm"
+            className="text-muted-foreground mt-2 text-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.14 }}
@@ -170,6 +171,7 @@ export function WelcomePage({ settingsButton }: { settingsButton: ReactNode }) {
                       size="default"
                       type="button"
                       key={workspace}
+                      title={workspace}
                       onClick={() => handleOpenRecent(workspace)}
                       className="group h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-left"
                     >
@@ -178,7 +180,7 @@ export function WelcomePage({ settingsButton }: { settingsButton: ReactNode }) {
                         <div className="text-foreground/70 group-hover:text-foreground truncate text-sm transition-colors">
                           {getFolderName(workspace)}
                         </div>
-                        <div className="text-muted-foreground/40 truncate text-xs">{workspace}</div>
+                        <div className="text-muted-foreground truncate text-xs">{workspace}</div>
                       </div>
                     </Button>
                   ))}
@@ -195,6 +197,35 @@ export function WelcomePage({ settingsButton }: { settingsButton: ReactNode }) {
         transition={{ duration: 0.3, delay: 0.4 }}
       >
         {settingsButton}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="sm" className="text-muted-foreground" data-workspace-guide>
+              <CircleHelp />
+              {t("welcome.guide")}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent data-workspace-help side="top" className="max-h-[80vh] w-88 max-w-[90vw] overflow-auto">
+            <PopoverTitle>{t("welcome.guide")}</PopoverTitle>
+            {(
+              [
+                [FolderOpen, "files"],
+                [Library, "library"],
+                [History, "history"],
+                [GitBranch, "git"]
+              ] as const
+            ).map(([Icon, key]) => (
+              <div key={key} className="flex gap-3">
+                <Icon aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                <div>
+                  <p className="font-medium">{t(`welcome.help.${key}.label`)}</p>
+                  <p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+                    {t(`welcome.help.${key}.body`)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </PopoverContent>
+        </Popover>
       </motion.div>
     </div>
   );

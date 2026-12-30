@@ -43,6 +43,8 @@
     "month": "近 30 天",
     "pinnedOnly": "仅看置顶",
     "clear": "清除筛选",
+    "hidden": "当前范围内有 {{count}} 个文件被筛选隐藏",
+    "temporary": "当前文件不符合筛选条件，已临时显示",
     "noMatches": "没有符合条件的文件"
   },
   "openInDefaultApp": "用系统默认应用打开",

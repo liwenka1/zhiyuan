@@ -43,6 +43,9 @@
     "month": "Last 30 days",
     "pinnedOnly": "Pinned only",
     "clear": "Clear filters",
+    "hidden_one": "{{count}} file hidden by filters",
+    "hidden_other": "{{count}} files hidden by filters",
+    "temporary": "Temporarily shown outside the current filters",
     "noMatches": "No matching files"
   },
   "openInDefaultApp": "Open in default app",

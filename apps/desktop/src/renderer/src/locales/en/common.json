@@ -242,7 +242,7 @@
   },
   "welcome": {
     "title": "Get Started",
-    "subtitle": "An elegant Markdown editor",
+    "subtitle": "Local Markdown writing and research",
     "openFolder": "Open Folder",
     "openFolderDesc": "Choose a folder as your workspace",
     "openFile": "Open File",
@@ -250,6 +250,25 @@
     "recentWorkspaces": "Recent",
     "noRecent": "No recent workspaces",
     "openFolderFailed": "Failed to open folder, please try again",
-    "openFileFailed": "Failed to open file, please try again"
+    "openFileFailed": "Failed to open file, please try again",
+    "guide": "Workspace guide",
+    "help": {
+      "files": {
+        "label": "Files",
+        "body": "Open a folder to start writing. AI is optional. Use the filter above the file list to show other formats."
+      },
+      "library": {
+        "label": "Knowledge",
+        "body": "Right-click a file to add it to a library. Reuse sources across libraries and search them together."
+      },
+      "history": {
+        "label": "Collaboration history",
+        "body": "Connect an external tool in Settings and grant access per task. Review results, compare changes or restore a file here."
+      },
+      "git": {
+        "label": "Git",
+        "body": "Browse commits and uncommitted changes separately. Before committing, check that Git ignores local data in .zhiyuan/."
+      }
+    }
   }
 }

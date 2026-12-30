@@ -125,6 +125,16 @@ async function exercise(win) {
   );
   fixture.verify(bundle, process.execPath);
   console.log("Startup updated the installed skill and moved adapter without opening connection settings.");
+  await check(
+    () => js("document.querySelectorAll('[data-note-item]').length===2"),
+    "pure code project defaults to all files"
+  );
+  await click("[data-file-filter-trigger]");
+  await click("[data-file-type=markdown]");
+  await click("[data-file-filter-trigger]");
+  await has("[data-show-all-files]");
+  await click("[data-show-all-files]");
+  await check(() => js("document.querySelectorAll('[data-note-item]').length===2"), "clear an empty filter");
   await click("[data-collaboration-toggle]");
   await click("[data-new-task]");
   await has("[data-scope=project]:checked");

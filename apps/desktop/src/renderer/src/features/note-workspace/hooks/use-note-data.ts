@@ -1,7 +1,8 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { countFileTypes, filterFileMetadata, fileTypeMatcher, type FileFilter } from "@/lib/file-filter";
 import { setFileFilter, useFileFilter } from "@/stores/use-file-filter";
 import { useLocalDay } from "./use-local-day";
+import { useViewStore } from "@/stores/use-view-store";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
 import { inFolder, parentFolderId } from "@/lib/workspace-paths";
 import { useFileSort } from "./use-file-list-preferences";
@@ -25,16 +26,44 @@ export function useNoteData() {
     () => filterFileMetadata(files, { modified, pinnedOnly }, today),
     [files, modified, pinnedOnly, today]
   );
-  const notes = useMemo(() => {
+  const matches = useMemo(() => {
     if (!types.length) return candidates;
-    const matches = fileTypeMatcher(types);
-    return candidates.filter((file) => matches(file.id));
+    const accepts = fileTypeMatcher(types);
+    return candidates.filter((file) => accepts(file.id));
   }, [candidates, types]);
   const inScope = useCallback(
     (file: { folderId?: string | null }) =>
       !selectedFolderId || inFolder(file.folderId, selectedFolderId, includeChildren),
     [selectedFolderId, includeChildren]
   );
+  // Explicit navigation can reveal one otherwise hidden file without changing the saved filter.
+  // Changing the folder, filter or active document cancels the exception permanently.
+  const selected = useNoteStore((s) => s.selectedNoteId);
+  const request = useViewStore((s) => s.folderRevealRequest);
+  const focusFolder = useViewStore((s) => s.focusRevealedFolder);
+  const [reveal, setReveal] = useState({
+    request,
+    id: null as string | null,
+    fileFilter,
+    selectedFolderId,
+    workspacePath
+  });
+  if (request !== reveal.request) {
+    setReveal({ request, id: focusFolder ? null : selected, fileFilter, selectedFolderId, workspacePath });
+  } else if (
+    reveal.id &&
+    (selected !== reveal.id ||
+      fileFilter !== reveal.fileFilter ||
+      workspacePath !== reveal.workspacePath ||
+      selectedFolderId !== reveal.selectedFolderId)
+  ) {
+    setReveal({ ...reveal, id: null });
+  }
+  const extra = useMemo(() => {
+    if (!reveal.id || matches.some((file) => file.id === reveal.id)) return;
+    return files.find((file) => file.id === reveal.id && inScope(file));
+  }, [reveal.id, files, matches, inScope]);
+  const notes = useMemo(() => (extra ? [...matches, extra] : matches), [matches, extra]);
   // 菜单打开时才统计当前目录内可用的类型，计数保留置顶、时间条件，不受已勾选类型影响。
   const getTypeCounts = useCallback(
     () => countFileTypes(selectedFolderId ? candidates.filter(inScope) : candidates),
@@ -73,8 +102,11 @@ export function useNoteData() {
     }));
   }, [folders, notes, includeChildren]);
 
-  const hasHiddenFiles = useMemo(
-    () => formattedNotes.length === 0 && files.length > notes.length && files.some(inScope),
+  const hiddenCount = useMemo(
+    () =>
+      formattedNotes.length === 0 && files.length > notes.length
+        ? files.reduce((sum, file) => sum + Number(inScope(file)), 0)
+        : 0,
     [files, formattedNotes.length, notes.length, inScope]
   );
 
@@ -84,7 +116,8 @@ export function useNoteData() {
     fileFilter,
     setFileFilter: (filter: FileFilter) => setFileFilter(workspacePath, filter),
     getTypeCounts,
-    hasHiddenFiles,
+    hiddenCount,
+    temporaryId: extra?.id,
     totalNoteCount: notes.length,
     formattedNotes,
     foldersWithCount

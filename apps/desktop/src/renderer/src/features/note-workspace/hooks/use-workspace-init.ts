@@ -1,4 +1,5 @@
 import { captureNoteLoadSnapshot, scanNoteWorkspace } from "@/stores/note-store/loaders";
+import { isAttachment } from "@shared/workspace-files";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
@@ -38,6 +39,7 @@ export function useWorkspaceInit() {
     const loadWorkspace = async () => {
       let previousWorkspacePath: string | null = null;
       let flushFailed = false;
+      let openedWithoutMarkdown: boolean | undefined;
       try {
         previousWorkspacePath = previousWorkspacePathRef.current;
         await waitForFileOperations();
@@ -73,6 +75,8 @@ export function useWorkspaceInit() {
           }
           return;
         }
+        // Preserve this initial choice if the first note is created later in a code project.
+        openedWithoutMarkdown = data.notes.length > 0 && data.notes.every((file) => isAttachment(file.id));
         setFolders(data.folders);
         await loadFromFileSystem(data, workspacePath, beforeScan);
         if (
@@ -106,7 +110,7 @@ export function useWorkspaceInit() {
           scanGeneration === scanGenerationRef.current &&
           useWorkspaceStore.getState().workspacePath === workspacePath
         ) {
-          setLoading(false);
+          setLoading(false, openedWithoutMarkdown);
         }
       }
     };

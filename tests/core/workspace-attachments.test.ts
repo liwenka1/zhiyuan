@@ -160,10 +160,54 @@ function filterProps(data: ReturnType<typeof useNoteData>) {
     value: data.fileFilter,
     onChange: data.setFileFilter,
     getTypeCounts: data.getTypeCounts,
-    hasHiddenFiles: data.hasHiddenFiles
+    hiddenCount: data.hiddenCount,
+    temporaryId: data.temporaryId
   };
 }
 
+it("keeps explicit choices in projects with no Markdown and offers one-click reset for an empty scope", async () => {
+  const selected = { ...file("entry.ts"), content: "let value=1" };
+  useWorkspaceStore.getState().setLoading(false, true);
+  useNoteStore.setState({ notes: [selected, pdf], selectedNoteId: selected.id });
+  function List() {
+    const data = useNoteData();
+    return createElement(NoteList, { notes: data.formattedNotes, filter: filterProps(data) });
+  }
+  await act(() => root.render(createElement(List)));
+  expect(host.querySelectorAll("[data-note-item]")).toHaveLength(2);
+  await act(() => setFileFilter("/workspace", notesOnly));
+  expect(host.querySelectorAll("[data-note-item]")).toHaveLength(0);
+  expect(host.textContent).toContain(i18n.t("note:filter.hidden", { count: 2 }));
+  await act(() => host.querySelector<HTMLButtonElement>("[data-show-all-files]")!.click());
+  expect(getFileFilter("/workspace")).toEqual(allFiles);
+  expect(useNoteStore.getState().selectedNoteId).toBe(selected.id);
+  expect(host.querySelectorAll("[data-note-item]")).toHaveLength(2);
+});
+it("only shows a nonmatching file during its explicit reveal", async () => {
+  let data!: ReturnType<typeof useNoteData>;
+  function Probe() {
+    data = useNoteData();
+    return null;
+  }
+  await act(() => root.render(createElement(Probe)));
+  await act(() => {
+    useNoteStore.setState({ selectedNoteId: pdf.id });
+    useFolderStore.getState().revealFolder("docs", false);
+  });
+  expect(data.temporaryId).toBe(pdf.id);
+  expect(data.formattedNotes.map((x) => x.id)).toContain(pdf.id);
+  expect(data.fileFilter).toEqual(notesOnly);
+  await act(() => useNoteStore.setState({ selectedNoteId: draft.id }));
+  await act(() => useNoteStore.setState({ selectedNoteId: pdf.id }));
+  expect(data.temporaryId).toBeUndefined();
+  await act(() => {
+    useFolderStore.getState().revealFolder("docs", false);
+  });
+  expect(data.temporaryId).toBe(pdf.id);
+  await act(() => data.setFileFilter({ ...notesOnly, pinnedOnly: true }));
+  expect(data.temporaryId).toBeUndefined();
+  expect(data.formattedNotes).toHaveLength(0);
+});
 it("combines list filters, updates counts and clears empty results without opening files", async () => {
   const onSelectionChange = vi.fn();
   const onSelectNote = vi.fn();
@@ -393,7 +437,7 @@ it("updates a Today filter across local midnight without a file event", async ()
       await vi.advanceTimersByTimeAsync(1200);
     });
     expect(data.formattedNotes).toHaveLength(0);
-    expect(data.hasHiddenFiles).toBe(true);
+    expect(data.hiddenCount).toBeGreaterThan(0);
     await act(() => root.render(null));
   } finally {
     vi.useRealTimers();

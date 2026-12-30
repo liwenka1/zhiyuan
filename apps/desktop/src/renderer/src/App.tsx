@@ -434,7 +434,12 @@ function App(): React.JSX.Element | null {
                 useViewStore.getState().setShowFolderSidebar(true);
                 selectMode("knowledge");
               }}
-              onOpenKnowledgeFile={(id) => openNote(id, activeSettingsSession.current, () => selectMode("files"))}
+              onOpenKnowledgeFile={(id) =>
+                openAndFocusNote(id, () => {
+                  selectMode("files");
+                  revealFolder(parentFolderId(id), false);
+                })
+              }
               onOpenGit={() => {
                 useViewStore.getState().setShowFolderSidebar(true);
                 selectMode("git");

@@ -710,6 +710,9 @@ exit 1
   assert.ok(git("ls-remote", "--heads", "origin").includes(newest));
   assert.equal(git("write-tree"), indexBeforePush);
   assert.equal(await js(find("[data-git-message]") + ".value"), "Check the final draft");
+  const beforeFilter = await js(
+    'localStorage.getItem("file-filter:" + ' + JSON.stringify(workspace.replaceAll("\\", "/")) + ")"
+  );
   const otherPath = '[data-git-file$=".txt"]';
   await has(otherPath);
   const name = await js(find(otherPath) + ".dataset.gitFile.split('/').pop()");
@@ -720,6 +723,13 @@ exit 1
     () => js(find("[data-file-name]") + "?.textContent===" + JSON.stringify(name)),
     "Open clicked worktree file"
   );
+  await has("[data-note-item] [data-temporary-file][aria-current=true]");
+  assert.equal(
+    await js('localStorage.getItem("file-filter:" + ' + JSON.stringify(workspace.replaceAll("\\", "/")) + ")"),
+    beforeFilter
+  );
+  await has("[data-file-filter-trigger][data-filtered]");
+  console.log("Revealed a hidden working file without changing the active filters.");
   await click("[data-collaboration-toggle]");
   await has("[data-new-task]");
   assert.ok(await labelsFit("#workspace-folders h2, [data-chat-tab] span"));

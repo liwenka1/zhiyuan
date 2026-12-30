@@ -8,12 +8,14 @@ interface WorkspaceStore {
   workspacePath: string | null;
   pendingFilePaths: string[];
   isLoading: boolean;
+  // Only used as the initial filter when no workspace preference exists.
+  openedWithoutMarkdown: boolean;
   revision: number;
 
   // 操作方法
   setWorkspacePath: (path: string | null, filePath?: string | null) => Promise<void>;
   setPendingFilePaths: (paths: string[]) => void;
-  setLoading: (loading: boolean) => void;
+  setLoading: (loading: boolean, openedWithoutMarkdown?: boolean) => void;
 }
 
 let workspaceRequest: Pick<WorkspaceStore, "workspacePath" | "pendingFilePaths"> | undefined;
@@ -23,6 +25,7 @@ const initializeWorkspace: StateCreator<WorkspaceStore> = (set, get) => ({
   workspacePath: null,
   pendingFilePaths: [],
   isLoading: false,
+  openedWithoutMarkdown: false,
   revision: 0,
 
   // 操作方法
@@ -57,11 +60,18 @@ const initializeWorkspace: StateCreator<WorkspaceStore> = (set, get) => ({
         ? state.pendingFilePaths === pendingFilePaths
           ? state
           : { pendingFilePaths }
-        : { workspacePath: path, pendingFilePaths, isLoading: path !== null, revision: state.revision + 1 };
+        : {
+            workspacePath: path,
+            pendingFilePaths,
+            openedWithoutMarkdown: false,
+            isLoading: path !== null,
+            revision: state.revision + 1
+          };
     });
   },
   setPendingFilePaths: (paths) => set({ pendingFilePaths: paths }),
-  setLoading: (loading) => set({ isLoading: loading })
+  setLoading: (loading, openedWithoutMarkdown = get().openedWithoutMarkdown) =>
+    set({ isLoading: loading, openedWithoutMarkdown })
 });
 
 export const useWorkspaceStore = keepOnHotReload(import.meta.hot?.data, "workspace", () => create(initializeWorkspace));

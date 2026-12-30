@@ -399,7 +399,7 @@
     "selectedNotes": "{{count}} notes selected"
   },
   "emptyState": {
-    "title": "Select or create a note to start writing"
+    "title": "Select a file or create a note"
   },
   "filePath": "File path",
   "parentFolders": "Parent folders",

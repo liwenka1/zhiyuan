@@ -242,7 +242,7 @@
   },
   "welcome": {
     "title": "开始使用",
-    "subtitle": "优雅的 Markdown 编辑器",
+    "subtitle": "本地 Markdown 写作与资料整理",
     "openFolder": "打开文件夹",
     "openFolderDesc": "选择一个文件夹作为工作区",
     "openFile": "打开文件",
@@ -250,6 +250,25 @@
     "recentWorkspaces": "最近打开",
     "noRecent": "暂无最近打开的工作区",
     "openFolderFailed": "打开文件夹失败，请重试",
-    "openFileFailed": "打开文件失败，请重试"
+    "openFileFailed": "打开文件失败，请重试",
+    "guide": "工作区指南",
+    "help": {
+      "files": {
+        "label": "文件",
+        "body": "打开文件夹就能开始写作，无需连接 AI。用文件列表上方的筛选器显示其他格式。"
+      },
+      "library": {
+        "label": "知识库",
+        "body": "从文件列表右键添加资料。同一份原文可以放入多个库，检索时可以跨库查找。"
+      },
+      "history": {
+        "label": "协作历史",
+        "body": "在设置里连接外部工具，按任务授权。回到协作历史查看交付、对比或恢复文件。"
+      },
+      "git": {
+        "label": "Git",
+        "body": "单独查看仓库提交和未提交的更改。提交前请检查 .zhiyuan/ 中的本地资料是否已忽略。"
+      }
+    }
   }
 }

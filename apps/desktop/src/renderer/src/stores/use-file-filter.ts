@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { allFiles, notesOnly, parseFileFilter, type FileFilter } from "@/lib/file-filter";
 import { normalizeWorkspacePath } from "@/lib/workspace-paths";
+import { useWorkspaceStore } from "./use-workspace-store";
 import { useViewStore } from "./use-view-store";
 
 // 列表和导入提示共享同一份偏好。每个工作区单独写入，其他窗口通过 storage 事件同步。
@@ -21,7 +22,12 @@ function snapshot(key: string | null) {
 }
 
 export function getFileFilter(path: string | null) {
-  return parseFileFilter(snapshot(keyFor(path)), useViewStore.getState().showOtherFiles ? allFiles : notesOnly);
+  const workspace = useWorkspaceStore.getState();
+  const project = workspace.workspacePath === path && workspace.openedWithoutMarkdown;
+  return parseFileFilter(
+    snapshot(keyFor(path)),
+    project || useViewStore.getState().showOtherFiles ? allFiles : notesOnly
+  );
 }
 
 export function setFileFilter(path: string | null, filter: FileFilter) {
@@ -65,5 +71,6 @@ export function useFileFilter(path: string | null) {
   const source = useMemo(() => filterSource(key), [key]);
   const raw = useSyncExternalStore(source.subscribe, source.getSnapshot);
   const legacy = useViewStore((state) => state.showOtherFiles);
-  return useMemo(() => parseFileFilter(raw, legacy ? allFiles : notesOnly), [raw, legacy]);
+  const project = useWorkspaceStore((s) => s.workspacePath === path && s.openedWithoutMarkdown);
+  return useMemo(() => parseFileFilter(raw, legacy || project ? allFiles : notesOnly), [raw, legacy, project]);
 }

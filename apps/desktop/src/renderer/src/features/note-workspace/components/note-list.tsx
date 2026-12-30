@@ -3,7 +3,7 @@ import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { GitMark, useGitMarks } from "@/features/git/git-marks";
-import { Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
+import { FunnelX, Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
 import { motion } from "motion/react";
 import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -37,7 +37,7 @@ import { createFileDateFormatter } from "../lib/file-date";
 import { defaultFileSort, type FileSort } from "../lib/file-sort";
 import { FileSortMenu } from "./file-sort-menu";
 import { FileFilterMenu, type FileFilterMenuProps } from "./file-filter-menu";
-import { onlyMarkdown } from "@/lib/file-filter";
+import { allFiles, onlyMarkdown } from "@/lib/file-filter";
 
 interface Note {
   id: string;
@@ -125,7 +125,7 @@ export interface NoteListSelection {
 interface NoteListProps extends FileMenuActions {
   notes?: Note[];
   fileSort?: FileSort;
-  filter?: FileFilterMenuProps & { hasHiddenFiles: boolean };
+  filter?: FileFilterMenuProps & { hiddenCount: number; temporaryId?: string };
   onFileSortChange?: (sort: FileSort) => void;
   selectedNoteId?: string;
   selectedNoteIds?: string[];
@@ -463,8 +463,20 @@ export function NoteList({
               transition={{ duration: 0.3 }}
             >
               <Inbox className="mb-3 h-10 w-10 opacity-20" />
-              {filter?.hasHiddenFiles ? (
-                <p className="text-sm font-medium">{t("filter.noMatches")}</p>
+              {filter?.hiddenCount ? (
+                <>
+                  <p className="text-sm font-medium">{t("filter.noMatches")}</p>
+                  <p className="mt-1 text-xs">{t("filter.hidden", { count: filter.hiddenCount })}</p>
+                  <Button
+                    data-show-all-files
+                    size="xs"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => filter.onChange(allFiles)}
+                  >
+                    {t("showOtherFiles")}
+                  </Button>
+                </>
               ) : (
                 <>
                   <p className="text-sm font-medium">{t(notesOnly ? "emptyState.noNotes" : "emptyState.noFiles")}</p>
@@ -483,6 +495,7 @@ export function NoteList({
                 const note = notes[virtualRow.index];
                 if (!note) return null;
                 const isSelected = selectedNoteIds.length > 0 ? selectedSet.has(note.id) : selectedNoteId === note.id;
+                const temporary = filter?.temporaryId === note.id;
                 const isHovered = hoveredId === note.id;
                 const contextSelectedIds = selectedSet.has(note.id) ? selectedNoteIds : [note.id];
                 const contextSelectedCount = contextSelectedIds.length;
@@ -507,7 +520,14 @@ export function NoteList({
                         <ListRow
                           layoutId="note-hover-bg"
                           aria-current={selectedNoteId === note.id || undefined}
-                          aria-description={note.id.includes("/") ? note.id : undefined}
+                          data-temporary-file={temporary || undefined}
+                          aria-description={
+                            temporary
+                              ? note.id + " · " + t("filter.temporary")
+                              : note.id.includes("/")
+                                ? note.id
+                                : undefined
+                          }
                           hovered={isHovered}
                           selected={isSelected}
                           muted={!isSelected}
@@ -529,10 +549,15 @@ export function NoteList({
                             </>
                           }
                           trailing={
-                            git.files.has(note.id) ? (
+                            temporary || git.files.has(note.id) ? (
                               <span className="flex items-center gap-1.5">
                                 {compact && pin}
-                                <GitMark file={note.id} />
+                                {temporary && (
+                                  <span title={t("filter.temporary")}>
+                                    <FunnelX aria-hidden className="text-muted-foreground size-3.5" />
+                                  </span>
+                                )}
+                                {git.files.has(note.id) && <GitMark file={note.id} />}
                               </span>
                             ) : (
                               compact && pin
