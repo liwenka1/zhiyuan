@@ -56,5 +56,5 @@ export function ParsedPreview({
     );
   if ("html" in result && file) return <OfficeView html={result.html} file={file} tools={tools} />;
   if ("html" in result) return null;
-  return <TableView sheets={result.sheets} />;
+  return <TableView sheets={result.sheets} tools={tools} readOnly={!!file} />;
 }

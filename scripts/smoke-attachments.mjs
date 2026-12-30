@@ -237,6 +237,26 @@ async function exercise(window) {
     assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem(${preference})).types`), ["markdown"]);
     await evaluate(`${row("article")}.click()`);
     await wait("return to note", `${body}?.includes("# Article")`);
+    const query = (name) => `document.querySelector(${JSON.stringify(name)})`;
+    const openImage = async () => {
+      await evaluate(`document.querySelector('input[role="combobox"]').focus()`);
+      await web.insertText("late.png");
+      await wait("hidden file search", result);
+      await evaluate(`${result}.click()`);
+      await wait("open image", `${picture}?.naturalWidth>0 && ${pictureWidth}>0`);
+    };
+    await openImage();
+    await wait("return to image", query("[data-preview-zoom]"));
+    await evaluate(`${query("[data-preview-zoom]")}.click()`);
+    await wait("actual size", query('[data-zoom-option="1"]'));
+    await evaluate(`${query('[data-zoom-option="1"]')}.click()`);
+    await wait("image at 100%", `${pictureWidth}===1024`);
+    await evaluate(`${row("article")}.click()`);
+    await wait("before restoring image", `${body}?.includes("# Article")`);
+    await openImage();
+    await wait("restored scale", `${picture}?.naturalWidth && ${pictureWidth}===1024`);
+    await evaluate(`${row("article")}.click()`);
+    await wait("back to editing", `${body}?.includes("# Article")`);
     await drop(".cm-line", [image]);
     await wait("relative link with collision name", `${body}?.includes("![late (1)](./late%20%281%29.png)")`);
     assert.deepEqual(readFileSync(path.join(workspace, "late (1).png")), readFileSync(image));

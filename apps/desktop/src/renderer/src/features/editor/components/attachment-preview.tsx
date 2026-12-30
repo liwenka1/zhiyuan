@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { FileUnavailable, PreviewBoundary } from "./file-preview/file-unavailable";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePosition } from "./file-preview/reading-position";
+import { usePreviewReady } from "./file-preview/preview-transition";
+import { FileUnavailable, PreviewBoundary, RetryPreview } from "./file-preview/file-unavailable";
 import DocumentPreview from "./file-preview/document-preview";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { workspaceMediaUrl } from "@/lib/local-resource";
@@ -19,10 +21,21 @@ function rememberVolume({ volume, muted }: HTMLMediaElement) {
   if (state.mediaVolume !== volume || state.mediaMuted !== muted) state.setMediaVolume(volume, muted);
 }
 
-export function AttachmentPreview({ file, fileTools }: { file: Note; fileTools?: HTMLElement | null }) {
+type Props = { file: Note; fileTools?: HTMLElement | null };
+
+export function AttachmentPreview(props: Props) {
+  const [attempt, retry] = useState(0);
+  return (
+    <RetryPreview value={() => retry((n) => n + 1)}>
+      <Attachment key={attempt} {...props} />
+    </RetryPreview>
+  );
+}
+
+function Attachment({ file, fileTools }: Props) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const kind = workspaceFileKind(file.id);
-  const Player = kind === "audio" ? "audio" : "video";
+
   const src = file.filePath ? workspaceMediaUrl(file.filePath, file.updatedAt) : "";
   const onError = () => setFailedSource(src);
   return (
@@ -44,17 +57,62 @@ export function AttachmentPreview({ file, fileTools }: { file: Note; fileTools?:
       ) : kind === "image" ? (
         <ImagePreview src={src} alt={file.title} onError={onError} toolbar={fileTools} />
       ) : (
-        <Player
-          key={src}
-          ref={restoreVolume}
-          src={src}
-          controls
-          aria-label={file.title}
-          className="max-h-full max-w-full object-contain"
-          onError={onError}
-          onVolumeChange={(event) => rememberVolume(event.currentTarget)}
-        />
+        <MediaPreview key={src} audio={kind === "audio"} src={src} onError={onError} title={file.title} />
       )}
     </div>
+  );
+}
+
+function MediaPreview({
+  src,
+  title,
+  audio,
+  onError
+}: {
+  src: string;
+  title: string;
+  audio: boolean;
+  onError: () => void;
+}) {
+  const place = usePosition();
+  const [ready, setReady] = useState(false);
+  const ref = useRef<HTMLMediaElement | null>(null);
+  usePreviewReady(ready);
+  const Player = audio ? "audio" : "video";
+  useEffect(() => {
+    if (ready) return;
+    const timer = setTimeout(onError, 20000);
+    return () => clearTimeout(timer);
+  }, [ready, onError]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    return () => {
+      if (el && el.readyState >= 1 && !el.seeking) place?.set("media", el.ended ? 0 : el.currentTime);
+    };
+  }, [place]);
+  return (
+    <Player
+      ref={(node) => {
+        ref.current = node;
+        restoreVolume(node);
+      }}
+      src={src}
+      controls
+      preload="auto"
+      aria-label={title}
+      className="max-h-full max-w-full object-contain"
+      style={ready ? undefined : { visibility: "hidden" }}
+      onLoadedMetadata={(e) => {
+        const el = e.currentTarget;
+        const time = place?.get("media");
+        if (time && time < el.duration) el.currentTime = time;
+      }}
+      onLoadedData={(event) => {
+        if (!event.currentTarget.seeking) setReady(true);
+      }}
+      onSeeked={() => setReady(true)}
+      onError={onError}
+      onVolumeChange={(event) => rememberVolume(event.currentTarget)}
+    />
   );
 }

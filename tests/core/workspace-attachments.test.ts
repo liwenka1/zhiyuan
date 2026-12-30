@@ -14,6 +14,11 @@ import { useShortcutDispatcher } from "@/hooks/use-shortcut-dispatcher";
 import { MarkdownRenderer } from "@/features/editor/components/markdown-renderer";
 import { markdownToHTML } from "@/lib/markdown-processor";
 import { workspaceMediaUrl } from "@/lib/local-resource";
+import {
+  ReadingHistory,
+  ReadingPosition,
+  ReadingScope
+} from "@/features/editor/components/file-preview/reading-position";
 import { EditorArea } from "@/features/editor/components/editor-area";
 import { AttachmentPreview } from "@/features/editor/components/attachment-preview";
 import { fileIpc, shellIpc } from "@/ipc";
@@ -718,6 +723,44 @@ it("remembers native volume and mute across audio and video previews and restore
   expect(next.muted).toBe(false);
 });
 
+it.each(["clip.mp4", "speech.wav"])("resumes %s paused, but discards an expired timestamp", async (name) => {
+  const history = new ReadingHistory();
+  async function open(path: string, duration: number) {
+    await act(() =>
+      root.render(
+        createElement(ReadingScope, {
+          key: path,
+          path,
+          history,
+          children: createElement(AttachmentPreview, { file: file(path) })
+        })
+      )
+    );
+    const media = host.querySelector<HTMLMediaElement>("audio,video")!;
+    Object.defineProperties(media, { duration: { value: duration }, readyState: { value: 2 } });
+    await act(() => {
+      media.dispatchEvent(new Event("loadedmetadata"));
+    });
+    expect(media.paused).toBe(true);
+    expect(media.autoplay).toBe(false);
+    expect(media.style.visibility).toBe("hidden");
+    await act(() => {
+      media.dispatchEvent(new Event("loadeddata"));
+    });
+    expect(media.style.visibility).not.toBe("hidden");
+    return media;
+  }
+  const first = await open(name, 120);
+  first.currentTime = 52.5;
+  const other = await open("other.wav", 75);
+  expect(other.currentTime).toBe(0);
+  const same = await open(name, 120);
+  expect(same.currentTime).toBe(52.5);
+  await open("other.wav", 75);
+  const shorter = await open(name, 10);
+  expect(shorter.currentTime).toBe(0);
+});
+
 it("falls back to the native volume when saved preferences are invalid", async () => {
   localStorage.setItem("view-storage", JSON.stringify({ state: { mediaVolume: 2, mediaMuted: "false" }, version: 0 }));
   await useViewStore.persist.rehydrate();
@@ -1009,17 +1052,27 @@ async function showImage(item = picture, width = 1600, height = 1200) {
   return { img, viewport, resize, buttons, minus, percent, plus, fit };
 }
 
+async function chooseOriginalSize(button: HTMLButtonElement) {
+  await act(() => button.click());
+  const actual = document.querySelector<HTMLElement>('[data-zoom-option="1"]');
+  expect(actual).toBeTruthy();
+  await act(() => actual!.click());
+}
+
 it("fits a picture to the available panel, keeps manual zoom on resize and resets for the next file", async () => {
   const { img, resize, buttons, minus, percent, plus, fit } = await showImage();
-  expect(buttons.map((b) => b.ariaLabel)).toEqual(
-    ["image.zoomOut", "image.actualSize", "image.zoomIn", "image.fit", "toolbar.more"].map((key) =>
-      i18n.t("editor:" + key)
-    )
-  );
-  expect(percent.textContent).toBe("50%");
+  expect(buttons.map((b) => b.ariaLabel)).toEqual([
+    i18n.t("editor:image.zoomOut"),
+    i18n.t("note:fileView.zoom") + " · " + i18n.t("editor:image.fit"),
+    i18n.t("editor:image.zoomIn"),
+    i18n.t("editor:image.fit"),
+    i18n.t("editor:toolbar.more")
+  ]);
+  expect(percent.textContent).toBe(i18n.t("note:fileView.auto"));
+  expect(img.style.transform).toContain("scale(0.5)");
   await resize(800, 300);
-  expect(percent.textContent).toBe("25%");
-  await act(() => percent.click());
+  expect(img.style.transform).toContain("scale(0.25)");
+  await chooseOriginalSize(percent);
   await resize(800, 600);
   expect(percent.textContent).toBe("100%");
   await act(() => plus.click());
@@ -1027,10 +1080,10 @@ it("fits a picture to the available panel, keeps manual zoom on resize and reset
   await act(() => minus.click());
   expect(percent.textContent).toBe("100%");
   await act(() => fit.click());
-  expect(percent.textContent).toBe("50%");
+  expect(img.style.transform).toContain("scale(0.5)");
   await act(() => plus.click());
   const next = await showImage(file("icon.svg"), 60, 50);
-  expect(next.percent.textContent).toBe("100%");
+  expect(next.img.style.transform).toContain("scale(1)");
   expect(img.isConnected).toBe(false);
   await act(() => {
     next.img.dispatchEvent(new Event("error"));
@@ -1041,7 +1094,7 @@ it("fits a picture to the available panel, keeps manual zoom on resize and reset
 
 it("keeps zoom through a watcher refresh of the imported image, but fits a replacement and retries failed loads", async () => {
   const original = await showImage();
-  await act(() => original.percent.click());
+  await chooseOriginalSize(original.percent);
   await act(() => {
     original.viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 600, clientY: 300 }));
   });
@@ -1052,18 +1105,18 @@ it("keeps zoom through a watcher refresh of the imported image, but fits a repla
   expect(refreshed.percent.textContent).toBe("122%");
   expect(refreshed.img.style.transform).toBe(transform);
   const replaced = await showImage({ ...picture, updatedAt: "2026-01-04" }, 3200, 2400);
-  expect(replaced.percent.textContent).toBe("25%");
+  expect(replaced.img.style.transform).toContain("scale(0.25)");
   await act(() => {
     replaced.img.dispatchEvent(new Event("error"));
   });
   expect(host.querySelector("img")).toBeNull();
   const recovered = await showImage({ ...picture, updatedAt: "2026-01-05" });
-  expect(recovered.percent.textContent).toBe("50%");
+  expect(recovered.img.style.transform).toContain("scale(0.5)");
 });
 
 it("anchors wheel zoom under the pointer, clamps panning and resets with a double click", async () => {
   const { img, viewport, minus, percent, plus } = await showImage();
-  await act(() => percent.click());
+  await chooseOriginalSize(percent);
   const wheel = new WheelEvent("wheel", { deltaY: -100, clientX: 600, clientY: 300, cancelable: true });
   await act(() => {
     viewport.dispatchEvent(wheel);
@@ -1071,7 +1124,7 @@ it("anchors wheel zoom under the pointer, clamps panning and resets with a doubl
   expect(wheel.defaultPrevented).toBe(true);
   expect(percent.textContent).toBe("122%");
   expect(img.style.transform).toContain("translate(-44.");
-  await act(() => percent.click());
+  await chooseOriginalSize(percent);
   viewport.setPointerCapture = vi.fn();
   const pointer = (type: string, x: number, y: number) =>
     act(() => {
@@ -1099,4 +1152,20 @@ it("anchors wheel zoom under the pointer, clamps panning and resets with a doubl
   });
   expect(minus.disabled).toBe(true);
   expect(percent.textContent).toBe("5%");
+});
+
+it("keeps only recent positions, with isolated windows and independent namesake files", () => {
+  const first = new ReadingHistory();
+  const a = new ReadingPosition();
+  a.set("media", 17);
+  first.visit("a/demo.wav", a);
+  first.visit("b/demo.wav", new ReadingPosition());
+  for (let i = 0; i < 126; i++) first.visit("tmp/" + i, new ReadingPosition());
+  first.visit("a/demo.wav", a);
+  expect(first.lookup("b/demo.wav")?.get("media")).toBeUndefined();
+  expect(first.lookup("b/demo.wav")).toBeDefined();
+  first.visit("another", new ReadingPosition());
+  expect(first.lookup("b/demo.wav")).toBeUndefined();
+  expect(first.lookup("a/demo.wav")?.get("media")).toBe(17);
+  expect(new ReadingHistory().lookup("a/demo.wav")).toBeUndefined();
 });

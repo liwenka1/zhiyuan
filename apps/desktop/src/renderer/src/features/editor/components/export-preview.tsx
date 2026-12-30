@@ -7,13 +7,14 @@ interface ExportPreviewProps {
   previewDoc: string;
   isRendering: boolean;
   isActive: boolean;
+  onDocument?: (doc: Document) => void;
 }
 
 /**
  * 导出预览组件 - 使用 iframe 渲染完整的导出 HTML
  * 包含完整的导出样式、主题和布局配置
  */
-export function ExportPreview({ previewDoc, isRendering, isActive }: ExportPreviewProps) {
+export function ExportPreview({ previewDoc, isRendering, isActive, onDocument }: ExportPreviewProps) {
   const { t } = useTranslation("editor");
   const [iframeHeight, setIframeHeight] = useState(0);
   const previewSession = useMemo(() => Symbol(previewDoc ? "export-preview" : "empty-export-preview"), [previewDoc]);
@@ -35,6 +36,7 @@ export function ExportPreview({ previewDoc, isRendering, isActive }: ExportPrevi
   const handleIframeLoad = () => {
     const doc = iframeRef.current?.contentDocument;
     if (!doc) return;
+    onDocument?.(doc);
     const syncHeight = () => {
       const shell = doc.querySelector(".export-layout-shell") as HTMLElement | null;
       const contentHeight = shell?.offsetHeight ?? 0;

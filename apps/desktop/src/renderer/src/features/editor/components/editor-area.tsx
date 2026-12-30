@@ -13,7 +13,8 @@ import { EditorContent } from "./editor-content";
 import { PreviewContent } from "./preview-content";
 import { EmptyEditor } from "./empty-state";
 import { DropHoverMask } from "@/components/app";
-import { useViewStore, useNoteStore } from "@/stores";
+import { ReadingHistory, ReadingScope } from "./file-preview/reading-position";
+import { useViewStore, useNoteStore, useWorkspaceStore } from "@/stores";
 import {
   useExternalMarkdownDrop,
   type MarkdownDropDestination,
@@ -66,7 +67,11 @@ export function EditorArea({
   const setSplitLayout = useViewStore((state) => state.setSplitLayout);
   const playingNoteIds = useNoteStore((state) => state.playingNoteIds);
   const [fileTools, setFileTools] = useState<HTMLDivElement | null>(null);
-  const [previewCache] = useState(() => new PreviewCache());
+  const revision = useWorkspaceStore((state) => state.revision);
+  const { previewCache, history } = useMemo(
+    () => ({ previewCache: new PreviewCache(), history: new ReadingHistory(), revision }),
+    [revision]
+  );
   const [symbolSlot, setSymbolSlot] = useState<HTMLSpanElement | null>(null);
   const {
     setNodeRef: setEditorDropNodeRef,
@@ -113,7 +118,8 @@ export function EditorArea({
   const { visible, preparing, pending, onReady } = usePreviewTransition(
     conflict ? undefined : activeFile,
     notes,
-    editorMode === "preview"
+    editorMode === "preview",
+    !!activeFile && history.lookup(activeFile.filePath ?? activeFile.id)?.get("preview") === true
   );
   const displayed = conflict ? activeFile : visible;
   const attachment = visible && isAttachment(visible.id) ? visible : undefined;
@@ -144,35 +150,38 @@ export function EditorArea({
           const tools = incoming ? null : fileTools;
           return (
             <div
-              key={previewKey(file)}
+              key={revision + "-" + previewKey(file)}
               data-current-file={!preparing && !background ? file.id : undefined}
               className={background ? "hidden" : incoming ? "pointer-events-none absolute inset-0 opacity-0" : "h-full"}
             >
-              <PreviewReady value={file === activeFile ? onReady : undefined}>
-                {!isAttachment(file.id) ? (
-                  <OpenNotePanels
-                    noteId={file.id}
-                    noteTitle={file.title}
-                    content={file.content}
-                    notePath={file.filePath}
-                    isActive={!background}
-                    editorMode={editorMode}
-                    splitLayout={splitLayout}
-                    setSplitLayout={(sizes) => setSplitLayout([sizes[0] ?? 50, sizes[1] ?? 50])}
-                    onChange={onChange}
-                  />
-                ) : workspaceFileKind(file.id) === "text" && !file.deferred ? (
-                  <SourceEditor
-                    file={file}
-                    content={file === activeFile ? content : file.content}
-                    tools={tools}
-                    symbolSlot={incoming ? null : symbolSlot}
-                    onChange={onChange}
-                  />
-                ) : (
-                  <AttachmentPreview file={file} fileTools={tools} />
-                )}
-              </PreviewReady>
+              <ReadingScope history={history} path={file.filePath ?? file.id}>
+                <PreviewReady value={file === activeFile ? onReady : undefined}>
+                  {!isAttachment(file.id) ? (
+                    <OpenNotePanels
+                      noteId={file.id}
+                      noteTitle={file.title}
+                      content={file.content}
+                      notePath={file.filePath}
+                      previewTools={background ? null : tools}
+                      isActive={!background}
+                      editorMode={editorMode}
+                      splitLayout={splitLayout}
+                      setSplitLayout={(sizes) => setSplitLayout([sizes[0] ?? 50, sizes[1] ?? 50])}
+                      onChange={onChange}
+                    />
+                  ) : workspaceFileKind(file.id) === "text" && !file.deferred ? (
+                    <SourceEditor
+                      file={file}
+                      content={file === activeFile ? content : file.content}
+                      tools={tools}
+                      symbolSlot={incoming ? null : symbolSlot}
+                      onChange={onChange}
+                    />
+                  ) : (
+                    <AttachmentPreview file={file} fileTools={tools} />
+                  )}
+                </PreviewReady>
+              </ReadingScope>
             </div>
           );
         })}
@@ -190,15 +199,16 @@ export function EditorArea({
           作为编辑区根节点的子元素，自动跟随面板位置和尺寸。 */}
       <DropHoverMask visible={isDropMaskVisible} hint={destinationHint} bottomGapPx={0} />
 
-      {/* 路径空间不足时移到工具栏下方，工具按钮保持在右上角。 */}
-      <div className="flex min-w-0 shrink-0 flex-wrap-reverse items-center justify-end" inert={!!preparing}>
+      {/* Narrow panes collapse breadcrumb segments and secondary preview controls first. */}
+      <div className="@container/filebar flex min-w-0 shrink-0 items-center justify-end" inert={!!preparing}>
         {displayed && <FileBreadcrumbs id={displayed.id} symbolRef={setSymbolSlot} />}
         {conflict ? null : attachment ? (
           <FileToolbar key={attachment.id} menu={<FileMenuItems file={attachment} {...fileActions} />}>
-            <div ref={setFileTools} className="flex shrink-0 items-center gap-1" />
+            <div ref={setFileTools} className="flex shrink-0 items-center gap-1 empty:hidden" />
           </FileToolbar>
         ) : (
           <EditorToolbar
+            previewTools={setFileTools}
             content={preparing ? (visible?.content ?? "") : content}
             covered={covered || !!preparing}
             {...fileActions}
@@ -233,6 +243,7 @@ const OpenNotePanels = memo(
   function OpenNotePanels({
     noteId,
     noteTitle,
+    previewTools,
     content,
     notePath,
     isActive,
@@ -243,6 +254,7 @@ const OpenNotePanels = memo(
   }: {
     noteId: string;
     noteTitle: string;
+    previewTools: HTMLElement | null;
     content: string;
     notePath?: string;
     isActive: boolean;
@@ -375,6 +387,7 @@ const OpenNotePanels = memo(
             collapsedSize="0%"
           >
             <PreviewContent
+              tools={previewTools}
               content={content}
               notePath={notePath}
               noteId={noteId}
@@ -389,6 +402,7 @@ const OpenNotePanels = memo(
   (prev, next) =>
     prev.noteId === next.noteId &&
     prev.noteTitle === next.noteTitle &&
+    prev.previewTools === next.previewTools &&
     prev.content === next.content &&
     prev.notePath === next.notePath &&
     prev.isActive === next.isActive &&

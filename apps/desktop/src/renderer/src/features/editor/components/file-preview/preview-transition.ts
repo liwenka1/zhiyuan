@@ -20,18 +20,31 @@ export function previewKey(file: Note) {
   return workspaceFileKind(file.id) === "document" ? path + "\0" + file.updatedAt : path;
 }
 
-function needsPreview(file: Note, previewMode: boolean) {
+function needsPreview(file: Note, previewMode: boolean, sourcePreview: boolean) {
   if (!isAttachment(file.id)) return previewMode;
   const kind = workspaceFileKind(file.id);
   const ext = extension(file.id);
-  return kind === "document" || kind === "image" || ext === "csv" || ext === "tsv";
+  return (
+    kind === "document" ||
+    kind === "image" ||
+    kind === "video" ||
+    kind === "audio" ||
+    sourcePreview ||
+    ext === "csv" ||
+    ext === "tsv"
+  );
 }
 
-export function usePreviewTransition(selected: Note | undefined, notes: Note[], previewMode: boolean) {
+export function usePreviewTransition(
+  selected: Note | undefined,
+  notes: Note[],
+  previewMode: boolean,
+  sourcePreview: boolean
+) {
   const [shown, setShown] = useState<Note>();
   const complete = useCallback(() => setShown(selected), [selected]);
   const different = shown && selected ? previewKey(selected) !== previewKey(shown) : selected !== shown;
-  const pending = different && !!selected && needsPreview(selected, previewMode);
+  const pending = different && !!selected && needsPreview(selected, previewMode, sourcePreview);
   // Rapid clicks can evict the last visible file from the recent list. Only keep
   // it if it still belongs to this workspace, using live drafts for text.
   const previous = pending && shown && notes.find((file) => file.id === shown.id && file.filePath === shown.filePath);

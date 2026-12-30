@@ -3,7 +3,7 @@ import { app, shell } from "electron";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync, truncateSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 import os from "node:os";
@@ -32,12 +32,19 @@ const script = 'const articles = [\n  "Item 1",\n  "Item 2"\n];\n//' + " wide".r
 write("articles.js", script);
 write("grid.csv", 'name,score\r\n"Hello, world",001\r\n');
 write("tabs.tsv", "a\tb\tc\n1\t2\t3");
-write("pages.csv", "row,content\n".repeat(240));
+write("pages.csv", "row,content\n".repeat(239) + "last-cell,content\n");
+write("long.mdx", Array.from({ length: 100 }, (_, i) => "# Section " + i + "\n\nParagraph " + i + "\n").join("\n"));
+write("long.html", "<p>Static paragraph</p>".repeat(100) + "<p>ending</p>");
 write("web.html", '<h1>Static example</h1><script>window.danger = true</script><img src="https://invalid.test/pixel">');
 write("example.HTM", "<p>Example page</p>");
 write("post.mdx", "# Post title\n\n<Widget />");
 write("backup.zip", "unsupported");
 write("broken.pdf", "invalid");
+write("large.docx", "");
+truncateSync(file("large.docx"), 64 * 1024 * 1024 + 1);
+const scanned = await PDFDocument.create();
+scanned.addPage([400, 500]).drawRectangle({ x: 30, y: 10, width: 110, height: 70 });
+write("no-text.pdf", await scanned.save());
 const pdf = await PDFDocument.create();
 for (const label of ["First page", "Second page"]) pdf.addPage([360, 400]).drawText(label, { x: 40, y: 300, size: 16 });
 const pdfPath =
@@ -52,7 +59,23 @@ write("read.rtf", rtf);
 const ast = await parseOffice(rtf, { fileType: "rtf", allowRemoteAssets: false });
 for (const ext of documents) write("read." + ext, (await ast.to(ext)).value);
 documents.push("rtf");
+const longDoc = await parseOffice(
+  Buffer.from("{\\rtf1\\ansi " + Array.from({ length: 180 }, (_, i) => "Section " + i + "\\par ").join("") + "}"),
+  { fileType: "rtf", allowRemoteAssets: false }
+);
+for (const ext of ["docx", "epub", "pptx", "odp"]) write("long." + ext, (await longDoc.to(ext)).value);
 const xlsx = require("@e965/xlsx");
+const records = xlsx.utils.book_new();
+for (const name of ["Alpha", "Beta", "Private"]) {
+  const rows = Array.from({ length: 230 }, (_, i) => [
+    name + " " + i,
+    ...Array.from({ length: 13 }, (_, j) => "column " + j),
+    i === 162 ? name + " target" : "-"
+  ]);
+  xlsx.utils.book_append_sheet(records, xlsx.utils.aoa_to_sheet(rows), name);
+}
+xlsx.utils.book_set_sheet_visibility(records, "Private", 1);
+write("records.xlsx", xlsx.write(records, { type: "buffer", bookType: "xlsx" }));
 const book = xlsx.utils.book_new();
 for (const text of ["First sheet", "Second sheet"])
   xlsx.utils.book_append_sheet(
@@ -143,6 +166,22 @@ async function exercise(win) {
     await click('[role=option][data-result-id="' + name + '"]');
     await wait('!document.querySelector("[role=option]")');
   };
+  const find = query("[data-preview-find] input");
+  const keys = (el, key, mods = "") =>
+    evaluate(
+      `(${el}).dispatchEvent(new KeyboardEvent("keydown",{key:${JSON.stringify(key)},code:${JSON.stringify(key === "f" ? "KeyF" : key)},bubbles:true,cancelable:true,${mods}}))`
+    );
+  const findIn = async (el, text, count) => {
+    await keys(el, "f", process.platform === "darwin" ? "metaKey:true" : "ctrlKey:true");
+    await wait(`${find} && document.activeElement===${find}`);
+    await web.insertText(text);
+    await wait(`${query("[data-find-count]")}?.textContent?.startsWith("1 / ${count}")`);
+    assert.equal(await evaluate("!!document.querySelector('[data-preview-find] button[aria-label=切换替换]')"), false);
+  };
+  const closeFind = async () => {
+    await keys(find, "Escape");
+    await wait("!" + find);
+  };
   const cm = query("[data-source-file] .cm-content");
   const checkDirectEditor = async () => {
     await wait(`${cm}?.isContentEditable && ${query("[data-source-file] .cm-lineNumbers")}`);
@@ -155,7 +194,7 @@ async function exercise(win) {
       window.previewFrames = { blank: 0, label: 0, frames: 0 };
       const sample = () => {
         const body = document.querySelectorAll(
-          "[data-active-note] .cm-content, [data-note-preview] h1, iframe[title=export-preview], [data-table-preview] table, canvas[data-pdf-page], [data-office-preview] iframe, [data-file-unavailable]"
+          "[data-active-note] .cm-content, [data-note-preview] h1, iframe[title=export-preview], [data-table-preview] table, canvas[data-pdf-page], [data-office-preview] iframe, iframe[data-static-html], [data-static-mdx] h1, [data-file-unavailable]"
         );
         const visible = el => el.checkVisibility({visibilityProperty:true, opacityProperty:true}) &&
           el.clientHeight > 0 && (el.closest('[data-slot=resizable-panel]')?.clientWidth ?? 1) > 0;
@@ -196,6 +235,8 @@ async function exercise(win) {
     await evaluate(`${content}.style.removeProperty("width")`);
     await wait(`!${horizontal}`);
 
+    await evaluate(`${viewport}.scrollTop=488`);
+    await delay(80);
     await open("memo.txt", "searchneedle");
     await wait(`${cm}?.textContent.includes("searchneedle") && getSelection()?.toString()==="searchneedle"`);
     await checkDirectEditor();
@@ -286,6 +327,17 @@ async function exercise(win) {
     await web.insertText("Updated");
     await wait(`${cm}.textContent.includes("Updated 2")`);
 
+    const codeScroll = query("[data-source-file] .cm-scroller");
+    await evaluate(`${cm}.blur()`);
+    await delay(190);
+    await evaluate(`${codeScroll}.scrollTop=488;${codeScroll}.scrollLeft=90`);
+    await delay(110);
+    assert.deepEqual(await evaluate(`[${codeScroll}.scrollTop,${codeScroll}.scrollLeft]`), [488, 90]);
+    await open("start.markdown");
+    await wait(`${viewport}?.scrollTop===488`);
+    await open("articles.js");
+    await wait(`${codeScroll}?.clientWidth`);
+    await wait(`${codeScroll}?.scrollTop===488 && ${codeScroll}.scrollLeft===90`);
     await open("grid.csv");
     await wait(`${query("[data-table-preview]")}?.textContent.includes("Hello, world")`);
     await click('[data-source-mode="edit"]');
@@ -331,14 +383,31 @@ async function exercise(win) {
     await switchPreview("start.markdown", "[data-active-note] .cm-content");
     await click("button:has(.lucide-eye)");
     await wait(`${query("[data-note-preview] h1")}?.clientWidth > 0`);
+    const readerPane = query("[data-note-preview]");
+    await wait(query("[data-preview-find-trigger]"));
+    await findIn(readerPane, "paragraph", 80);
+    await keys(find, "Enter", "shiftKey:true");
+    await wait(`${readerPane}.scrollTop>500`);
+    await closeFind();
+    await evaluate(`${readerPane}.scrollTop=478`);
+    await delay(110);
     await switchPreview(pdfPath, "[data-pdf-page]", "book.pdf");
     await switchPreview("start.markdown", "[data-note-preview] h1");
+    await wait(`${readerPane}.scrollTop===478`);
     await click("[data-file-more-trigger]");
     await click('[data-file-more-menu] [role="menuitemcheckbox"]');
     await wait(`${query("iframe[title=export-preview]")}?.clientHeight > 0`);
+    const exported = query("iframe[title=export-preview]") + ".contentDocument";
+    await findIn(exported, "paragraph", 80);
+    await keys(find, "Enter", "shiftKey:true");
+    await wait(`${readerPane}.scrollTop>500 && ${exported}.defaultView.CSS.highlights.has("preview-match")`);
+    await closeFind();
+    await evaluate(`${readerPane}.scrollTop=571`);
+    await delay(85);
     await switchPreview(pdfPath, "[data-pdf-page]", "book.pdf");
     await switchPreview("start.markdown", "iframe[title=export-preview]");
     await wait(`${query("iframe[title=export-preview]")}?.contentDocument?.body?.textContent.includes("Start here")`);
+    await wait(`${readerPane}.scrollTop===571`);
     await switchPreview(pdfPath, "[data-pdf-page]", "book.pdf");
     await wait(query('canvas[data-pdf-page="1"]'));
     await wait(`${query(".pdf-text")}?.textContent.includes("First page")`);
@@ -346,7 +415,10 @@ async function exercise(win) {
     const nav = query("[data-file-breadcrumbs]");
     const toolbar = query("main [data-workspace-toolbar]");
     await evaluate(nav + '.parentElement.style.width = "449px"');
-    await wait(`${nav}.getBoundingClientRect().top >= ${toolbar}.getBoundingClientRect().bottom`);
+    await wait(
+      `${nav}.parentElement.offsetHeight===48 && ${nav}.getBoundingClientRect().right <= ${toolbar}.getBoundingClientRect().left`
+    );
+    await wait(`${query("[data-preview-zoom]")}.clientWidth>0`);
     await wait(
       `${query("[data-file-stem]")}.clientWidth > 0 && ${query("[data-file-name]")}.getBoundingClientRect().right <= ${nav}.getBoundingClientRect().right`
     );
@@ -365,6 +437,28 @@ async function exercise(win) {
     await click('button[aria-label="放大"]');
     await wait(query("[data-pdf-page]") + "?.width>" + width);
     assert.equal(await evaluate("window.watchPage.disconnect(); window.blankPage"), false);
+
+    const pdfView = query("[data-pdf-reader]");
+    const zoom = query("[data-preview-zoom]");
+    await click("[data-preview-zoom]");
+    await click('[data-zoom-option="2"]');
+    await wait(`${zoom}.textContent.includes("200%") && ${pdfView}.scrollHeight > ${pdfView}.clientHeight + 60`);
+    await delay(200);
+    await evaluate(`${pdfView}.scrollTop=51`);
+    await delay(90);
+    await switchPreview("read.docx", "[data-office-preview] iframe");
+    await switchPreview(pdfPath, "canvas[data-pdf-page='2']", "book.pdf");
+    await wait(`${zoom}.textContent.includes("200%") && Math.abs(${pdfView}.scrollTop-51)<2`);
+    await findIn(pdfView, "page", 2);
+    await wait(query("canvas[data-pdf-page='1']"));
+    await wait("CSS.highlights.has('preview-match')");
+    await keys(find, "Enter");
+    await wait(query("canvas[data-pdf-page='2']"));
+    await closeFind();
+    await wait("!CSS.highlights.has('preview-match')");
+    await click("[data-preview-zoom]");
+    await click('[data-zoom-option="fit"]');
+    await wait(`!${zoom}.textContent.includes("%")`);
 
     for (const ext of ["xml", "yaml", "yml"]) {
       await open("plain." + ext);
@@ -386,25 +480,120 @@ async function exercise(win) {
     await switchPreview("broken.xls", "[data-file-unavailable]");
     await switchPreview("multi.ods", "[data-table-preview] td");
     assert.equal(await evaluate(`${query("[data-table-preview] td")}.textContent`), "Fresh value");
+    const table = query("[data-table-preview]");
+    const scroll = query("[data-table-preview] table") + ".parentElement";
+    await switchPreview("records.xlsx", "[data-table-preview] table");
+    await findIn(scroll, "target", 2);
+    await wait(`${table}.dataset.firstRow==="101" && ${query("[data-cell-match]")}?.textContent==="Alpha target"`);
+    await keys(find, "Enter");
+    await wait(`${table}.dataset.sheet==="2" && ${query("[data-cell-match]")}?.textContent==="Beta target"`);
+    await keys(find, "Enter", "shiftKey:true");
+    await wait(`${table}.dataset.sheet==="1"`);
+    await keys(find, "Enter");
+    await wait(`${table}.dataset.sheet==="2"`);
+    await closeFind();
+    await evaluate(`${scroll}.scrollTop=500; ${scroll}.scrollLeft=200`);
+    await delay(60);
+    await switchPreview("start.markdown", "iframe[title=export-preview]");
+    await switchPreview("records.xlsx", "[data-table-preview] table");
+    await wait(
+      `${table}.dataset.firstRow==="101" && ${table}.dataset.sheet==="2" && ${scroll}.scrollTop===500 && ${scroll}.scrollLeft===200`
+    );
+    await evaluate(`${nav}.parentElement.style.width="449px";${table}.style.width="449px"`);
+    await wait(
+      `${nav}.parentElement.offsetHeight===48 && ${table}.querySelector('footer').offsetHeight===40 && ${query("[data-file-stem]")}.clientWidth > 0`
+    );
+    await evaluate(`${nav}.parentElement.style.removeProperty("width");${table}.style.removeProperty("width")`);
     await switchPreview("pages.csv", "[data-table-preview] td");
-    await click('[data-table-preview] button[aria-label="下一页"]');
+    await click('[data-page-controls] button[aria-label="下一页"]');
     await wait(`${query("[data-table-preview] tbody th")}?.textContent==="101"`);
+    await click('[data-source-mode="edit"]');
+    await wait(cm + "?.isContentEditable");
+    await click('[data-source-mode="preview"]');
+    await wait(`${query("[data-table-preview] tbody th")}?.textContent==="101"`);
+    await findIn(scroll, "last-cell", 1);
+    await wait(`${table}.dataset.firstRow==="201"`);
+    await closeFind();
     write("pages.csv", "Changed,value\nTest,value");
     await wait(`${query("[data-table-preview] td")}?.textContent==="Changed"`);
     assert.equal(await evaluate(`${query("[data-table-preview] tbody th")}.textContent`), "1");
+    for (const file of ["long.pptx", "long.odp"]) {
+      await switchPreview(file, "[data-office-preview] iframe");
+      const inside = query("[data-office-preview] iframe") + "?.contentDocument";
+      const page = query("[data-page-controls] input");
+      await wait(`${page}?.value==="1"`);
+      await findIn(inside, "Section 178", 1);
+      await wait(`Number(${page}.value)>1 && ${inside}?.body?.textContent.includes("Section 178")`);
+      const lastPage = await evaluate(`${page}.value`);
+      await click('[data-page-controls] button[aria-label="上一页"]');
+      await wait(`Number(${page}.value)===${lastPage}-1`);
+      await keys(find, "Enter");
+      await wait(`${page}.value==="${lastPage}" && ${inside}?.body?.textContent.includes("Section 178")`);
+      await closeFind();
+      await switchPreview("records.xlsx", "[data-table-preview] table");
+      await switchPreview(file, "[data-office-preview] iframe");
+      await wait(`${page}.value==="${lastPage}" && ${inside}?.body?.textContent.includes("Section 178")`);
+    }
+    for (const name of ["long.docx", "long.epub", "long.html", "long.mdx"]) {
+      const source = name === "long.html" || name === "long.mdx";
+      await open(name);
+      if (source) await click("[data-source-mode=preview]");
+      const mdx = name === "long.mdx";
+      const reader = mdx
+        ? query("[data-static-mdx]")
+        : query("main [data-current-file] iframe") + "?.contentDocument?.documentElement";
+      await wait(`(${reader})?.scrollHeight>1500`);
+      await findIn(reader, mdx ? "Paragraph 82" : name === "long.html" ? "ending" : "Section 178", 1);
+      await wait(`(${reader}).scrollTop>500`);
+      await closeFind();
+      if (name === "long.epub") {
+        await click("[data-reading-size]");
+        await click('[data-font-option="20"]');
+        await wait(`(${reader}).ownerDocument.body.style.fontSize==="20px"`);
+      }
+      await evaluate(`(${reader}).scrollTop=777`);
+      await delay(65);
+      await switchPreview("records.xlsx", "[data-table-preview] table");
+      await open(name);
+      await wait(`(${reader})?.scrollTop===777`);
+      if (name === "long.epub") assert.equal(await evaluate(`(${reader}).ownerDocument.body.style.fontSize`), "20px");
+      if (source) {
+        await click("[data-source-mode=edit]");
+        await wait(cm + "?.isContentEditable");
+        await click("[data-source-mode=preview]");
+        await wait(`(${reader})?.scrollTop===777`);
+      }
+    }
     for (const ext of documents) {
       const name = "read." + ext;
       await open(name);
       const frame = query('[data-office-preview] iframe[aria-label="' + name + '"]');
       await wait(frame + '?.srcdoc.includes("Local Sample")');
-      assert.equal(await evaluate(frame + '.getAttribute("sandbox")'), "");
+      assert.equal(await evaluate(frame + '.getAttribute("sandbox")'), "allow-same-origin");
+      assert.equal(await evaluate(frame + `.srcdoc.includes("script-src 'none'")`), true);
+      assert.equal(await evaluate(frame + '.contentDocument.querySelectorAll("script,form,iframe,object").length'), 0);
       await renderedFrame("Local Sample");
     }
+    await switchPreview("no-text.pdf", "canvas[data-pdf-page]");
+    await click("[data-preview-find-trigger]");
+    await wait(`document.activeElement===${find}`);
+    await web.insertText("missing");
+    await wait(`${query("[data-find-count]")}?.textContent==="没有可查找的文本"`);
+    await closeFind();
+    await open("large.docx");
+    await wait(`${query("[data-file-unavailable]")}?.textContent.includes("64 MB")`);
+    assert.equal(await evaluate(`${query("[data-file-unavailable]")}.textContent.includes("重试")`), false);
     for (const name of ["broken.pdf", "broken.docx", "broken.xls", "backup.zip", "bad.txt"]) {
       await open(name);
       await wait(`${query("[data-file-unavailable]")}?.textContent.includes(${JSON.stringify(name)})`);
       await wait(query("[data-file-unavailable] button"));
       assert.equal(await evaluate(`${query("[data-file-name]")}.textContent`), name);
+      if (name === "broken.docx") {
+        const retry = query("[data-file-unavailable] button");
+        assert.equal(await evaluate(`${retry}.textContent`), "重试");
+        await evaluate(`window.previousRetry=${retry};window.previousRetry.click()`);
+        await wait(`!window.previousRetry.isConnected && ${retry}?.textContent === "重试"`);
+      }
     }
     assert.equal(readFileSync(file("articles.js"), "utf8"), script.replace("Item 2", "Updated 2"));
     assert.equal(readFileSync(file("grid.csv"), "utf8"), 'name,score\r\n"Edited, cell",001\r\n');
@@ -420,7 +609,7 @@ function fail(error) {
   console.error(error);
   app.exit(1);
 }
-setTimeout(() => fail(new Error("Document smoke timed out")), 90000).unref();
+setTimeout(() => fail(new Error("Document smoke timed out")), 150000).unref();
 if (process.platform === "darwin") app.setActivationPolicy("accessory");
 app.once("browser-window-created", (_event, win) => {
   win.setFocusable(false);

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Maximize, Minus, Plus } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import { Button, IconButton } from "@/components/ui/button";
+import { usePosition } from "./file-preview/reading-position";
+import { ZoomControls } from "./file-preview/zoom-controls";
 import { usePreviewReady } from "./file-preview/preview-transition";
 
 const MAX_SCALE = 8;
@@ -57,12 +56,15 @@ interface ImagePreviewProps {
 }
 
 export function ImagePreview({ src, alt, onError, toolbar }: ImagePreviewProps) {
-  const { t } = useTranslation("editor");
+  const place = usePosition();
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<(Point & { id: number }) | null>(null);
   const [view, setView] = useState<View>({ image: empty, frame: empty, scale: null, ...center });
   const { ready, zoom, min, maxX, maxY } = bounds(view);
   usePreviewReady(ready);
+  useLayoutEffect(() => {
+    if (ready) place?.set("image", { ...view.image, x: view.x, y: view.y, scale: view.scale });
+  }, [place, view, ready]);
   const canPan = ready && (maxX > 0 || maxY > 0);
   const fit = () => setView((prev) => ({ ...prev, scale: null, ...center }));
 
@@ -70,7 +72,7 @@ export function ImagePreview({ src, alt, onError, toolbar }: ImagePreviewProps) 
     const node = viewport.current!;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      setView((prev) => constrain({ ...prev, frame: { width, height } }));
+      if (width && height) setView((prev) => constrain({ ...prev, frame: { width, height } }));
     });
     observer.observe(node);
     const onWheel = (event: WheelEvent) => {
@@ -123,12 +125,16 @@ export function ImagePreview({ src, alt, onError, toolbar }: ImagePreviewProps) 
           onError={onError}
           onLoad={({ currentTarget }) => {
             const image = { width: currentTarget.naturalWidth, height: currentTarget.naturalHeight };
-            // An import and the file watcher can report the same image with different timestamps.
-            setView((prev) =>
-              prev.image.width === image.width && prev.image.height === image.height
-                ? prev
-                : { ...prev, image, scale: null, ...center }
-            );
+            const saved = place?.get("image");
+            setView((prev) => {
+              if (prev.image.width === image.width && prev.image.height === image.height) return prev;
+              const initial =
+                saved && saved.width === image.width && saved.height === image.height
+                  ? { x: saved.x, y: saved.y, scale: saved.scale }
+                  : { scale: null, ...center };
+              const next = { ...prev, image, ...initial };
+              return next.frame.width ? constrain(next) : next;
+            });
           }}
           className="absolute top-1/2 left-1/2 max-w-none"
           style={{
@@ -141,35 +147,14 @@ export function ImagePreview({ src, alt, onError, toolbar }: ImagePreviewProps) 
       </div>
       {toolbar &&
         createPortal(
-          <>
-            <IconButton
-              aria-label={t("image.zoomOut")}
-              disabled={!ready || zoom <= min}
-              onClick={() => setView((prev) => zoomBy(prev, 1 / ZOOM_STEP))}
-            >
-              <Minus />
-            </IconButton>
-            <Button
-              aria-label={t("image.actualSize")}
-              variant="ghost"
-              size="sm"
-              className="h-7 w-14 px-1 text-xs tabular-nums"
-              disabled={!ready}
-              onClick={() => setView((prev) => ({ ...prev, scale: 1, ...center }))}
-            >
-              {ready ? (zoom < 0.01 ? "<1" : Math.round(zoom * 100)) + "%" : "—"}
-            </Button>
-            <IconButton
-              aria-label={t("image.zoomIn")}
-              disabled={!ready || zoom >= MAX_SCALE}
-              onClick={() => setView((prev) => zoomBy(prev, ZOOM_STEP))}
-            >
-              <Plus />
-            </IconButton>
-            <IconButton aria-label={t("image.fit")} disabled={!ready} onClick={fit}>
-              <Maximize />
-            </IconButton>
-          </>,
+          <ZoomControls
+            value={view.scale}
+            disabled={!ready}
+            min={zoom <= min}
+            max={zoom >= MAX_SCALE}
+            step={(d) => setView((prev) => zoomBy(prev, ZOOM_STEP ** d))}
+            change={(scale) => setView((prev) => ({ ...prev, scale, ...center }))}
+          />,
           toolbar
         )}
     </>

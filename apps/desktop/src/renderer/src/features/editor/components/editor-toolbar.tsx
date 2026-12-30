@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { FileToolbar } from "./file-toolbar";
 import {
@@ -30,6 +30,7 @@ import { NoteExportMenu, type NoteExportActions } from "@/features/export/compon
 interface EditorToolbarProps {
   content?: string;
   covered?: boolean;
+  previewTools?: Ref<HTMLDivElement>;
   onShowNoteInExplorer?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onRenameNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
   onDuplicateNote?: (note: { id: string; title: string; updatedAt?: string; isPinned?: boolean }) => void;
@@ -41,6 +42,7 @@ interface EditorToolbarProps {
 export function EditorToolbar({
   content = "",
   covered = false,
+  previewTools,
   onShowNoteInExplorer,
   onRenameNote,
   onDuplicateNote,
@@ -225,14 +227,13 @@ export function EditorToolbar({
         <Columns2 className="size-4" />
       </Toggle>
 
-      {/* 格式化按钮 */}
-      <IconButton
-        aria-label={t("toolbar.format")}
-        onClick={handleFormat}
-        disabled={!hasNote || editorMode === "preview"}
-      >
-        <Wand2 className="size-4" />
-      </IconButton>
+      {isPreviewMode && hasNote ? (
+        <div ref={previewTools} className="flex empty:hidden" />
+      ) : (
+        <IconButton aria-label={t("toolbar.format")} onClick={handleFormat} disabled={!hasNote}>
+          <Wand2 className="size-4" />
+        </IconButton>
+      )}
 
       {/* 目录按钮 */}
       <Popover

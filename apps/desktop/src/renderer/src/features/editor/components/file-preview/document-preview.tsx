@@ -9,7 +9,7 @@ type DocumentSource = { data: Uint8Array; PdfReader?: typeof import("./pdf-reade
 
 export default function DocumentPreview({ file, tools }: { file: Note; tools?: HTMLElement | null }) {
   const [source, setSource] = useState<DocumentSource>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<boolean | "large" | "password">(false);
   const pdf = extension(file.id) === "pdf";
   useEffect(() => {
     if (!file.filePath) return;
@@ -19,8 +19,8 @@ export default function DocumentPreview({ file, tools }: { file: Note; tools?: H
         // Start the disk read immediately, in parallel with the on-demand PDF engine.
         const [data, reader] = await Promise.all([fileIpc.readPreview(path), pdf ? import("./pdf-reader") : undefined]);
         if (active) setSource({ data, PdfReader: reader?.default });
-      } catch {
-        if (active) setFailed(true);
+      } catch (error) {
+        if (active) setFailed(error instanceof Error && error.message === "Preview file too large" ? "large" : true);
       }
     }
     void read(file.filePath);

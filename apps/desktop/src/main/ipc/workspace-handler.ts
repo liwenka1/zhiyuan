@@ -424,7 +424,8 @@ export function registerWorkspaceHandlers(): void {
       const file = getWorkspaceEntryPath(event, filePath, "file:readPreview");
       if (workspaceFileKind(file) !== "document") throw new Error("Unsupported preview");
       const before = fs.lstatSync(file);
-      if (!before.isFile() || before.size > 64 * 1024 * 1024) throw new Error("Invalid or oversized document");
+      if (!before.isFile()) throw new Error("Invalid document");
+      if (before.size > 64 * 1024 * 1024) throw new Error("Preview file too large");
       const handle = await fs.promises.open(
         file,
         fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)

@@ -83,10 +83,12 @@ export function staticDocument(source: string) {
   }
   const container = document.createElement("div");
   container.append(body);
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <style>
     ${scrollbars}
-    :root{color-scheme:light dark}body{margin:0 auto;padding:1rem clamp(1rem,5vw,4rem) 4rem;max-width:54rem;font:16px/1.75 system-ui;overflow-wrap:anywhere}
+    :root{color-scheme:light dark}body{box-sizing:border-box;margin:0 auto;padding:0 1rem 4rem;max-width:54rem;font:16px/1.65 system-ui;overflow-wrap:anywhere;color:light-dark(#3b3b3b,#ccc)}
+    body>:first-child,section>:first-child,article>:first-child{margin-top:0}
+    ::highlight(preview-match){background-color:#f6c444;color:#231b06}
     img,table{max-width:100%}img{height:auto}table{border-collapse:collapse}
     td,th{padding:.3em .7em;border:1px solid #9998}pre{white-space:pre-wrap}
     figure{margin:1em 0}blockquote{border-left:3px solid #9996;padding-left:1em}

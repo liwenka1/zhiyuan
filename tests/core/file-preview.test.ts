@@ -2,6 +2,7 @@
 import { it, expect } from "vitest";
 import { columnName, parseDelimited, MAX_COLS } from "@/features/editor/components/file-preview/tables";
 import { staticDocument } from "@/features/editor/components/file-preview/safe-html";
+import { textRanges } from "@/features/editor/components/file-preview/text-find";
 import { PreviewCache } from "@/features/editor/components/file-preview/preview-cache";
 import { workspaceFileMode } from "@shared/workspace-files";
 
@@ -69,4 +70,15 @@ it("bounds the parsed preview cache and never reuses failures or oversized docum
   const large = new Uint8Array(600000);
   cache.put("docx", large, { html: "large" });
   expect(cache.get("docx", large)).toBeUndefined();
+});
+
+it("finds literal text across inline emphasis, but never merges paragraphs, cells or scripts", () => {
+  const body = document.createElement("article");
+  body.innerHTML =
+    "<p>中<b>文 A</b>.[bc]</p><p>after</p><script>after</script><table><tr><td>1</td><td>2</td></tr></table>";
+  expect(textRanges(body, "中文 a.[bc]").hits.map((r) => r.toString())).toEqual(["中文 A.[bc]"]);
+  expect(textRanges(body, "after").hits).toHaveLength(1);
+  expect(textRanges(body, "12").hits).toHaveLength(0);
+  expect(textRanges(body, "]after").hits).toHaveLength(0);
+  expect(textRanges(body, "").hits).toHaveLength(0);
 });

@@ -289,7 +289,7 @@
     "unsupported": "Preview and editing are unavailable",
     "reason": "Choose an installed application to open this file.",
     "loading": "Loading file…",
-    "invalid": "This file may be damaged, encrypted, or too large to preview.",
+    "invalid": "Could not read the file. Check its contents or try again.",
     "preview": "Preview",
     "invalidText": "Only UTF-8 text up to 8 MB is supported. The original file has been left untouched.",
     "prev": "Previous page",
@@ -304,6 +304,22 @@
     "rows": "Rows {{start}}–{{end}} of {{count}}",
     "tableError": "Unable to parse this table. Switch to Edit to see the source.",
     "static": "Static preview. Scripts and external resources are disabled.",
-    "contentOnly": "Read-only preview. The layout may differ from the original."
+    "contentOnly": "Read-only preview. The layout may differ from the original.",
+    "find": "Find in file",
+    "none": "No matches",
+    "partial": "Partial",
+    "noText": "No searchable text",
+    "fontSize": "Reading font size",
+    "zoom": "Zoom",
+    "width": "Fit width",
+    "auto": "Fit",
+    "readOnly": "Read only",
+    "source": "Edit source",
+    "editSource": "Edit source",
+    "openPreview": "Show preview",
+    "password": "This file is encrypted. Open it with an application that supports passwords.",
+    "large": "This document exceeds the 64 MB preview limit.",
+    "codec": "This media could not be decoded. Check the format or try another player.",
+    "retry": "Retry"
   }
 }

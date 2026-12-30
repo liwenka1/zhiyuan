@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEditorPosition, usePosition } from "./file-preview/reading-position";
+import { useLayoutEffect, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useTranslation } from "react-i18next";
-import { Box, Boxes, ChevronRight, Eye, SquareFunction, Variable } from "lucide-react";
+import { Box, Boxes, ChevronRight, SquareFunction, Variable } from "lucide-react";
 import { codeFolding, foldGutter, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import { type Extension } from "@codemirror/state";
 import CodeMirror from "@uiw/react-codemirror";
 import { extension } from "@shared/workspace-files";
-import { Toggle } from "@/components/ui/toggle";
+import { PreviewMode } from "./file-preview/preview-mode";
 import type { Note } from "@/types";
 import { useNoteStore, useThemeStore, useWorkspaceStore } from "@/stores";
 import { isEditingBlocked, useOperationStore } from "@/stores/note-store/operation-guard";
@@ -84,12 +84,14 @@ type Props = {
 };
 
 export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Props) {
-  const { t } = useTranslation("editor");
   const ext = extension(file.id);
   const table = ext === "csv" || ext === "tsv";
   // 只有能渲染表格或排版内容的文件才提供预览。
   const canPreview = table || ext === "html" || ext === "htm" || ext === "mdx";
-  const [mode, setMode] = useState<"edit" | "opening" | "preview">(table ? "opening" : "edit");
+  const place = usePosition();
+  const [mode, setMode] = useState<"edit" | "opening" | "preview">(() =>
+    canPreview && (place?.get("preview") ?? table) ? "opening" : "edit"
+  );
   const preview = canPreview && mode !== "edit";
   const opening = mode === "opening";
   const reveal = useCallback(() => setMode("preview"), []);
@@ -120,6 +122,10 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
   const search = useEditorSearch(view);
   const pending = useHasPendingMatch(file.id);
   if (pending && preview) setMode("edit");
+  useLayoutEffect(() => {
+    if (canPreview && !opening) place?.set("preview", preview);
+  }, [place, canPreview, opening, preview]);
+  useEditorPosition(view, file.id, !preview);
   useWorkspaceMatch(view, file.id, !preview);
   const open = search.open;
   const extensions = useMemo(
@@ -174,22 +180,18 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
       {canPreview &&
         tools &&
         createPortal(
-          <Toggle
-            size="icon-sm"
-            aria-label={t("toolbar.preview")}
-            data-source-mode={preview ? "edit" : "preview"}
-            pressed={preview}
-            onPressedChange={(pressed) => setMode(pressed ? "opening" : "edit")}
-          >
-            <Eye />
-          </Toggle>,
+          <PreviewMode
+            preview={preview}
+            notice={preview && !table ? "static" : undefined}
+            onToggle={(pressed) => setMode(pressed ? "opening" : "edit")}
+          />,
           tools
         )}
       {preview && (
         <div className={opening ? "invisible absolute inset-0" : "h-full"}>
           <PreviewReady value={opening ? reveal : undefined}>
             <PreviewBoundary file={file}>
-              <SourcePreview source={content} ext={ext} />
+              <SourcePreview source={content} ext={ext} tools={tools} />
             </PreviewBoundary>
           </PreviewReady>
         </div>

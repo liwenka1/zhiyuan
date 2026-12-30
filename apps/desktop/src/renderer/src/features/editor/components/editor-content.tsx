@@ -1,10 +1,11 @@
-import { useState, useCallback } from "react";
+import { useEditorPosition } from "./file-preview/reading-position";
+import { useState, useCallback, useRef } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { useCodemirrorExtensions, useEditorSearch } from "../hooks";
 import { useWorkspaceMatch } from "../hooks/use-workspace-match";
 import { SearchPanel } from "./search-panel";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useThemeStore } from "@/stores";
+import { useThemeStore, useViewStore } from "@/stores";
 import { useTranslation } from "react-i18next";
 import { EditorView } from "@codemirror/view";
 import { useNoteStore, useWorkspaceStore } from "@/stores";
@@ -33,6 +34,9 @@ export function EditorContent({ content, onChange, noteId }: EditorContentProps)
 
   // 搜索功能
   const search = useEditorSearch(editorView);
+  const viewport = useRef<HTMLDivElement>(null);
+  const visible = useViewStore((state) => state.editorMode !== "preview");
+  useEditorPosition(editorView, noteId, visible && isSelected, viewport);
   useWorkspaceMatch(editorView, noteId, isSelected);
 
   // 处理编辑器创建，获取 EditorView 实例
@@ -49,7 +53,7 @@ export function EditorContent({ content, onChange, noteId }: EditorContentProps)
   return (
     <div className="relative h-full">
       <SearchPanel search={search} />
-      <ScrollArea className="h-full">
+      <ScrollArea className="h-full" viewportRef={viewport}>
         <CodeMirror
           key={noteId}
           value={content}

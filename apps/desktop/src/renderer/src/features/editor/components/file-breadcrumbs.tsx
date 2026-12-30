@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { Tooltip } from "@base-ui/react/tooltip";
 import { Menu } from "@base-ui/react/menu";
 import { ChevronRight, Ellipsis, Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -67,7 +68,7 @@ export const FileBreadcrumbs = memo(function FileBreadcrumbs({
     <nav
       data-file-breadcrumbs
       aria-label={t("filePath")}
-      className="text-muted-foreground @container min-w-0 flex-[1_1_12rem] px-3 py-1 text-sm select-none"
+      className="text-muted-foreground @container min-w-0 flex-1 px-3 py-1 text-sm select-none @max-[510px]/filebar:pr-1"
     >
       <div ref={row} className="relative flex items-center overflow-hidden whitespace-nowrap">
         {folders.length > 0 && (
@@ -112,20 +113,29 @@ export const FileBreadcrumbs = memo(function FileBreadcrumbs({
             <Separator />
           </span>
         ))}
-        <button
-          type="button"
-          aria-current="page"
-          className="hover:text-foreground flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-1"
-          onClick={() => revealFolder(parentFolderId(id), false)}
-        >
-          <WorkspaceFileIcon id={id} />
-          <bdi data-file-name className="flex min-w-0">
-            <span data-file-stem className="truncate">
-              {name.slice(0, stemEnd)}
-            </span>
-            <span className="shrink-0">{name.slice(stemEnd)}</span>
-          </bdi>
-        </button>
+        <Tooltip.Root>
+          <Tooltip.Trigger
+            type="button"
+            aria-current="page"
+            className="hover:text-foreground flex h-7 min-w-0 items-center gap-1.5 rounded-sm px-1"
+            onClick={() => revealFolder(parentFolderId(id), false)}
+          >
+            <WorkspaceFileIcon id={id} />
+            <bdi data-file-name className="flex min-w-0">
+              <span data-file-stem className="truncate">
+                {name.slice(0, stemEnd)}
+              </span>
+              <span className="shrink-0">{name.slice(stemEnd)}</span>
+            </bdi>
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Positioner className="z-50" side="bottom" sideOffset={5}>
+              <Tooltip.Popup className="bg-popover text-popover-foreground max-w-sm rounded-md border px-3 py-2 text-xs break-all shadow-md">
+                <bdi>{id}</bdi>
+              </Tooltip.Popup>
+            </Tooltip.Positioner>
+          </Tooltip.Portal>
+        </Tooltip.Root>
         <span
           ref={symbolRef}
           data-breadcrumb-symbol

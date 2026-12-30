@@ -1,5 +1,6 @@
-import { Component, type ReactNode } from "react";
+import { Component, createContext, useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { workspaceFileKind } from "@shared/workspace-files";
 import type { Note } from "@/types";
 import { FileQuestion, AppWindow } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,11 +30,30 @@ export class PreviewBoundary extends Component<{ file: Note; children: ReactNode
   }
 }
 
-export function FileUnavailable({ file, failed = false }: { file: Note; failed?: boolean }) {
+export const RetryPreview = createContext<(() => void) | null>(null);
+
+export function FileUnavailable({ file, failed = false }: { file: Note; failed?: boolean | "password" | "large" }) {
+  const retry = useContext(RetryPreview);
+  const kind = workspaceFileKind(file.id);
+  const media = kind === "video" || kind === "audio";
+  const reason = file.unavailable
+    ? "fileView.invalidText"
+    : !failed
+      ? "fileView.reason"
+      : failed === "password"
+        ? "fileView.password"
+        : failed === "large"
+          ? "fileView.large"
+          : media
+            ? "fileView.codec"
+            : "fileView.invalid";
   usePreviewReady();
   const { t } = useTranslation("note");
   return (
-    <div data-file-unavailable className="mx-auto flex max-w-sm flex-col items-center text-center">
+    <div
+      data-file-unavailable
+      className="mx-auto flex max-h-full max-w-sm flex-col items-center overflow-y-auto px-3 py-2 text-center"
+    >
       <div className="bg-muted text-muted-foreground mb-4 grid size-14 place-items-center rounded-2xl">
         <FileQuestion className="size-7" />
       </div>
@@ -41,17 +61,18 @@ export function FileUnavailable({ file, failed = false }: { file: Note; failed?:
       <p role="status" className="text-muted-foreground mt-2 text-sm">
         {t(failed ? "previewFailed" : "fileView.unsupported")}
       </p>
-      <p className="text-muted-foreground mt-1 text-xs">
-        {t(file.unavailable ? "fileView.invalidText" : failed ? "fileView.invalid" : "fileView.reason")}
-      </p>
-      <Button
-        className="mt-5"
-        disabled={!file.filePath}
-        onClick={() => file.filePath && chooseApplication(file.filePath)}
-      >
-        <AppWindow />
-        {t("fileView.choose")}
-      </Button>
+      <p className="text-muted-foreground mt-1 text-xs">{t(reason)}</p>
+      <div className="mt-4 flex items-center justify-center gap-2">
+        {failed === true && !file.unavailable && retry && (
+          <Button variant="outline" onClick={retry}>
+            {t("fileView.retry")}
+          </Button>
+        )}
+        <Button disabled={!file.filePath} onClick={() => file.filePath && chooseApplication(file.filePath)}>
+          <AppWindow />
+          {t("fileView.choose")}
+        </Button>
+      </div>
     </div>
   );
 }
