@@ -1,3 +1,4 @@
+import { WorkspacePrivacy } from "@/features/git/workspace-privacy";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, CircleAlert, Link2, LoaderCircle, Plug, RefreshCw, Unplug } from "lucide-react";
@@ -173,6 +174,7 @@ export function CodexConnectionPanel({ onReady }: { onReady?: (ready: boolean) =
         )}
       </div>
       {!compact && <p className="text-muted-foreground text-xs leading-relaxed">{t("privacy")}</p>}
+      <WorkspacePrivacy where={compact ? "share" : "settings"} />
     </section>
   );
 }

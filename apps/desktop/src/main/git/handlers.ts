@@ -31,6 +31,12 @@ export function registerGitHandlers() {
     }
   }
   handleAppIpc(
+    "git:privacy",
+    wrapIpcHandlerWithEvent(async (event, enable?: boolean) =>
+      enable === true ? write(event, (g) => g.privacy(true)) : (await repo(event)).git.privacy()
+    )
+  );
+  handleAppIpc(
     "git:state",
     wrapIpcHandlerWithEvent(async (event) => (await repo(event)).git.state())
   );

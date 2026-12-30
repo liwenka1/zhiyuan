@@ -1,3 +1,4 @@
+import { WorkspacePrivacy } from "./workspace-privacy";
 import { ItemMenu } from "@/components/app/item-menu";
 import { CommitItems, GitFileItems } from "./row-menu";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -714,6 +715,7 @@ export function GitWorkspace({ active, onBack }: { active: boolean; onBack: () =
         )
       }
     >
+      {repo && !hash && !reviewing && <WorkspacePrivacy where="git" />}
       {!busy && git.suspended && (
         <div
           data-pull-suspended

@@ -1,3 +1,5 @@
+export type PrivateGitState = "outside" | "ignored" | "tracked" | "exposed" | "manual" | "overridden";
+export type PrivateGitInfo = { state: PrivateGitState; exists: boolean; ignored: boolean };
 export type GitArea = "working" | "staged" | "commit";
 export interface GitFile {
   file: string;

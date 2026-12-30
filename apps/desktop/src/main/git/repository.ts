@@ -1,3 +1,5 @@
+import { localExclude } from "./private-directory";
+import type { PrivateGitInfo } from "@shared/git";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
@@ -116,7 +118,15 @@ export class WorkspaceGit {
     if (!this.valid()) throw new Error("Workspace changed");
     const result = await run(
       "git",
-      ["--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "color.ui=false", ...args],
+      [
+        "--no-pager",
+        ...(args[0] === "check-ignore" ? [] : ["--literal-pathspecs"]),
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "color.ui=false",
+        ...args
+      ],
       {
         cwd: this.root,
         encoding: "buffer",
@@ -149,6 +159,36 @@ export class WorkspaceGit {
       }
       throw e;
     }
+  }
+  async privacy(enable = false): Promise<PrivateGitInfo> {
+    const location = await this.location();
+    if (location !== "repository" && location !== "nested") return { state: "outside", exists: false, ignored: false };
+    const root = await realpath(this.root);
+    const info = await lstat(path.join(root, ".zhiyuan")).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== "ENOENT") throw err;
+      return undefined;
+    });
+    const exists = !!info;
+    const tracked = (await this.git(["ls-files", "--cached", "-z", "--", ".zhiyuan"])).length > 0;
+    const check = () =>
+      this.git(["check-ignore", "--no-index", "-q", "--", ".zhiyuan/"]).then(
+        () => true,
+        (err) => {
+          if (err.code !== 1) throw err;
+          return false;
+        }
+      );
+    let ignored = await check();
+    const allowed = !ignored && location === "repository" && (!info || info.isDirectory()) && localExclude(root, false);
+    if (enable && allowed) {
+      if (!this.valid() || !localExclude(root, true)) throw new Error("Cannot change local exclusions");
+      ignored = await check();
+    }
+    return {
+      exists,
+      ignored,
+      state: tracked ? "tracked" : ignored ? "ignored" : !allowed ? "manual" : enable ? "overridden" : "exposed"
+    };
   }
   private async requireRoot() {
     if ((await this.location()) !== "repository") throw new Error("Open the repository root");

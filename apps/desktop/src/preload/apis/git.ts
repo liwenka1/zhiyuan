@@ -1,6 +1,7 @@
 import { ipcRenderer } from "electron";
 import type { IpcResultDTO } from "@shared";
 import type {
+  PrivateGitInfo,
   GitAction,
   GitArea,
   GitComparison,
@@ -19,6 +20,7 @@ import type {
   GitSync
 } from "@shared/git";
 export const gitApi = {
+  privacy: (enable?: boolean): Promise<IpcResultDTO<PrivateGitInfo>> => ipcRenderer.invoke("git:privacy", enable),
   fileStatus: (): Promise<IpcResultDTO<GitFileStatus | null>> => ipcRenderer.invoke("git:file-status"),
   previewPull: (head: string, branch: string, resumeKey?: string): Promise<IpcResultDTO<GitPullPreview>> =>
     ipcRenderer.invoke("git:preview-pull", head, branch, resumeKey),

@@ -154,6 +154,11 @@ async function test(win) {
   assert.ok(!existsSync(path.join(workspace, ".git")));
   await click("[data-git-init]:enabled");
   await has("[data-git-stage=working]:enabled");
+  await has("[data-private-ignore]");
+  assert.match(git("add", "-A", "--dry-run"), /\.zhiyuan/);
+  await click("[data-private-ignore]");
+  await has("[data-private-git=ignored]");
+  assert.doesNotMatch(git("add", "-A", "--dry-run"), /\.zhiyuan/);
   assert.equal(await js("document.querySelectorAll('[data-git-file]').length"), 1);
   git("config", "user.name", "林溪");
   git("config", "user.email", "test@example.invalid");
