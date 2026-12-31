@@ -623,7 +623,16 @@ function TopicPage({ topic: t, loc }: { topic: TopicInfo; loc?: string }) {
           {t.aliases.length > 0 && (
             <p className="text-muted-foreground mb-3 text-xs wrap-anywhere">{t.aliases.join(" · ")}</p>
           )}
-          {t.content !== null && <Reader topic={t} text={t.content} loc={loc} />}
+          {t.content !== null && (
+            <div
+              key={JSON.stringify([state.library, t.file, t.version])}
+              data-topic-file={t.file}
+              data-topic-library={state.library}
+              data-topic-version={t.version}
+            >
+              <Reader topic={t} text={t.content} loc={loc} />
+            </div>
+          )}
           {related.length > 0 && (
             <div className="border-divider mt-6 border-t py-4">
               {related.length > 0 && (

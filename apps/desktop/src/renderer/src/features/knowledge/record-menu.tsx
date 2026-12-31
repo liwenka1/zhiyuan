@@ -1,6 +1,7 @@
 import type { LibraryInfo } from "@shared/knowledge";
 import {
   BookOpen,
+  BookMarked,
   FileText,
   MessageCircleQuestion,
   RefreshCw,
@@ -152,12 +153,15 @@ export function RecordItems({
           data-kb-remember
           onClick={() => {
             const selected = window.getSelection();
-            const host = document.querySelector("[data-kb-topic]");
+            const host = document.querySelector<HTMLElement>("[data-kb-topic] [data-topic-file]");
             const excerpt =
               selected &&
               selected.anchorNode &&
               selected.focusNode &&
-              host?.contains(selected.anchorNode) &&
+              host?.dataset.topicFile === topic.file &&
+              host.dataset.topicLibrary === state.library &&
+              host.dataset.topicVersion === topic.version &&
+              host.contains(selected.anchorNode) &&
               host.contains(selected.focusNode) &&
               topic.content?.includes(selected.toString())
                 ? selected.toString().slice(0, 2000)
@@ -173,7 +177,7 @@ export function RecordItems({
             );
           }}
         >
-          <BookOpen />
+          <BookMarked />
           {l("记为约定", "Remember")}
         </ContextMenuItem>
       )}

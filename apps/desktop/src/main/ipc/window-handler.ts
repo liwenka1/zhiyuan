@@ -8,6 +8,13 @@ import { windowManager } from "../window-manager";
  * 注册窗口相关的 IPC 处理器
  */
 export function registerWindowHandlers(): void {
+  handleAppIpc("window:cancelClose", (event, closeAttempt: number): IpcResultDTO<void> => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || !Number.isSafeInteger(closeAttempt) || closeAttempt < 1)
+      return ipcErr("无效的关闭请求", "WINDOW_INVALID_CLOSE_ATTEMPT");
+    windowManager.cancelClose(win.id, closeAttempt);
+    return ipcOk(undefined);
+  });
   handleAppIpc("window:readyToClose", (event, closeAttempt: number): IpcResultDTO<void> => {
     try {
       if (!Number.isInteger(closeAttempt) || closeAttempt < 1) {

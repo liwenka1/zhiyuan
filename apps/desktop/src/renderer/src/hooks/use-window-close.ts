@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { canLeaveWorkspace } from "@/lib/workspace-drafts";
 import { isReadOnlyFile } from "@shared/workspace-files";
 import { useNoteStore } from "@/stores/note-store";
 import { flushAllDebouncedSaves, getLastSavedContent } from "@/stores/note-store/persistence";
@@ -28,6 +29,10 @@ export function useWindowClose(): void {
           await useNoteStore.getState().saveNoteToFileSystem(selectedNoteId, editorContent);
         }
         await flushAllDebouncedSaves(useNoteStore.getState);
+        if (!canLeaveWorkspace()) {
+          await window.api.window.cancelClose(closeAttempt);
+          return;
+        }
         await window.api.window.readyToClose(closeAttempt);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

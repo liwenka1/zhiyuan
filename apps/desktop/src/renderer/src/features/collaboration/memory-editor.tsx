@@ -1,3 +1,4 @@
+import { useDraftForm, type DraftBinding } from "./role-drafts";
 import { useState } from "react";
 import {
   latest,
@@ -15,18 +16,23 @@ import { Button } from "@/components/ui/button";
 import { field, muted, useLabels } from "./memory-access";
 
 export type Send = (action: MemoryAction) => Promise<RoleBook | undefined>;
-type FormProps = { send: Send; busy: boolean; cancel: () => void };
+type FormProps = { send: Send; busy: boolean; cancel: () => void; binding: DraftBinding; clear: () => void };
 export function RoleEditor({
   role,
   copy,
   send,
   busy,
   cancel,
+  binding,
+  clear,
   done
 }: FormProps & { role?: ProjectRole; copy?: boolean; done: (role: ProjectRole) => void }) {
   const l = useLabels();
-  const [name, setName] = useState(copy ? "" : (role?.name ?? ""));
-  const [brief, setBrief] = useState(role?.brief ?? "");
+  const {
+    fields: { title: name, text: brief },
+    update,
+    dirty
+  } = useDraftForm(binding, { title: copy ? "" : (role?.name ?? ""), text: role?.brief ?? "" });
   const presets = [
     [
       l("产品经理", "Product manager"),
@@ -75,9 +81,17 @@ export function RoleEditor({
           active: copy || role?.active !== false
         });
         const result = book?.roles.find((x) => x.name === name.trim());
-        if (result) done(result);
+        if (result) {
+          clear();
+          done(result);
+        }
       }}
     >
+      {dirty && (
+        <span data-local-draft className={muted}>
+          {l("未保存 · 仅保留在当前窗口", "Unsaved · in this window only")}
+        </span>
+      )}
       <h2 className="text-base font-medium">
         {copy
           ? l("复制角色设定", "Duplicate role profile")
@@ -95,8 +109,7 @@ export function RoleEditor({
               key={label}
               data-role-template={label}
               onClick={() => {
-                setName(label);
-                setBrief(description);
+                update({ title: label, text: description });
               }}
             >
               {label}
@@ -112,7 +125,7 @@ export function RoleEditor({
           data-role-name
           required
           maxLength={60}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => update({ title: e.target.value })}
         />
       </label>
       <label className="block space-y-2">
@@ -124,7 +137,7 @@ export function RoleEditor({
           value={brief}
           required
           maxLength={2000}
-          onChange={(e) => setBrief(e.target.value)}
+          onChange={(e) => update({ text: e.target.value })}
         />
       </label>
       <p className={muted}>
@@ -177,6 +190,8 @@ export function MemoryEditor({
   send,
   busy,
   cancel,
+  binding,
+  clear,
   done
 }: FormProps & {
   book: RoleBook;
@@ -187,17 +202,21 @@ export function MemoryEditor({
   done: (row: MemoryEntry) => void;
 }) {
   const l = useLabels();
-  const [role, setRole] = useState<string | null>(owner);
   const original = entry && latest(entry);
-  const [title, setTitle] = useState(draft?.title ?? original?.title ?? seed?.title ?? "");
-  const [text, setText] = useState(draft?.text ?? original?.text ?? seed?.text ?? "");
+  const base = entry ?? book.entries.find((e) => e.id === draft?.target?.id);
+  const {
+    fields: { title, text, role = null, target = "", dependency = "" },
+    update,
+    dirty
+  } = useDraftForm(binding, {
+    role: owner,
+    title: draft?.title ?? original?.title ?? seed?.title ?? "",
+    text: draft?.text ?? original?.text ?? seed?.text ?? "",
+    dependency: base ? (latest(base).dependency?.id ?? "") : "",
+    target: entry?.id ?? draft?.target?.id ?? ""
+  });
   const [portable, setPortable] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [dependency, setDependency] = useState(() => {
-    const base = entry ?? book.entries.find((e) => e.id === draft?.target?.id);
-    return base ? (latest(base).dependency?.id ?? "") : "";
-  });
-  const [target, setTarget] = useState(entry?.id ?? draft?.target?.id ?? "");
   const [compared, setCompared] = useState("");
   const choices = book.entries.filter((x) => x.role === role);
   const current = entry ?? choices.find((x) => x.id === target);
@@ -238,9 +257,17 @@ export function MemoryEditor({
           draft: draft && memoryRef(draft)
         });
         const saved = next?.entries.find((row) => row.role === role && latest(row).title === title.trim());
-        if (saved) done(saved);
+        if (saved) {
+          clear();
+          done(saved);
+        }
       }}
     >
+      {dirty && (
+        <span data-local-draft className={muted}>
+          {l("未保存 · 仅保留在当前窗口", "Unsaved · in this window only")}
+        </span>
+      )}
       <h2 className="text-base font-medium">
         {draft
           ? l("核对记忆建议", "Review suggestion")
@@ -257,9 +284,9 @@ export function MemoryEditor({
           disabled={!!entry}
           value={role ?? ""}
           onChange={(e) => {
-            setRole(e.target.value || null);
-            setTarget("");
-            setDependency("");
+            update({ role: e.target.value || null });
+            update({ target: "" });
+            update({ dependency: "" });
             setCompared("");
             setConfirmed(false);
           }}
@@ -282,10 +309,12 @@ export function MemoryEditor({
             className={field}
             data-memory-target
             onChange={(e) => {
-              setTarget(e.target.value);
+              update({ target: e.target.value });
               setCompared("");
               setConfirmed(false);
-              setDependency(choices.find((row) => row.id === e.target.value)?.versions.at(-1)?.dependency?.id ?? "");
+              update({
+                dependency: choices.find((row) => row.id === e.target.value)?.versions.at(-1)?.dependency?.id ?? ""
+              });
             }}
           >
             <option value="">{l("新建独立条目", "New entry")}</option>
@@ -330,7 +359,7 @@ export function MemoryEditor({
           maxLength={100}
           value={title}
           onChange={(e) => {
-            setTitle(e.target.value);
+            update({ title: e.target.value });
             setConfirmed(false);
             setCompared("");
           }}
@@ -350,8 +379,8 @@ export function MemoryEditor({
           data-match-topic
           className="text-primary text-xs underline"
           onClick={() => {
-            setTarget(sameTopic.id);
-            setDependency(latest(sameTopic).dependency?.id ?? "");
+            update({ target: sameTopic.id });
+            update({ dependency: latest(sameTopic).dependency?.id ?? "" });
             setCompared("");
             setConfirmed(false);
           }}
@@ -369,7 +398,7 @@ export function MemoryEditor({
           className={field}
           value={text}
           onChange={(e) => {
-            setText(e.target.value);
+            update({ text: e.target.value });
             setConfirmed(false);
             setCompared("");
           }}
@@ -383,7 +412,7 @@ export function MemoryEditor({
             className={field}
             value={dependency}
             onChange={(e) => {
-              setDependency(e.target.value);
+              update({ dependency: e.target.value });
               setCompared("");
               setConfirmed(false);
             }}
@@ -467,7 +496,15 @@ export function MemoryEditor({
             data-dismiss-memory
             disabled={busy}
             onClick={async () => {
-              if (await send({ type: "dismiss", draft: memoryRef(draft) })) cancel();
+              if (
+                dirty &&
+                !window.confirm(l("放弃修改并忽略这条建议？", "Discard your edits and dismiss this suggestion?"))
+              )
+                return;
+              if (await send({ type: "dismiss", draft: memoryRef(draft) })) {
+                clear();
+                cancel();
+              }
             }}
           >
             {l("忽略建议", "Dismiss")}

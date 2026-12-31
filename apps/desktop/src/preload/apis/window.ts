@@ -13,6 +13,9 @@ export const windowApi = {
    */
   isFullScreen: (): Promise<IpcResultDTO<boolean>> => ipcRenderer.invoke("window:isFullScreen"),
 
+  cancelClose: (closeAttempt: number): Promise<IpcResultDTO<void>> =>
+    ipcRenderer.invoke("window:cancelClose", closeAttempt),
+
   readyToClose: (closeAttempt: number): Promise<IpcResultDTO<void>> =>
     ipcRenderer.invoke("window:readyToClose", closeAttempt),
 

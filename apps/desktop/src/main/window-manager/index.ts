@@ -232,6 +232,12 @@ class WindowManager {
     return null;
   }
 
+  cancelClose(windowId: number, closeAttempt: number): void {
+    if (!this.closeAttempts.isCurrent(windowId, closeAttempt)) return;
+    this.closeAttempts.cancel(windowId);
+    this.quitRequested = false;
+  }
+
   allowClose(windowId: number, closeAttempt: number): void {
     const entry = this.windows.get(windowId);
     if (!entry || entry.window.isDestroyed() || !this.closeAttempts.isCurrent(windowId, closeAttempt)) {

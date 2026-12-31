@@ -1,5 +1,6 @@
 import { create, type StateCreator } from "zustand";
 import { keepOnHotReload } from "./hot-state";
+import { canLeaveWorkspace } from "@/lib/workspace-drafts";
 import { normalizeWorkspacePath } from "@/lib/workspace-paths";
 import { hasBackgroundSaves, waitForBackgroundSaves } from "./note-store/operation-guard";
 
@@ -51,6 +52,7 @@ const initializeWorkspace: StateCreator<WorkspaceStore> = (set, get) => ({
     }
     workspaceRequest = undefined;
     if (get().workspacePath !== path && typeof window !== "undefined") {
+      if (!canLeaveWorkspace()) return;
       // Invalidate pending copies while the old workspace is still bound for saving and scanning.
       void window.api?.workspace?.beginSwitch?.(path).catch(() => {});
     }

@@ -188,6 +188,14 @@ async function exercise(win) {
     await click("[data-new-role]");
     await fill("[data-role-name]", name);
     await fill("[data-role-instructions]", "Review from the " + name + " perspective.");
+    if (name === names[0]) {
+      await click("[data-files-toggle]");
+      await no("[data-role-pane]");
+      await click("[data-collaboration-toggle]");
+      await has("[data-local-draft]");
+      assert.equal(await js(query("[data-role-name]") + ".value"), name);
+      assert.equal((await mem()).roles.length, 0);
+    }
     await submit("[data-save-role]");
     await no("[data-save-role]");
   }
@@ -199,6 +207,33 @@ async function exercise(win) {
     await click("[data-new-memory]");
     await fill("[data-memory-title]", title);
     await fill("[data-memory-text]", text);
+    if (title === "Do not grant") {
+      await js(query("[data-memory-text]") + ".setSelectionRange(2,5)");
+      await js(query("[data-memory-text]") + ".dispatchEvent(new Event('select'))");
+      await click("[data-memory-portable]");
+      await js(
+        "window.__oldConfirm=window.confirm; window.confirm=()=>{window.__declined=true;return false};window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}))"
+      );
+      assert.equal(await js("window.confirm=window.__oldConfirm;window.__declined"), true);
+      await click("[data-git-toggle]");
+      await no("[data-role-pane]");
+      await click("[data-collaboration-toggle]");
+      await has("[data-local-draft]");
+      assert.equal(await js(query("[data-memory-text]") + ".selectionStart"), 2);
+      assert.equal(await js(query("[data-memory-portable]") + ".checked"), false);
+      await chooseRole("Design");
+      await no("[data-resume-draft]");
+      await chooseRole(name);
+      await click("[data-resume-draft]");
+      const other = '[data-role-row="' + roleId("Design") + '"]';
+      for (const active of [false, true]) {
+        await menus.open(other);
+        await menus.choose("[data-disable-role]");
+        await wait(async () => (await mem()).roles.find((r) => r.id === roleId("Design")).active === active, "toggle");
+        assert.equal(await js(query("[data-memory-text]") + ".value"), text);
+      }
+      assert.equal((await mem()).entries.length, 3);
+    }
     if (!name) await click("[data-memory-portable]");
     await submit("[data-save-memory]");
     await no("[data-save-memory]");
@@ -213,6 +248,17 @@ async function exercise(win) {
   await has(selectedRole + "[aria-current=true]");
   await menus.dismiss();
   await has(selectedRole + "[aria-current=true]");
+  const selectedEntry = await js(query("[data-memory-detail]") + ".dataset.memoryDetail");
+  const otherEntry = (await mem()).entries.find((x) => x.versions.at(-1).title === "Startup");
+  for (const active of [false, true]) {
+    await menus.open('[data-memory-row="' + otherEntry.id + '"]');
+    await menus.choose("[data-toggle-entry]");
+    await wait(
+      async () => (await mem()).entries.find((e) => e.id === otherEntry.id).versions.at(-1).active === active,
+      "toggle memory"
+    );
+    assert.equal(await js(query("[data-memory-detail]") + ".dataset.memoryDetail"), selectedEntry);
+  }
   await shot("roles");
   await click("[data-preview-memory]");
   await fill("[data-memory-goal]", "Review regression");
@@ -413,28 +459,44 @@ async function exercise(win) {
     const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
     mkdirSync(path.join(workspace, "Wiki"), { recursive: true });
     mkdirSync(knowledge, { recursive: true });
+    const otherArticle = "Wiki/Different topic.md";
+    writeFileSync(path.join(workspace, otherArticle), "# Different topic\n\nStart with a clean profile.");
     writeFileSync(path.join(workspace, article), "# Startup checks\n\nStart with a clean profile.");
     writeFileSync(
       path.join(knowledge, "index.json"),
       JSON.stringify({
         files: { "alpha.md": randomUUID() },
-        topics: [
-          {
-            file: article,
-            version: digest(path.join(workspace, article)),
-            updated: Date.now(),
-            aliases: [],
-            sources: [{ file: "alpha.md", version: digest(source), summary: "Startup" }],
-            citations: [{ file: "alpha.md", loc: "L1", text: "Start" }]
-          }
-        ]
+        topics: [article, otherArticle].map((article) => ({
+          file: article,
+          version: digest(path.join(workspace, article)),
+          updated: Date.now(),
+          aliases: [],
+          sources: [{ file: "alpha.md", version: digest(source), summary: "Startup" }],
+          citations: [{ file: "alpha.md", loc: "L1", text: "Start" }]
+        }))
       })
     );
     await click("[data-knowledge-entry]");
     await click("[data-kb-row=topic]");
     await has("[data-kb-topic]");
+    const selectExcerpt = () =>
+      js(
+        `(()=>{const el=document.querySelector('[data-topic-file]');const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(n.data.includes('Start with')){getSelection().setBaseAndExtent(n,0,n,10);return getSelection().toString()}}})()`
+      );
+    assert.equal(await selectExcerpt(), "Start with");
+    await js("document.querySelectorAll('[data-kb-row=topic]')[1].dataset.other='true'");
+    await menus.open("[data-other=true]");
+    await menus.choose("[data-kb-remember]");
+    await has("[data-memory-text]");
+    assert.equal(await js(query("[data-memory-text]") + ".value"), "");
+    await click("[data-knowledge-entry]");
+    await click("[data-kb-row=topic]");
+    await has("[data-topic-file]");
+    assert.equal(await selectExcerpt(), "Start with");
     await menus.open("[data-kb-row=topic]");
     await menus.choose("[data-kb-remember]");
+    await has("[data-memory-text]");
+    assert.equal(await js(query("[data-memory-text]") + ".value"), "Start with");
     await fill("[data-memory-text]", "Start with a clean profile.");
     await click("[data-confirm-source]");
     await submit("[data-save-memory]");

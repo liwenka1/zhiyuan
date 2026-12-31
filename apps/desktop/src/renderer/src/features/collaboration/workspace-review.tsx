@@ -1,3 +1,4 @@
+import type { RoleDrafts } from "./role-drafts";
 import { RoleWorkspace, useRoleBook } from "./role-workspace";
 import type { MemorySeed } from "@shared/role-memory";
 import { MetadataNotice } from "./metadata-notice";
@@ -45,6 +46,7 @@ import { ChangeHeading, RecordSummary } from "../versions/record-summary";
 import { rowClass, activeClass, ChangeFile, revealChange, VersionColumns } from "../versions/columns";
 
 type Props = {
+  roleDrafts: RoleDrafts;
   root: string;
   showReview: () => void;
   visible: boolean;
@@ -460,6 +462,7 @@ export function ReviewWorkspace(props: Props) {
   if (roles)
     return (
       <RoleWorkspace
+        drafts={props.roleDrafts}
         root={props.root}
         state={roleState}
         tabs={tabs}

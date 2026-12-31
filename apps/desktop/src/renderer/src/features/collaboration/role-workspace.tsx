@@ -1,15 +1,18 @@
-import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
+import { useState, useLayoutEffect, useEffect, useEffectEvent, useCallback, useRef, type ReactNode } from "react";
+import { draftKey, type EditPage, type RoleDrafts } from "./role-drafts";
 import { toast } from "sonner";
 import {
   BookMarked,
-  Plus,
+  UserRoundPlus,
+  NotebookPen,
+  Files,
   UserRound,
   Copy,
   Pencil,
-  Archive,
-  ArchiveRestore,
+  ToggleLeft,
+  ToggleRight,
   Trash2,
-  UsersRound,
+  UserRoundPen,
   ChevronRight
 } from "lucide-react";
 import {
@@ -20,7 +23,6 @@ import {
   type MemorySeed,
   type MemorySource,
   type RoleBook,
-  type MemorySuggestion,
   type MemoryEntry,
   type ProjectRole
 } from "@shared/role-memory";
@@ -65,8 +67,7 @@ export function useRoleBook(root: string, active: boolean) {
 }
 
 type Screen =
-  | { kind: "role"; edit?: ProjectRole; copy?: boolean }
-  | { kind: "entry"; entry?: MemoryEntry; draft?: MemorySuggestion; seed?: MemorySeed }
+  | EditPage
   | { kind: "extract"; seed: MemorySeed }
   | { kind: "preview" }
   | { kind: "profile" }
@@ -74,6 +75,7 @@ type Screen =
 
 export function RoleWorkspace({
   root,
+  drafts,
   state,
   tabs,
   onOpen,
@@ -82,6 +84,7 @@ export function RoleWorkspace({
   waiting
 }: {
   root: string;
+  drafts: RoleDrafts;
   state: ReturnType<typeof useRoleBook>;
   tabs: ReactNode;
   onOpen: (source: MemorySource) => void;
@@ -91,18 +94,26 @@ export function RoleWorkspace({
 }) {
   const l = useLabels();
   const { book, setBook, error, load } = state;
-  const [owner, setOwner] = useState<string | null>(null);
+  const [resumed] = useState(() => (!initial && drafts.resume ? drafts.items.get(drafts.resume) : undefined));
+  const [owner, setOwner] = useState<string | null>(resumed?.owner ?? null);
   const [screen, setScreen] = useState<Screen>(
     initial
       ? initial.preview
         ? { kind: "extract", seed: initial }
         : { kind: "entry", seed: initial }
-      : { kind: "read" }
+      : (resumed?.page ?? { kind: "read" })
+  );
+  const editorKey = screen.kind === "entry" || screen.kind === "role" ? draftKey(screen, owner) : "";
+  useLayoutEffect(() => {
+    drafts.activate(editorKey);
+  }, [drafts, editorKey]);
+  const pendingDrafts = [...drafts.items].filter(
+    ([k, v]) => k !== editorKey && (v.owner === owner || (v.page.kind === "role" && !v.page.edit))
   );
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState<MemoryAction["type"]>();
   const [message, setMessage] = useState("");
-  const [forget, setForget] = useState<string>();
+  const [forget, setForget] = useState<MemoryEntry>();
   const [include, setInclude] = useState(false);
   const [preview, setPreview] = useState<MemoryShare>();
   const [query, setQuery] = useState("");
@@ -119,12 +130,23 @@ export function RoleWorkspace({
     navigation.current++;
     setMessage("");
     setForget(undefined);
-    setScreen(s);
+    setInclude(false);
+    const cached = s.kind === "entry" || s.kind === "role" ? drafts.items.get(draftKey(s, scope)) : undefined;
+    setScreen(cached?.page ?? s);
     setOwner(scope);
     setRevision((i) => i + 1);
     setFilter("");
   }
-  const cancel = () => go({ kind: "read" });
+  const clear = () => drafts.discard(editorKey);
+  const cancel = () => {
+    if (drafts.items.has(editorKey) && !window.confirm(l("放弃未保存的修改？", "Discard unsaved changes?"))) return;
+    clear();
+    go({ kind: "read" });
+  };
+  const escapeEditor = useEffectEvent(cancel);
+  function pinCurrent() {
+    if (screen.kind === "read" && entry && !screen.id) setScreen({ kind: "read", id: entry.id });
+  }
   const send: Send = async (action) => {
     if (busy && action.type !== "cancel") return;
     setBusy(action.type);
@@ -165,8 +187,7 @@ export function RoleWorkspace({
       if (forget) setForget(undefined);
       else if (filter) setFilter("");
       else if (screen.kind !== "read") {
-        setScreen({ kind: "read" });
-        setMessage("");
+        escapeEditor();
       } else onExit();
     };
     window.addEventListener("keydown", handle);
@@ -187,11 +208,11 @@ export function RoleWorkspace({
           data-disable-role
           disabled={!!busy}
           onClick={async () => {
-            if (await send({ type: "role", base: memoryRef(r), name: r.name, brief: r.brief, active: !r.active }))
-              go({ kind: "profile" }, r.id);
+            pinCurrent();
+            await send({ type: "role", base: memoryRef(r), name: r.name, brief: r.brief, active: !r.active });
           }}
         >
-          {r.active ? <Archive /> : <ArchiveRestore />}
+          {r.active ? <ToggleLeft /> : <ToggleRight />}
           {r.active ? l("停用角色", "Disable role") : l("重新启用", "Enable role")}
         </ContextMenuItem>
       </>
@@ -209,19 +230,20 @@ export function RoleWorkspace({
           data-toggle-entry
           disabled={!!busy}
           onClick={async () => {
-            if (await send({ type: "toggle", base: memoryRef(e), active: !active }))
-              go({ kind: "read", id: e.id }, e.role);
+            pinCurrent();
+            await send({ type: "toggle", base: memoryRef(e), active: !active });
           }}
         >
-          {active ? <Archive /> : <ArchiveRestore />}
+          {active ? <ToggleLeft /> : <ToggleRight />}
           {active ? l("停用", "Disable") : l("重新启用", "Enable")}
         </ContextMenuItem>
         <ContextMenuItem
           variant="destructive"
           data-forget-memory
+          disabled={!!busy || drafts.items.has(draftKey({ kind: "entry", entry: e }, e.role))}
           onClick={() => {
-            go({ kind: "read", id: e.id }, e.role);
-            setForget(e.stamp);
+            pinCurrent();
+            setForget(e);
           }}
         >
           <Trash2 />
@@ -268,7 +290,7 @@ export function RoleWorkspace({
       title={l("协作", "Work")}
       action={
         <IconButton data-new-role title={actionName} aria-label={actionName} onClick={() => go({ kind: "role" })}>
-          <Plus />
+          <UserRoundPlus />
         </IconButton>
       }
       timeline={
@@ -306,7 +328,7 @@ export function RoleWorkspace({
                   <UserRound className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{r.name}</span>
                   {!r.active ? (
-                    <Archive className="size-3 shrink-0" />
+                    <span className={muted + " shrink-0"}>{l("停用", "Off")}</span>
                   ) : (
                     book.suggestions.some((x) => x.role === r.id) && (
                       <span className="bg-primary size-1.5 shrink-0 rounded-full" />
@@ -317,7 +339,7 @@ export function RoleWorkspace({
             ))}
             {!book.roles.length && (
               <button className={rowClass} onClick={() => go({ kind: "role" })}>
-                <Plus className="size-4" />
+                <UserRoundPlus className="size-4" />
                 {actionName}
               </button>
             )}
@@ -337,7 +359,7 @@ export function RoleWorkspace({
               title={newEntry}
               onClick={() => go({ kind: "entry" })}
             >
-              <Plus />
+              <NotebookPen />
             </IconButton>
           )}
           {role && roleMenu(role)}
@@ -352,7 +374,7 @@ export function RoleWorkspace({
               onClick={() => go({ kind: "profile" })}
               data-role-profile
             >
-              <UsersRound className="size-4 shrink-0" />
+              <UserRoundPen className="size-4 shrink-0" />
               <span className="flex-1 truncate">{l("角色设定", "Profile")}</span>
               <ChevronRight className="size-3" />
             </button>
@@ -369,26 +391,52 @@ export function RoleWorkspace({
       }
       files={
         <>
+          {pendingDrafts.length > 0 && <h3 className={activeClass}>{l("未保存", "Unsaved")}</h3>}
+          {pendingDrafts.map(([key, item]) => (
+            <button key={key} className={rowClass} data-resume-draft onClick={() => go(item.page, item.owner)}>
+              <Pencil className="size-3 shrink-0" />
+              <span className="truncate">
+                {item.fields.title || (item.page.kind === "role" ? actionName : newEntry)}
+              </span>
+            </button>
+          ))}
           {suggestions.length > 0 && (
             <h3 className={activeClass}>
               {l("待确认", "Review")} · {suggestions.length}
             </h3>
           )}
           {suggestions.map((d) => (
-            <button
-              className={rowClass}
-              data-version-row
+            <ItemMenu
               key={d.id}
-              data-memory-draft={d.id}
-              aria-current={screen.kind === "entry" && screen.draft?.id === d.id}
-              onClick={() => go({ kind: "entry", draft: d })}
+              items={
+                <>
+                  <ContextMenuItem data-review-suggestion onClick={() => go({ kind: "entry", draft: d })}>
+                    <NotebookPen />
+                    {l("审阅建议", "Review suggestion")}
+                  </ContextMenuItem>
+                  {d.source.group && (d.source.revision || d.source.kind === "archive") && (
+                    <ContextMenuItem onClick={() => onOpen(d.source)}>
+                      <Files />
+                      {l("查看来源", "View source")}
+                    </ContextMenuItem>
+                  )}
+                </>
+              }
             >
-              <span className="bg-primary size-1.5 shrink-0 rounded-full" />
-              <span className="line-clamp-2 wrap-anywhere">
-                {d.counterEvidence && <span className="text-destructive">{l("冲突", "Conflict")} · </span>}
-                {d.title}
-              </span>
-            </button>
+              <button
+                className={rowClass}
+                data-version-row
+                data-memory-draft={d.id}
+                aria-current={screen.kind === "entry" && screen.draft?.id === d.id}
+                onClick={() => go({ kind: "entry", draft: d })}
+              >
+                <span className="bg-primary size-1.5 shrink-0 rounded-full" />
+                <span className="line-clamp-2 wrap-anywhere">
+                  {d.counterEvidence && <span className="text-destructive">{l("冲突", "Conflict")} · </span>}
+                  {d.title}
+                </span>
+              </button>
+            </ItemMenu>
           ))}
           {extras > 0 && !filter && (
             <button
@@ -441,13 +489,38 @@ export function RoleWorkspace({
             disabled={!enabled}
             onClick={openPreview}
           >
-            <span className="truncate">{l("预览授权", "Preview access")}</span>
+            <span className="truncate">{l("模拟授权", "Simulate access")}</span>
           </Button>
         </div>
       }
     >
       <section data-role-pane className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain text-sm select-text">
         <div className="mx-auto max-w-3xl space-y-4 p-5" key={revision}>
+          {forget && (
+            <div className="bg-background sticky top-0 z-10 space-y-2 border-b py-2">
+              <strong className="wrap-anywhere">{latest(forget).title}</strong>
+              <p className="text-destructive">
+                {l(
+                  "将删除该记忆的全部版本和本地副本，保留来源任务和对话。",
+                  "Remove all versions and the backup of this memory. Source tasks and chats remain."
+                )}
+              </p>
+              <Button
+                variant="destructive"
+                size="sm"
+                data-confirm-forget
+                disabled={!!busy}
+                onClick={async () => {
+                  if (await send({ type: "forget", base: memoryRef(forget) })) setForget(undefined);
+                }}
+              >
+                {l("确认删除", "Delete")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setForget(undefined)}>
+                {l("取消", "Cancel")}
+              </Button>
+            </div>
+          )}
           {(error || book.damaged > 0 || message) && (
             <div className="text-destructive flex flex-wrap items-center gap-2 text-xs" role="alert">
               {message ||
@@ -470,6 +543,8 @@ export function RoleWorkspace({
               copy={screen.copy}
               busy={!!busy}
               send={send}
+              clear={clear}
+              binding={{ store: drafts, page: screen, owner }}
               cancel={cancel}
               done={(r) => go({ kind: "profile" }, r.id)}
             />
@@ -482,6 +557,8 @@ export function RoleWorkspace({
               draft={screen.draft}
               send={send}
               busy={!!busy}
+              clear={clear}
+              binding={{ store: drafts, page: screen, owner }}
               cancel={cancel}
               done={save}
             />
@@ -612,7 +689,7 @@ export function RoleWorkspace({
           ) : screen.kind === "preview" ? (
             <>
               <h2 className="text-base font-medium">
-                {name} · {l("授权预览", "Access preview")}
+                {name} · {l("模拟授权", "Simulate access")}
               </h2>
               <p className={muted}>
                 {l(
@@ -630,8 +707,12 @@ export function RoleWorkspace({
               <MemoryPicker preview book={book} value={preview} change={setPreview} goal={query} />
               <p className={muted}>
                 {l(
-                  "在新对话中使用下方请求，收到申请后在任务里核对分享范围。",
-                  "Use this in a new conversation. Review its request in Tasks."
+                  "已试选 " +
+                    (preview?.entries.length ?? 0) +
+                    " 条。复制仅含角色名与目标，在新对话中使用后，收到申请时再选择分享内容。",
+                  "Tried " +
+                    (preview?.entries.length ?? 0) +
+                    " entries. Only the name and goal are copied. Choose what to share when the request arrives."
                 )}
               </p>
               <p className="bg-muted/50 rounded-lg p-3 wrap-anywhere" data-memory-prompt>
@@ -644,7 +725,7 @@ export function RoleWorkspace({
                   toast.success(l("已复制请求，未包含记忆内容", "Copied request without memory contents"));
                 }}
               >
-                {l("复制请求", "Copy request")}
+                {l("复制角色请求", "Copy role request")}
               </Button>
             </>
           ) : screen.kind === "profile" && role ? (
@@ -726,30 +807,6 @@ export function RoleWorkspace({
                     ))
                     .reverse()}
                 </details>
-              )}
-              {forget === entry.stamp && (
-                <div className="space-y-2">
-                  <p className="text-destructive">
-                    {l(
-                      "将删除该记忆的全部版本和本地副本，保留来源任务和对话。",
-                      "Remove all versions and the backup of this memory. Source tasks and chats remain."
-                    )}
-                  </p>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    data-confirm-forget
-                    disabled={!!busy}
-                    onClick={async () => {
-                      if (await send({ type: "forget", base: memoryRef(entry) })) cancel();
-                    }}
-                  >
-                    {l("确认删除", "Delete")}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setForget(undefined)}>
-                    {l("取消", "Cancel")}
-                  </Button>
-                </div>
               )}
             </article>
           ) : (

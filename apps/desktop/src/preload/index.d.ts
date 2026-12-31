@@ -110,6 +110,7 @@ export interface WindowAPI {
    * 获取窗口全屏状态
    */
   isFullScreen: () => Promise<IpcResultDTO<boolean>>;
+  cancelClose: (closeAttempt: number) => Promise<IpcResultDTO<void>>;
   readyToClose: (closeAttempt: number) => Promise<IpcResultDTO<void>>;
   onPrepareClose: (callback: (closeAttempt: number) => void) => () => void;
 

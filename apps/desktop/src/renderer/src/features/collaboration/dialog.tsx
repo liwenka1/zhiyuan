@@ -1,3 +1,5 @@
+import { RoleDrafts } from "./role-drafts";
+import { guardWorkspaceDrafts } from "@/lib/workspace-drafts";
 import { MemoryAccess, useLabels } from "./memory-access";
 import type { MemoryShare } from "@shared/role-memory";
 import { useEffectEvent, useEffect, useRef, useState } from "react";
@@ -88,6 +90,21 @@ export function CollaborationDialog({
     [root, revision]
   );
   const l = useLabels();
+  const [roleDrafts] = useState(() => new RoleDrafts());
+  useEffect(
+    () =>
+      guardWorkspaceDrafts(
+        () =>
+          !roleDrafts.items.size ||
+          window.confirm(
+            l(
+              "当前窗口有未保存的角色或记忆草稿。离开工作区将丢弃这些草稿，继续吗？",
+              "Unsaved role and memory drafts in this window will be discarded. Leave this workspace?"
+            )
+          )
+      ),
+    [roleDrafts, l]
+  );
   const [memory, setMemory] = useState<MemoryShare>();
   const grantedMemory = memory && (memory.role || memory.entries.length || memory.suggestions) ? memory : undefined;
   const [past, setPast] = useState(noHistory);
@@ -448,6 +465,7 @@ export function CollaborationDialog({
   return (
     <>
       <ReviewWorkspace
+        roleDrafts={roleDrafts}
         key={revision + ":" + (session?.groupId ?? "") + ":" + reviewRequest}
         root={root}
         showReview={onReview}
