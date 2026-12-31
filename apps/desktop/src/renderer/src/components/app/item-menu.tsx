@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Ellipsis } from "lucide-react";
+import { ActionHint } from "./action-hint";
 import { IconButton } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, useMenuDismissal } from "@/components/ui/context-menu";
 
@@ -19,9 +20,11 @@ export function MoreMenu({ label, children }: { label: string; children: ReactNo
   const dismissal = useMenuDismissal();
   return (
     <Menu.Root modal={false} {...dismissal}>
-      <Menu.Trigger data-item-more render={<IconButton size="icon-xs" aria-label={label} title={label} />}>
-        <Ellipsis />
-      </Menu.Trigger>
+      <ActionHint>
+        <Menu.Trigger data-item-more aria-label={label} render={<IconButton size="icon-xs" />}>
+          <Ellipsis />
+        </Menu.Trigger>
+      </ActionHint>
       <ContextMenuContent side="bottom" sideOffset={4} align="end" alignOffset={0}>
         {children}
       </ContextMenuContent>

@@ -6,7 +6,7 @@ import { useRef, useEffect, useState, type ReactNode } from "react";
 import {
   BookOpen,
   ArrowUpRight,
-  BookPlus,
+  FilePlus2,
   Check,
   RotateCw,
   MessageCircleQuestion,
@@ -81,7 +81,7 @@ function Overview() {
             variant={sources.length ? "outline" : "default"}
             onClick={() => show({ kind: "pick" })}
           >
-            <BookPlus />
+            <FilePlus2 />
             {l("添加来源", "Add sources")}
           </Button>
           {sources.length > 0 && (
@@ -440,7 +440,7 @@ function Compose({ options }: { options: Extract<Page, { kind: "form" }> }) {
                 show({ kind: "pick", resume }, resume);
               }}
             >
-              <BookPlus />
+              <FilePlus2 />
               {l("添加来源", "Add sources")}
             </Button>
             <Button size="sm" data-kb-submit disabled={!sendable} onClick={() => void submit()}>

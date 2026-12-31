@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import type { RoleDrafts } from "./role-drafts";
 import { RoleWorkspace, useRoleBook } from "./role-workspace";
 import type { MemorySeed } from "@shared/role-memory";
@@ -18,7 +19,7 @@ import {
   ArrowRightToLine,
   Undo2,
   Check,
-  Plus,
+  MessageSquarePlus,
   ClipboardCopy,
   X,
   Search
@@ -495,9 +496,11 @@ export function ReviewWorkspace(props: Props) {
       kind="review"
       title={t("shortTitle")}
       action={
-        <IconButton aria-label={t("newTask")} data-new-task onClick={onNew} disabled={busy}>
-          <Plus />
-        </IconButton>
+        <ActionHint>
+          <IconButton aria-label={t("newTask")} data-new-task onClick={onNew} disabled={busy}>
+            <MessageSquarePlus />
+          </IconButton>
+        </ActionHint>
       }
       filesTitle={t(showChats ? "chat.title" : "results")}
       record={
@@ -976,15 +979,16 @@ export function ReviewWorkspace(props: Props) {
                 </span>
               )}
               {version && (
-                <IconButton
-                  size="icon-xs"
-                  data-remember-revision
-                  aria-label={zh ? "从此文件提炼…" : "Extract from this file…"}
-                  title={zh ? "从此文件提炼…" : "Extract from this file…"}
-                  onClick={() => fromRevision(version)}
-                >
-                  <Lightbulb />
-                </IconButton>
+                <ActionHint>
+                  <IconButton
+                    size="icon-xs"
+                    data-remember-revision
+                    aria-label={zh ? "从此文件提炼…" : "Extract from this file…"}
+                    onClick={() => fromRevision(version)}
+                  >
+                    <Lightbulb />
+                  </IconButton>
+                </ActionHint>
               )}
               {answer && (
                 <IconButton
@@ -1169,7 +1173,7 @@ export function ReviewWorkspace(props: Props) {
             </p>
             {!session && !selected && !loadError && (
               <Button variant="outline" size="sm" onClick={onNew} disabled={busy}>
-                <Plus />
+                <MessageSquarePlus />
                 {t("newTask")}
               </Button>
             )}

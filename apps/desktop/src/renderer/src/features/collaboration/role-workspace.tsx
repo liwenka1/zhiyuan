@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { useState, useLayoutEffect, useEffect, useEffectEvent, useCallback, useRef, type ReactNode } from "react";
 import { draftKey, type EditPage, type RoleDrafts } from "./role-drafts";
 import { toast } from "sonner";
@@ -289,9 +290,11 @@ export function RoleWorkspace({
       kind="review"
       title={l("协作", "Work")}
       action={
-        <IconButton data-new-role title={actionName} aria-label={actionName} onClick={() => go({ kind: "role" })}>
-          <UserRoundPlus />
-        </IconButton>
+        <ActionHint>
+          <IconButton data-new-role aria-label={actionName} onClick={() => go({ kind: "role" })}>
+            <UserRoundPlus />
+          </IconButton>
+        </ActionHint>
       }
       timeline={
         <div className="flex min-h-0 flex-1 flex-col p-2 @max-[124px]/left:px-1">
@@ -352,15 +355,11 @@ export function RoleWorkspace({
             {name}
           </span>
           {enabled && (
-            <IconButton
-              size="icon-xs"
-              data-new-memory
-              aria-label={newEntry}
-              title={newEntry}
-              onClick={() => go({ kind: "entry" })}
-            >
-              <NotebookPen />
-            </IconButton>
+            <ActionHint>
+              <IconButton size="icon-xs" data-new-memory aria-label={newEntry} onClick={() => go({ kind: "entry" })}>
+                <NotebookPen />
+              </IconButton>
+            </ActionHint>
           )}
           {role && roleMenu(role)}
         </>
@@ -543,7 +542,6 @@ export function RoleWorkspace({
               copy={screen.copy}
               busy={!!busy}
               send={send}
-              clear={clear}
               binding={{ store: drafts, page: screen, owner }}
               cancel={cancel}
               done={(r) => go({ kind: "profile" }, r.id)}
@@ -557,7 +555,6 @@ export function RoleWorkspace({
               draft={screen.draft}
               send={send}
               busy={!!busy}
-              clear={clear}
               binding={{ store: drafts, page: screen, owner }}
               cancel={cancel}
               done={save}

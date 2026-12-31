@@ -1,10 +1,11 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { MetadataNotice } from "@/features/collaboration/metadata-notice";
 import { ItemMenu } from "@/components/app/item-menu";
 import { LibraryItems } from "./record-menu";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useContext, useState } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, LibraryBig, LoaderCircle, Plus } from "lucide-react";
+import { BookOpen, LibraryBig, LoaderCircle, BookPlus } from "lucide-react";
 import { WorkspaceSlots } from "@/layouts/workspace-slots";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -24,16 +25,17 @@ function Libraries() {
           <span className="@max-[171px]/left:hidden">{l("知识库", "Knowledge")}</span>
           <span className="hidden @max-[171px]/left:inline">{l("知识库", "Wiki")}</span>
         </h2>
-        <IconButton
-          className="ml-auto"
-          data-kb-create
-          aria-label={l("新建知识库", "New library")}
-          title={l("新建知识库", "New library")}
-          disabled={busy || !!state.registryIssue}
-          onClick={() => setManagement({ action: "create", id: "" })}
-        >
-          <Plus />
-        </IconButton>
+        <ActionHint>
+          <IconButton
+            className="ml-auto"
+            data-kb-create
+            aria-label={l("新建知识库", "New library")}
+            disabled={busy || !!state.registryIssue}
+            onClick={() => setManagement({ action: "create", id: "" })}
+          >
+            <BookPlus />
+          </IconButton>
+        </ActionHint>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         <button

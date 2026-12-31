@@ -7,7 +7,7 @@ const { getShortcuts, setShortcut, onShortcutsChanged } = vi.hoisted(() => ({
   onShortcutsChanged: vi.fn()
 }));
 
-vi.mock("@/ipc", () => ({ configIpc: { getShortcuts, setShortcut, onShortcutsChanged } }));
+vi.mock("@/ipc/config", () => ({ configIpc: { getShortcuts, setShortcut, onShortcutsChanged } }));
 
 import { useShortcutsStore } from "../../apps/desktop/src/renderer/src/stores/use-shortcuts-store";
 

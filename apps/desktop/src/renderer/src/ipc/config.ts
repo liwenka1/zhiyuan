@@ -3,7 +3,14 @@
  */
 
 import { unwrapIpcResult } from "@/lib/ipc-utils";
-import type { ExportLayoutConfig, GitHubConfig, GitHubProjectConfigMap, ShortcutBinding, ShortcutId } from "@shared";
+import type {
+  ExportLayoutConfig,
+  GitHubConfig,
+  GitHubProjectConfigMap,
+  ShortcutBinding,
+  ShortcutConfig,
+  ShortcutId
+} from "@shared";
 
 export const configIpc = {
   getPinnedNotes: async (workspacePath: string) =>
@@ -26,7 +33,7 @@ export const configIpc = {
   setShortcut: async (id: ShortcutId, binding: ShortcutBinding) =>
     unwrapIpcResult(await window.api.config.setShortcut(id, binding)),
 
-  onShortcutsChanged: window.api.config.onShortcutsChanged,
+  onShortcutsChanged: (callback: (config: ShortcutConfig) => void) => window.api.config.onShortcutsChanged(callback),
 
   getGitHubProjectConfigs: async (): Promise<{ projectConfigs: GitHubProjectConfigMap; activeProjectKey: string }> =>
     unwrapIpcResult(await window.api.config.getGitHubProjectConfigs()),

@@ -9,12 +9,13 @@ import {
   Copy,
   ExternalLink,
   Pencil,
-  Plus,
+  FilePlus2,
   Trash2
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { copyItem } from "@/components/app/workspace-file-items";
+import { selectedTopicText } from "./topic-selection";
 import { useKnowledge } from "./navigation";
 
 export function LibraryItems({ library, toolbar = false }: { library: LibraryInfo; toolbar?: boolean }) {
@@ -36,7 +37,7 @@ export function LibraryItems({ library, toolbar = false }: { library: LibraryInf
         </ContextMenuItem>
       ) : (
         <ContextMenuItem disabled={busy} data-kb-add-sources onClick={() => void choose(id, { kind: "pick" })}>
-          <Plus />
+          <FilePlus2 />
           {l("添加来源", "Add sources")}
         </ContextMenuItem>
       )}
@@ -152,20 +153,7 @@ export function RecordItems({
         <ContextMenuItem
           data-kb-remember
           onClick={() => {
-            const selected = window.getSelection();
-            const host = document.querySelector<HTMLElement>("[data-kb-topic] [data-topic-file]");
-            const excerpt =
-              selected &&
-              selected.anchorNode &&
-              selected.focusNode &&
-              host?.dataset.topicFile === topic.file &&
-              host.dataset.topicLibrary === state.library &&
-              host.dataset.topicVersion === topic.version &&
-              host.contains(selected.anchorNode) &&
-              host.contains(selected.focusNode) &&
-              topic.content?.includes(selected.toString())
-                ? selected.toString().slice(0, 2000)
-                : "";
+            const excerpt = selectedTopicText(state.library, topic);
             window.dispatchEvent(
               new CustomEvent("app:remember", {
                 detail: {

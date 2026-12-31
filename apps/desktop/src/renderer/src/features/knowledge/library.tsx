@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { ItemMenu, MoreMenu } from "@/components/app/item-menu";
 import { RecordItems, LibraryItems } from "./record-menu";
 import { useKnowledge } from "./navigation";
@@ -6,7 +7,7 @@ import {
   BookOpen,
   Files,
   MessageCircleQuestion,
-  BookPlus,
+  FilePlus2,
   RefreshCw,
   Search,
   ListChecks,
@@ -334,24 +335,22 @@ export function Library() {
           {all ? l("全部知识库", "All libraries") : library?.name}
         </button>
         {all && (
-          <IconButton
-            aria-label={l("检查更新", "Check for changes")}
-            title={l("检查更新", "Check for changes")}
-            data-kb-refresh
-            onClick={() => void send({ type: "list" })}
-          >
-            <RefreshCw />
-          </IconButton>
+          <ActionHint>
+            <IconButton
+              aria-label={l("检查更新", "Check for changes")}
+              data-kb-refresh
+              onClick={() => void send({ type: "list" })}
+            >
+              <RefreshCw />
+            </IconButton>
+          </ActionHint>
         )}
         {!all && (
-          <IconButton
-            aria-label={l("添加来源", "Add sources")}
-            title={l("添加来源", "Add sources")}
-            data-kb-pick
-            onClick={add}
-          >
-            <BookPlus />
-          </IconButton>
+          <ActionHint>
+            <IconButton aria-label={l("添加来源", "Add sources")} data-kb-pick onClick={add}>
+              <FilePlus2 />
+            </IconButton>
+          </ActionHint>
         )}
         {!all && library && (
           <MoreMenu label={l("知识库操作", "Library actions")}>

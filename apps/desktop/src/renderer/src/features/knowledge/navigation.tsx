@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { BookPlus } from "lucide-react";
+import { FilePlus2 } from "lucide-react";
 import { ContextMenuItem } from "@/components/ui/context-menu";
 import { knowledgeSource } from "@shared/knowledge";
 import type { Model } from "./context";
@@ -20,7 +20,7 @@ export function AddKnowledge({ folder, files }: { folder?: string; files?: strin
         void m.addFromFiles(selected);
       }}
     >
-      <BookPlus className="size-4" />
+      <FilePlus2 className="size-4" />
       {m.l("加入知识库", "Add to knowledge base")}
     </ContextMenuItem>
   );

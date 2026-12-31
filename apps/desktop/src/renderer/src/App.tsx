@@ -1,8 +1,9 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { openWorkspaceFile } from "@/lib/open-workspace-file";
 import { Fragment, useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import type { WorkspaceMode } from "@/layouts/workspace-slots";
-import { BookOpen, Files, GitBranch, History, Settings } from "lucide-react";
+import { BookOpen, Files, GitBranch, Workflow, Settings } from "lucide-react";
 import { GitWorkspace } from "@/features/git/git-workspace";
 import { useTranslation } from "react-i18next";
 import { NoteWorkspace } from "@/features/note-workspace";
@@ -201,8 +202,8 @@ function App(): React.JSX.Element | null {
       const selectedPath = await workspaceIpc.select();
       if (!selectedPath) return;
 
-      dismissSettings();
-      setWorkspacePath(selectedPath);
+      await setWorkspacePath(selectedPath);
+      if (useWorkspaceStore.getState().workspacePath === selectedPath) dismissSettings();
     } catch {
       /* 静默处理 */
     }
@@ -214,8 +215,8 @@ function App(): React.JSX.Element | null {
       const result = await workspaceIpc.openFile();
       if (!result) return;
 
-      selectMode("files");
       await setWorkspacePath(result.workspacePath, result.filePath);
+      if (useWorkspaceStore.getState().workspacePath === result.workspacePath) selectMode("files");
     } catch {
       /* 静默处理 */
     }
@@ -225,9 +226,11 @@ function App(): React.JSX.Element | null {
     async (payload: { workspacePath: string; filePath?: string }) => {
       receivedExternalOpen.current = true;
       try {
+        await setWorkspacePath(payload.workspacePath, payload.filePath);
+        // A draft owner can refuse the switch. Keep the exact view and edit focus on cancellation.
+        if (useWorkspaceStore.getState().workspacePath !== payload.workspacePath) return;
         if (payload.filePath) selectMode("files");
         else dismissSettings();
-        await setWorkspacePath(payload.workspacePath, payload.filePath);
       } catch {
         /* 静默处理 */
       }
@@ -365,18 +368,20 @@ function App(): React.JSX.Element | null {
 
   const settings = settingsOpen && <SettingsPage onBack={closeSettings} />;
   const settingsButton = (
-    <IconButton
-      data-settings-toggle
-      aria-label={t("settings.title")}
-      aria-pressed={settingsOpen}
-      disabled={isOperationPending}
-      onMouseDown={(event) => {
-        if (!settingsOpen) event.preventDefault();
-      }}
-      onClick={toggleSettings}
-    >
-      <Settings aria-hidden="true" />
-    </IconButton>
+    <ActionHint shortcut="openSettings">
+      <IconButton
+        data-settings-toggle
+        aria-label={t("settings.title")}
+        aria-pressed={settingsOpen}
+        disabled={isOperationPending}
+        onMouseDown={(event) => {
+          if (!settingsOpen) event.preventDefault();
+        }}
+        onClick={toggleSettings}
+      >
+        <Settings aria-hidden="true" />
+      </IconButton>
+    </ActionHint>
   );
 
   return (
@@ -465,45 +470,73 @@ function App(): React.JSX.Element | null {
               navigation={
                 <div className="[&>button[aria-pressed=true]]:bg-selection [&>button[aria-pressed=true]]:text-primary flex w-full items-center justify-center @min-[160px]:gap-1 [&>button]:max-w-1/5 [&>button]:min-w-0 [&>button]:shrink [&>button]:px-0">
                   {settingsButton}
-                  <IconButton
-                    data-files-toggle
-                    aria-label={t("workspace.files")}
-                    aria-pressed={!settingsOpen && mode === "files"}
-                    disabled={isOperationPending || isWorkspaceLoading}
-                    onClick={() => selectMode("files")}
-                  >
-                    <Files />
-                  </IconButton>
-                  <IconButton
-                    data-knowledge-entry
-                    data-knowledge-toggle
-                    aria-label={i18n.language.startsWith("zh") ? "知识库" : "Knowledge"}
-                    aria-pressed={!settingsOpen && mode === "knowledge"}
-                    disabled={isOperationPending || isWorkspaceLoading}
-                    onClick={() => selectMode("knowledge")}
-                  >
-                    <BookOpen />
-                  </IconButton>
-                  <IconButton
-                    data-collaboration-toggle
-                    aria-label={t("editor:collaboration.workspaceTitle")}
-                    aria-pressed={!settingsOpen && mode === "history"}
-                    disabled={isOperationPending || isWorkspaceLoading}
-                    className="relative"
-                    onClick={showReview}
-                  >
-                    <History className={unread || pending ? "text-primary" : undefined} />
-                    {unread && <span className="bg-primary absolute top-0.5 right-0.5 size-1.5 rounded-full" />}
-                  </IconButton>
-                  <IconButton
-                    data-git-toggle
-                    aria-label="Git"
-                    aria-pressed={!settingsOpen && mode === "git"}
-                    disabled={isOperationPending || isWorkspaceLoading}
-                    onClick={() => selectMode("git")}
-                  >
-                    <GitBranch />
-                  </IconButton>
+                  <ActionHint>
+                    <IconButton
+                      data-files-toggle
+                      aria-label={t("workspace.files")}
+                      aria-pressed={!settingsOpen && mode === "files"}
+                      disabled={isOperationPending || isWorkspaceLoading}
+                      onClick={() => selectMode("files")}
+                    >
+                      <Files />
+                    </IconButton>
+                  </ActionHint>
+                  <ActionHint>
+                    <IconButton
+                      data-knowledge-entry
+                      data-knowledge-toggle
+                      aria-label={i18n.language.startsWith("zh") ? "知识库" : "Knowledge"}
+                      aria-pressed={!settingsOpen && mode === "knowledge"}
+                      disabled={isOperationPending || isWorkspaceLoading}
+                      onClick={() => selectMode("knowledge")}
+                    >
+                      <BookOpen />
+                    </IconButton>
+                  </ActionHint>
+                  <ActionHint>
+                    <IconButton
+                      data-collaboration-toggle
+                      aria-label={
+                        t("editor:collaboration.workspaceTitle") +
+                        (pending
+                          ? i18n.language.startsWith("zh")
+                            ? " · 待处理 " + pending
+                            : " · " + pending + " pending"
+                          : unread
+                            ? i18n.language.startsWith("zh")
+                              ? " · 有新结果"
+                              : " · New results"
+                            : "")
+                      }
+                      aria-pressed={!settingsOpen && mode === "history"}
+                      disabled={isOperationPending || isWorkspaceLoading}
+                      className="relative"
+                      onClick={showReview}
+                    >
+                      <Workflow className={unread || pending ? "text-primary" : undefined} />
+                      {pending > 0 ? (
+                        <span
+                          aria-hidden="true"
+                          className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full px-0.5 text-center text-[10px] leading-3.5 tabular-nums"
+                        >
+                          {pending > 9 ? "9+" : pending}
+                        </span>
+                      ) : (
+                        unread && <span className="bg-primary absolute top-0.5 right-0.5 size-1.5 rounded-full" />
+                      )}
+                    </IconButton>
+                  </ActionHint>
+                  <ActionHint>
+                    <IconButton
+                      data-git-toggle
+                      aria-label="Git"
+                      aria-pressed={!settingsOpen && mode === "git"}
+                      disabled={isOperationPending || isWorkspaceLoading}
+                      onClick={() => selectMode("git")}
+                    >
+                      <GitBranch />
+                    </IconButton>
+                  </ActionHint>
                 </div>
               }
             />

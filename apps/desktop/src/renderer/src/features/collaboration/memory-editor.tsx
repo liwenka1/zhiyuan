@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { field, muted, useLabels } from "./memory-access";
 
 export type Send = (action: MemoryAction) => Promise<RoleBook | undefined>;
-type FormProps = { send: Send; busy: boolean; cancel: () => void; binding: DraftBinding; clear: () => void };
+type FormProps = { send: Send; busy: boolean; cancel: () => void; binding: DraftBinding };
 export function RoleEditor({
   role,
   copy,
@@ -24,13 +24,13 @@ export function RoleEditor({
   busy,
   cancel,
   binding,
-  clear,
   done
 }: FormProps & { role?: ProjectRole; copy?: boolean; done: (role: ProjectRole) => void }) {
   const l = useLabels();
   const {
     fields: { title: name, text: brief },
     update,
+    finish,
     dirty
   } = useDraftForm(binding, { title: copy ? "" : (role?.name ?? ""), text: role?.brief ?? "" });
   const presets = [
@@ -73,6 +73,7 @@ export function RoleEditor({
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
+        const form = e.currentTarget;
         const book = await send({
           type: "role",
           base: role && !copy ? memoryRef(role) : undefined,
@@ -81,10 +82,7 @@ export function RoleEditor({
           active: copy || role?.active !== false
         });
         const result = book?.roles.find((x) => x.name === name.trim());
-        if (result) {
-          clear();
-          done(result);
-        }
+        if (result && finish(form)) done(result);
       }}
     >
       {dirty && (
@@ -192,7 +190,6 @@ export function MemoryEditor({
   busy,
   cancel,
   binding,
-  clear,
   done
 }: FormProps & {
   book: RoleBook;
@@ -208,6 +205,7 @@ export function MemoryEditor({
   const {
     fields: { title, text, role = null, target = "", dependency = "" },
     update,
+    finish,
     dirty
   } = useDraftForm(binding, {
     role: owner,
@@ -244,6 +242,7 @@ export function MemoryEditor({
       data-memory-editor
       onSubmit={async (e) => {
         e.preventDefault();
+        const form = e.currentTarget;
         if (!allowed) return;
         const next = await send({
           type: "save",
@@ -258,10 +257,7 @@ export function MemoryEditor({
           draft: draft && memoryRef(draft)
         });
         const saved = next?.entries.find((row) => row.role === role && latest(row).title === title.trim());
-        if (saved) {
-          clear();
-          done(saved);
-        }
+        if (saved && finish(form)) done(saved);
       }}
     >
       {dirty && (
@@ -496,15 +492,15 @@ export function MemoryEditor({
             variant="ghost"
             data-dismiss-memory
             disabled={busy}
-            onClick={async () => {
+            onClick={async (event) => {
+              const button = event.currentTarget;
               if (
                 dirty &&
                 !window.confirm(l("放弃修改并忽略这条建议？", "Discard your edits and dismiss this suggestion?"))
               )
                 return;
               if (await send({ type: "dismiss", draft: memoryRef(draft) })) {
-                clear();
-                cancel();
+                if (finish(button)) cancel();
               }
             }}
           >

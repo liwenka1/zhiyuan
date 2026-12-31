@@ -87,5 +87,17 @@ export function useDraftForm({ store, page, owner }: DraftBinding, initial: Draf
       pane.removeEventListener("scroll", saveScroll);
     };
   }, []);
-  return { fields, dirty, update: (value: Partial<DraftFields>) => setFields((prev) => ({ ...prev, ...value })) };
+  // A reply belongs to the exact input sent, not to a later edit or another pane.
+  function finish(form: HTMLElement) {
+    const saved = store.items.get(key);
+    if (saved ? saved.fields !== fields : dirty) return false;
+    store.discard(key);
+    return form.isConnected;
+  }
+  return {
+    fields,
+    dirty,
+    finish,
+    update: (value: Partial<DraftFields>) => setFields((prev) => ({ ...prev, ...value }))
+  };
 }

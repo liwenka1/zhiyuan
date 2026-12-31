@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { configIpc } from "@/ipc";
+import { configIpc } from "@/ipc/config";
 import { DEFAULT_SHORTCUTS, type ShortcutBinding, type ShortcutConfig, type ShortcutId } from "@shared";
 
 interface ShortcutsState {

@@ -195,9 +195,71 @@ async function exercise(win) {
       await has("[data-local-draft]");
       assert.equal(await js(query("[data-role-name]") + ".value"), name);
       assert.equal((await mem()).roles.length, 0);
+      // The native close handshake must be re-armed after declining. Try twice.
+      await js(
+        "window.__savedConfirm=window.confirm;window.__declines=0;window.confirm=()=>{window.__declines++;return false};void 0"
+      );
+      try {
+        for (const n of [1, 2]) {
+          win.close();
+          await wait(() => js("window.__declines === " + n), "cancel close " + n, 3000);
+          await delay(100);
+          assert.equal(win.isDestroyed(), false);
+          assert.equal(await js(query("[data-role-name]") + ".value"), name);
+        }
+        const otherRoot = path.join(root, "another-workspace");
+        mkdirSync(otherRoot);
+        const pathInOther = path.join(otherRoot, "other.md");
+        writeFileSync(pathInOther, "# Not opened");
+        web.send("workspace:external-open", { workspacePath: otherRoot, filePath: pathInOther });
+        await wait(() => js("window.__declines===3"), "cancel workspace change");
+        await delay(120);
+        assert.equal(await js(query("[data-role-name]") + "?.value"), name);
+        assert.equal((await mem()).roles.length, 0);
+      } finally {
+        await js("window.confirm=window.__savedConfirm;void 0");
+      }
+      console.log("Cancelled two native closes and a workspace switch without navigating away from the unsaved draft.");
     }
     await submit("[data-save-role]");
     await no("[data-save-role]");
+  }
+  if (!live) {
+    const draft =
+      "只有自动更新失败时才显示修复入口，保留用户已有的连接设置。\n\n" +
+      "回归时检查启动、切换窗口和取消授权。".repeat(18);
+    await click("[data-new-memory]");
+    await fill("[data-memory-title]", "连接失败时的提示");
+    await fill("[data-memory-text]", draft);
+    const area = query("[data-memory-text]");
+    await js(
+      "((e)=>{e.focus();e.setSelectionRange(5,12);e.dispatchEvent(new Event('select'));e.scrollTop=47;e.dispatchEvent(new Event('scroll'))})(" +
+        area +
+        ")"
+    );
+    const top = await js(area + ".scrollTop");
+    assert.ok(top > 0);
+    for (const target of ["[data-files-toggle]", "[data-git-toggle]"]) {
+      await click(target);
+      await no("[data-role-pane]");
+      await click("[data-collaboration-toggle]");
+      await has("[data-local-draft]");
+      assert.equal(await js(area + ".value"), draft);
+      assert.deepEqual(await js("((e)=>[e.selectionStart,e.selectionEnd,e.scrollTop])(" + area + ")"), [5, 12, top]);
+    }
+    await js(area + ".scrollTop=0");
+    await shot("retained-draft");
+    await js(
+      "window.__savedConfirm=window.confirm;window.confirm=()=>true;window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}));window.confirm=window.__savedConfirm;void 0"
+    );
+    await no("[data-memory-editor]");
+    await click("[data-new-memory]");
+    await has("[data-memory-text]");
+    assert.equal(await js(area + ".value"), "");
+    await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}))");
+    await no("[data-memory-editor]");
+    assert.equal((await mem()).entries.length, 0);
+    console.log("Preserved draft, caret and scroll over two round trips. Confirmed discard reopened an empty form.");
   }
   const roles = (await mem()).roles;
   const roleId = (name) => roles.find((r) => r.name === name).id;
@@ -226,11 +288,23 @@ async function exercise(win) {
       await chooseRole(name);
       await click("[data-resume-draft]");
       const other = '[data-role-row="' + roleId("Design") + '"]';
+      await js(query("[data-memory-text]") + ".focus()");
+      await js(query("[data-memory-text]") + ".setSelectionRange(1,4)");
+      await menus.open(other);
+      await menus.dismiss();
+      await has("[data-local-draft]");
       for (const active of [false, true]) {
         await menus.open(other);
         await menus.choose("[data-disable-role]");
         await wait(async () => (await mem()).roles.find((r) => r.id === roleId("Design")).active === active, "toggle");
         assert.equal(await js(query("[data-memory-text]") + ".value"), text);
+        assert.equal(await js(query("[data-memory-text]") + ".selectionStart"), 1);
+        assert.equal(await js(query("[data-memory-text]") + ".selectionEnd"), 4);
+        assert.equal(
+          await js("document.activeElement === " + query("[data-memory-text]")),
+          true,
+          "stay in memory editor after toggling another role"
+        );
       }
       assert.equal((await mem()).entries.length, 3);
     }
