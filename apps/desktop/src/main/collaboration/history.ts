@@ -286,6 +286,14 @@ export class NoteHistory {
       return { info: this.info(task, change), read: (side: "before" | "after") => this.read(change[side]) };
     });
   }
+  // The task-level memory preview must never load a representative file's reason or body.
+  taskOutline(id: number, groupId: string) {
+    const record = this.entries().find(({ task, change }) => task.groupId === groupId && change.id === id);
+    requireInput(record, "Missing task");
+    const { task } = record;
+    const files = [...new Set(task.changes.filter((c) => c.file && c.before !== c.after).map((c) => c.file))];
+    return { id, groupId, goal: task.goal, files };
+  }
   get(id: number): Revision {
     requireInput(Number.isSafeInteger(id));
     const rows = this.entries();

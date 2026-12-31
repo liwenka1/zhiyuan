@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 
@@ -34,6 +35,15 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
   );
 }
 
+// Dismiss passive success messages on entry. Actionable notifications (e.g. Undo) survive.
+function ClearSuccessMessages() {
+  React.useLayoutEffect(() => {
+    for (const item of toast.getToasts())
+      if ("type" in item && item.type === "success" && !item.action && !item.cancel) toast.dismiss(item.id);
+  }, []);
+  return null;
+}
+
 function DialogContent({
   className,
   children,
@@ -44,6 +54,7 @@ function DialogContent({
 }) {
   return (
     <DialogPortal>
+      <ClearSuccessMessages />
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"

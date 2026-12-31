@@ -65,12 +65,14 @@ export interface MemoryReceipt {
   suggestions: boolean;
 }
 export interface MemorySeed {
-  preview?: { stamp: string; before: string; after: string };
+  preview?: { taskFiles?: string[]; stamp: string; before: string; after: string };
   title: string;
   text: string;
   source: MemorySource;
 }
 export interface Extraction {
+  scope: "task" | "file";
+  includeFileList: boolean;
   stamp: string;
   group: string;
   revision: number;

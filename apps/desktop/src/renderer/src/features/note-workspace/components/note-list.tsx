@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
 import { useFolderStore, useNoteStore, useWorkspaceStore } from "@/stores";
-import { FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
+import { CollaborateFiles, FileMenuItems, type FileMenuActions } from "@/components/app/file-menu-items";
 import {
   useExternalMarkdownDrop,
   type MarkdownDropDestination,
@@ -599,6 +599,7 @@ export function NoteList({
                       <AddKnowledge files={contextSelectedIds} />
                       {isMultiContext ? (
                         <>
+                          <CollaborateFiles ids={contextSelectedIds} />
                           {contextHasUnpinned ? (
                             <>
                               <ContextMenuItem onClick={() => void onPinNotes?.(contextSelectedIds)}>

@@ -544,6 +544,10 @@ async function exercise(win) {
   await click("[data-note-collaboration]");
   await has("[data-scope=selection]:checked");
   await wait(goalInView, "request visible with a selection and all other scopes");
+  await has("[data-selection-preview]");
+  await click("[data-selection-preview] summary");
+  assert.equal(await js("((e)=>e.scrollWidth<=e.clientWidth)(" + find("[data-collaboration-options]") + ")"), true);
+  await click("[data-selection-preview] summary");
   await click("[data-check-scope]");
   await click('[data-shared-note="调研/访谈/一.markdown"]');
   await shot("selection");

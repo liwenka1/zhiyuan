@@ -137,7 +137,11 @@ async function exercise(win) {
   await check(() => js("document.querySelectorAll('[data-note-item]').length===2"), "clear an empty filter");
   await click("[data-collaboration-toggle]");
   await click("[data-new-task]");
+  await has("[data-scope=materials]:checked");
+  await has("[data-start-task]:disabled");
+  await click("[data-scope=project]");
   await has("[data-scope=project]:checked");
+  await click("[data-include-new]");
   assert.equal(await js('!!document.querySelector("[data-repair],[data-connect]")'), false);
   assert.equal(await js(el("[data-save-conversation]") + ".checked"), false);
   await click("[data-check-scope]");

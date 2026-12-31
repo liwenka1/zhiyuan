@@ -22,8 +22,13 @@ import type {
 } from "@shared/collaboration";
 
 export const collaborationApi = {
-  memorySource: (workspace: string, revision: number, group: string): Promise<IpcResultDTO<MemorySeed>> =>
-    ipcRenderer.invoke("collaboration:memorySource", workspace, revision, group),
+  memorySource: (
+    workspace: string,
+    revision: number,
+    group: string,
+    scope: "task" | "file"
+  ): Promise<IpcResultDTO<MemorySeed>> =>
+    ipcRenderer.invoke("collaboration:memorySource", workspace, revision, group, scope),
   memory: (workspace: string, action: MemoryAction): Promise<IpcResultDTO<RoleBook>> =>
     ipcRenderer.invoke("collaboration:memory", workspace, action),
   onMemoryChanged: (callback: () => void) => {

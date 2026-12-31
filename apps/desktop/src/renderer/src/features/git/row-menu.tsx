@@ -1,4 +1,4 @@
-import { Copy, FileDiff, Hash, Minus, Plus, Undo2 } from "lucide-react";
+import { Copy, FileDiff, Hash, Minus, Plus, ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GitComparison, GitFile, GitFileStatus } from "@shared/git";
 import { copyItem, WorkspaceFileItems } from "@/components/app/workspace-file-items";
@@ -105,7 +105,7 @@ export function GitFileItems({
             disabled={disabled || blocked || diff?.kind !== "text" || diff[side] === null}
             onClick={() => select(side)}
           >
-            <Undo2 />
+            {side === "before" ? <ArrowLeftToLine /> : <ArrowRightToLine />}
             {t(side === "before" ? "git.restore.before" : "git.restore.after")}
           </ContextMenuItem>
         ))}

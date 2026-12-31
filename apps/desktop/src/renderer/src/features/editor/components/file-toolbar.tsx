@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { BookOpenCheck, EllipsisVertical, Terminal } from "lucide-react";
+import { Workflow, MessageSquarePlus, Ellipsis, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceToolbar } from "@/components/app/workspace-toolbar";
 import { IconButton } from "@/components/ui/button";
@@ -39,7 +39,7 @@ export function FileToolbar({ children, viewActions, menu, shareNote = false }: 
       {children}
       <Menu.Root open={moreOpen} onOpenChange={setMoreOpen} modal={false}>
         <Menu.Trigger data-file-more-trigger aria-label={t("toolbar.more")} render={<IconButton />}>
-          <EllipsisVertical />
+          <Ellipsis />
         </Menu.Trigger>
         <ContextMenuContent
           data-file-more-menu
@@ -56,7 +56,7 @@ export function FileToolbar({ children, viewActions, menu, shareNote = false }: 
           </ContextMenuCheckboxItem>
           {(shareNote || active) && (
             <ContextMenuItem data-note-collaboration disabled={presenting} onClick={() => openReview()}>
-              <BookOpenCheck className={active ? "text-primary" : undefined} />
+              {active ? <Workflow className="text-primary" /> : <MessageSquarePlus />}
               {t(active ? "collaboration.review" : "collaboration.title")}
               {pending > 0 && <span className="text-primary ml-auto text-xs tabular-nums">{pending}</span>}
             </ContextMenuItem>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  BookOpen,
+  Files,
+  Lightbulb,
   Copy,
   ExternalLink,
   FileDiff,
@@ -10,7 +11,8 @@ import {
   MessageSquareText,
   Star,
   Trash2,
-  Undo2
+  ArrowLeftToLine,
+  ArrowRightToLine
 } from "lucide-react";
 import { toast } from "sonner";
 import type { ConversationSummary, Revision, RevisionRequest } from "@shared/collaboration";
@@ -42,8 +44,8 @@ export function TaskItems({
       </ContextMenuItem>
       {remember && (
         <ContextMenuItem data-menu-remember onClick={remember}>
-          <BookOpen />
-          {i18n.language.startsWith("zh") ? "提取经验" : "Extract lesson"}
+          <Lightbulb />
+          {i18n.language.startsWith("zh") ? "从任务提炼…" : "Extract from task…"}
         </ContextMenuItem>
       )}
       {chat && (
@@ -54,7 +56,7 @@ export function TaskItems({
       )}
       {sources && (
         <ContextMenuItem data-menu-sources onClick={sources}>
-          <BookOpen />
+          <Files />
           {t("sources")}
         </ContextMenuItem>
       )}
@@ -74,6 +76,7 @@ export function TaskItems({
 }
 
 export function ReviewFileItems({
+  remember,
   file,
   revision,
   select,
@@ -83,12 +86,13 @@ export function ReviewFileItems({
 }: {
   file: string;
   revision?: number;
+  remember?: () => void;
   select: () => void;
   restore: (request: RevisionRequest) => void;
   disabled: boolean;
   onOpened: () => void;
 }) {
-  const { t } = useTranslation("editor");
+  const { t, i18n } = useTranslation("editor");
   const [detail, setDetail] = useState<Revision>();
   useEffect(() => {
     if (!revision || !file) return;
@@ -114,6 +118,12 @@ export function ReviewFileItems({
         <FileDiff />
         {t(file ? "itemMenu.diff" : "itemMenu.details")}
       </ContextMenuItem>
+      {remember && (
+        <ContextMenuItem data-menu-remember-file onClick={remember}>
+          <Lightbulb />
+          {i18n.language.startsWith("zh") ? "从此文件提炼…" : "Extract from this file…"}
+        </ContextMenuItem>
+      )}
       {file &&
         revision &&
         (["before", "after"] as const).map((side) => (
@@ -128,7 +138,7 @@ export function ReviewFileItems({
             }
             onClick={() => version && restore({ id: version.id, head: version.head, side })}
           >
-            <Undo2 />
+            {side === "before" ? <ArrowLeftToLine /> : <ArrowRightToLine />}
             {t(
               side === "after"
                 ? "collaboration.restoreAfter"

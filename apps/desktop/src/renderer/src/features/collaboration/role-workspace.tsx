@@ -274,7 +274,7 @@ export function RoleWorkspace({
   const extras = book.suggestions.filter((x) => x.role !== owner).length;
   const material = screen.kind === "extract" ? screen.seed : undefined;
   const body = material?.preview;
-  const sourceSize = [material?.text, ...(include ? [body?.before, body?.after] : [])]
+  const sourceSize = [material?.text, ...(include ? [body?.before, body?.after, body?.taskFiles?.join("\n")] : [])]
     .filter(Boolean)
     .join("\n\n")
     .trim().length;
@@ -564,9 +564,14 @@ export function RoleWorkspace({
             />
           ) : screen.kind === "extract" ? (
             <>
-              <h2 className="text-base font-medium">{l("从任务提取经验", "Extract a lesson")}</h2>
+              <h2 className="text-base font-medium">
+                {body?.taskFiles ? l("从任务提炼", "Extract from task") : l("从此文件提炼", "Extract from this file")}
+              </h2>
               <SourceLabel source={screen.seed.source} />
-              <p className="bg-muted/50 max-h-44 overflow-y-auto rounded-lg p-3 leading-6 wrap-anywhere whitespace-pre-wrap">
+              <p
+                data-extraction-text
+                className="bg-muted/50 max-h-44 overflow-y-auto rounded-lg p-3 leading-6 wrap-anywhere whitespace-pre-wrap"
+              >
                 {screen.seed.text}
               </p>
               <label className="block space-y-2">
@@ -576,7 +581,10 @@ export function RoleWorkspace({
                   data-extract-owner
                   value={owner ?? ""}
                   disabled={!!busy}
-                  onChange={(e) => setOwner(e.target.value || null)}
+                  onChange={(e) => {
+                    setInclude(false);
+                    setOwner(e.target.value || null);
+                  }}
                 >
                   <option value="">{l("项目共识", "Project")}</option>
                   {book.roles
@@ -589,6 +597,30 @@ export function RoleWorkspace({
                 </select>
               </label>
               {role && <p className={muted}>{role.brief}</p>}
+              {body?.taskFiles && (
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      data-include-list
+                      disabled={!!busy}
+                      checked={include}
+                      className="accent-primary"
+                      onChange={(e) => setInclude(e.target.checked)}
+                    />
+                    {l("附上变更文件名清单", "Include changed paths")} · {body.taskFiles.length}
+                  </label>
+                  <div className={muted + " max-h-32 overflow-auto whitespace-pre-wrap"}>
+                    {body.taskFiles.join("\n")}
+                  </div>
+                  <p className={muted}>
+                    {l(
+                      "提炼依据为任务需求。要引用文件说明或原文，请在文件上右键选择「从此文件提炼」。",
+                      "Uses the task request. To include a file's reason or contents, choose Extract from this file on that file."
+                    )}
+                  </p>
+                </div>
+              )}
               {(body?.before || body?.after) && (
                 <label className="flex items-start gap-2">
                   <input
@@ -605,7 +637,7 @@ export function RoleWorkspace({
                   )}
                 </label>
               )}
-              {include && body && (
+              {include && body && !body.taskFiles && (
                 <details data-attachment-preview className="bg-muted/50 rounded-lg p-3">
                   <summary className="cursor-pointer">{l("预览附加原文", "Preview attachments")}</summary>
                   {(
@@ -638,7 +670,7 @@ export function RoleWorkspace({
               )}
               <p className={muted}>
                 {l(
-                  "仅将上方的需求、原因、所选角色设定和勾选的原文交给 Codex，生成待审建议。也可手动记录。",
+                  "仅发送上方的需求、可见说明、所选角色设定和勾选的附件，生成待审建议。也可手动记录。",
                   "Codex receives this goal, reason, selected profile and checked attachments to propose a lesson for review. You can also write it yourself."
                 )}
               </p>
@@ -656,12 +688,18 @@ export function RoleWorkspace({
                         stamp: body!.stamp,
                         revision: s.revision!,
                         group: s.group!,
-                        includeBody: include,
+                        scope: body?.taskFiles ? "task" : "file",
+                        includeFileList: include && !!body?.taskFiles,
+                        includeBody: include && !body?.taskFiles,
                         role: role && memoryRef(role)
                       }
                     });
                     const draft = next?.suggestions.find(
-                      (d) => d.source.group === s.group && d.source.revision === s.revision && d.role === owner
+                      (d) =>
+                        d.source.group === s.group &&
+                        d.source.revision === s.revision &&
+                        d.source.file === s.file &&
+                        d.role === owner
                     );
                     if (draft && navigation.current === location) go({ kind: "entry", draft });
                   }}

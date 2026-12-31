@@ -271,6 +271,20 @@ async function exercise(win) {
   await shot("memory-preview");
   assert.equal((await mem()).entries.length, 4);
   await click("[data-chat-tab=false]");
+  await menus.open("[data-history-task]");
+  await menus.choose("[data-menu-remember]");
+  await has("[data-include-list]:not(:checked)");
+  assert.equal(await js("!!document.querySelector('[data-include-body]')"), false);
+  assert.equal(
+    await js(query("[data-extraction-text]") + ".innerText"),
+    "Keep the connection recovery action hidden after a successful automatic update."
+  );
+  await click("[data-chat-tab=false]");
+  await menus.open("[data-revision]");
+  await menus.choose("[data-menu-remember-file]");
+  await has("[data-include-body]:not(:checked)");
+  assert.match(await js(query("[data-extraction-text]") + ".innerText"), /regains focus/);
+  await click("[data-chat-tab=false]");
   await click("[data-remember-revision]");
   await has("[data-run-extract]");
   await click("[data-include-body]");

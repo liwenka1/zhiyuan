@@ -22,30 +22,41 @@ export function memoryChanged(root: string) {
     if (!e.window.isDestroyed() && e.workspacePath === root) e.window.webContents.send("collaboration:memoryChanged");
   }
 }
-// The list may show a private conversation title. Only the redacted history
-// record, shown for this specific file, may become a model input.
-function material(root: string, revision: number, group: string) {
-  const row = new NoteHistory(root).get(revision);
+// Bind the preview and the eventual request to the same scope and source revision.
+function material(root: string, revision: number, group: string, scope: Extraction["scope"]) {
+  const history = new NoteHistory(root);
+  requireInput(scope === "task" || scope === "file");
+  const row =
+    scope === "task"
+      ? { ...history.taskOutline(revision, group), file: "", reason: "", before: null, after: null }
+      : history.get(revision);
   requireInput(row.groupId === group, "Source changed");
   const { goal, reason, before, after, file } = row;
+  const taskFiles = "files" in row ? row.files.map((path) => redact(path)) : undefined;
   const stamp = createHash("sha256")
-    .update(JSON.stringify([goal, reason, before, after, file]))
+    .update(JSON.stringify([scope, revision, group, goal, reason, before, after, file, taskFiles]))
     .digest("hex");
   const sections = [goal, reason, before, after].map((text) => redact(text ?? ""));
-  return { row, sections, stamp };
+  return { row, sections, stamp, taskFiles };
 }
 
 async function extract(store: RoleMemory, input: Extraction, signal: AbortSignal, valid: () => boolean) {
   const { root } = store;
   const role = input.role && store.role(input.role);
-  const { row, sections, stamp } = material(root, input.revision, input.group);
+  const { row, sections, stamp, taskFiles } = material(root, input.revision, input.group, input.scope);
+  requireInput(
+    typeof input.includeFileList === "boolean" &&
+      !(input.includeFileList && !taskFiles) &&
+      !(taskFiles && input.includeBody)
+  );
   requireInput(typeof input.includeBody === "boolean" && stamp === input.stamp, "Source changed");
   const selected = sections.slice(0, input.includeBody ? 4 : 2);
+  if (input.includeFileList && taskFiles) selected[1] = taskFiles.join("\n");
   const content = selected.filter(Boolean).join("\n\n");
   requireInput(content.trim() && content.length <= 120000, "Empty or oversized source");
   const lines = selected.flatMap((body, i) =>
     (body.match(/[\s\S]{1,3000}/gu) ?? []).map((text) => ({
-      loc: ["Goal", "Reason", "Before", "After"][i],
+      loc: ["Goal", taskFiles ? "Files" : "Reason", "Before", "After"][i],
       text
     }))
   );
@@ -53,7 +64,7 @@ async function extract(store: RoleMemory, input: Extraction, signal: AbortSignal
     ? path.join(process.resourcesPath, "zhiyuan-notes")
     : fileURLToPath(new URL("../../../../skills/zhiyuan-notes", import.meta.url));
   const result = await runKnowledgeAgent({
-    documents: [{ file: row.file || "Result", version: String(row.id), lines }],
+    documents: [{ file: taskFiles ? "Task" : row.file || "Result", version: String(row.id), lines }],
     job: { files: [], purpose: role ? role.name + " · " + role.brief : "Project", question: false },
     directory: path.join(app.getPath("userData"), "memory-client"),
     adapter: path.join(bundle, "scripts", "zhiyuan.mjs"),
@@ -64,7 +75,7 @@ async function extract(store: RoleMemory, input: Extraction, signal: AbortSignal
   });
   signal.throwIfAborted();
   if (input.role) store.role(input.role);
-  requireInput(valid() && stamp === material(root, input.revision, input.group).stamp, "Source changed");
+  requireInput(valid() && stamp === material(root, input.revision, input.group, input.scope).stamp, "Source changed");
   const source: MemorySource = {
     kind: "task",
     group: row.groupId,
@@ -79,18 +90,27 @@ async function extract(store: RoleMemory, input: Extraction, signal: AbortSignal
 export function registerRoleHandlers() {
   handleAppIpc(
     "collaboration:memorySource",
-    wrapIpcHandlerWithEvent(async (event, expected: string, revision: number, group: string): Promise<MemorySeed> => {
-      const { workspacePath: root } = getCallerWorkspaceScope(event);
-      requireInput(root === expected, "Workspace changed");
-      const { row, sections, stamp } = material(root, revision, group);
-      const [goal, reason, before, after] = sections;
-      return {
-        title: (goal || reason || row.file).split("\n")[0].trim().slice(0, 100),
-        text: [goal, reason].filter(Boolean).join("\n\n"),
-        source: { kind: "task", group, revision, file: row.file || undefined },
-        preview: { stamp, before, after }
-      };
-    }, "MEMORY_SOURCE_FAILED")
+    wrapIpcHandlerWithEvent(
+      async (
+        event,
+        expected: string,
+        revision: number,
+        group: string,
+        scope: Extraction["scope"]
+      ): Promise<MemorySeed> => {
+        const { workspacePath: root } = getCallerWorkspaceScope(event);
+        requireInput(root === expected, "Workspace changed");
+        const { row, sections, stamp, taskFiles } = material(root, revision, group, scope);
+        const [goal, reason, before, after] = sections;
+        return {
+          title: (goal || reason || row.file).split("\n")[0].trim().slice(0, 100),
+          text: [goal, reason].filter(Boolean).join("\n\n"),
+          source: { kind: "task", group, revision, file: row.file || undefined },
+          preview: { stamp, before, after, taskFiles }
+        };
+      },
+      "MEMORY_SOURCE_FAILED"
+    )
   );
   handleAppIpc(
     "collaboration:memory",

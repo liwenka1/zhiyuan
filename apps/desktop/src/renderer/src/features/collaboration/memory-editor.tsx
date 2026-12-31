@@ -170,6 +170,7 @@ export function SourceLabel({ source, open }: { source: MemorySource; open?: (s:
   return (
     <div className={muted}>
       {labels[source.kind]} {source.file}
+      {source.kind === "task" && source.file && source.revision ? " · #" + source.revision : ""}
       {source.quote && (
         <blockquote className="border-divider my-2 border-l-2 pl-3 select-text">{source.quote}</blockquote>
       )}

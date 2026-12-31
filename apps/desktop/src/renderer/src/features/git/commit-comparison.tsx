@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { Undo2 } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
 import type {
   GitAction,
   GitComparison,
@@ -155,7 +155,7 @@ export function CommitComparison({
                 disabled={busy}
                 onClick={() => void preview({ side: "before" })}
               >
-                <Undo2 />
+                <ArrowLeftToLine />
                 {t("restore.before")}
               </Button>
             )}
@@ -167,7 +167,7 @@ export function CommitComparison({
                 disabled={busy}
                 onClick={() => void preview({ side: "after" })}
               >
-                <Undo2 />
+                <ArrowRightToLine />
                 {t("restore.after")}
               </Button>
             )}

@@ -162,6 +162,70 @@ async function exercise(win) {
   const sessions = () => js("window.api.collaboration.inbox().then(({value})=>value.sessions)");
   await wait(() => existsSync(path.join(root, ".agents", ".zhiyuan-inbox")), "request inbox");
   await has("[data-active-note] .cm-content");
+  if (!live) {
+    win.setSize(1000, 620);
+    const cancel = async () => {
+      await js(
+        'document.querySelector("[data-collaboration-panel]").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))'
+      );
+      await wait(() => js('!document.querySelector("[data-collaboration-panel]")'), "close authorization");
+    };
+    const selected = () =>
+      js("Array.from(document.querySelectorAll('[data-shared-document]:checked'),el=>el.dataset.sharedDocument)");
+    await click("[data-file-filter-trigger]");
+    await click("[data-file-type=all]");
+    await click("[data-file-filter-trigger]");
+    const mark = async (file, tag) => {
+      await wait(() => choose("[data-note-item] button", file, "?.textContent"), "file " + file);
+      await choose("[data-note-item] button", file, ".dataset.menuTest=" + JSON.stringify(tag));
+    };
+    await mark("sample.pdf", "pdf");
+    await click("[data-menu-test=pdf]");
+    await has("[data-menu-test=pdf][aria-current=true]");
+    await has("[data-active-note][data-note-preview]");
+    await has("[data-file-more-trigger]:not([disabled])");
+    await wait(() => js("!document.querySelector('[data-file-more-trigger]').closest('[inert]')"), "preview ready");
+    await click("[data-file-more-trigger]");
+    await click("[data-file-more-menu] [data-collaborate-files]");
+    await has("[data-scope=materials]:checked");
+    assert.deepEqual(await selected(), ["sample.pdf"]);
+    assert.match(await js(query("[data-share-targets]") + ".innerText"), /sample\.pdf/);
+    await cancel();
+    await click("[data-collaboration-toggle]");
+    await click("[data-new-task]");
+    await has("[data-scope=materials]:checked");
+    assert.deepEqual(await selected(), []);
+    await has("[data-start-task]:disabled");
+    await cancel();
+    await click("[data-files-toggle]");
+    await mark("memo.docx", "docx");
+    await mark("sample.pdf", "pdf");
+    await mark("alpha", "alpha");
+    await menus.open("[data-menu-test=docx]");
+    await menus.choose("[data-collaborate-files]");
+    await has("[data-scope=materials]:checked");
+    assert.deepEqual(await selected(), ["memo.docx"]);
+    await has("[data-menu-test=pdf][aria-current=true]");
+    await click("[data-scope=workspace]");
+    assert.deepEqual(await selected(), []);
+    await cancel();
+    await menus.open("[data-menu-test=alpha]");
+    await menus.choose("[data-collaborate-files]");
+    await has("[data-scope=note]:checked");
+    assert.equal(await js(query("[data-share-targets]") + ".textContent"), "alpha.md");
+    await cancel();
+    await js(query("[data-menu-test=docx]") + ".dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))");
+    await menus.open("[data-menu-test=docx]");
+    await menus.choose("[data-collaborate-files]");
+    await has("[data-share-targets] button");
+    await click("[data-share-targets] button");
+    assert.deepEqual((await selected()).sort(), ["memo.docx", "sample.pdf"]);
+    await cancel();
+    await click("[data-menu-test=alpha]");
+    await has("[data-active-note] .cm-content");
+    assert.deepEqual(await sessions(), []);
+    console.log("Verified global scope, explicit attachment, other file and scope changes without issuing a grant.");
+  }
   const call = (method, args) => js("window.api.collaboration." + method + "(" + JSON.stringify(args) + ")");
   const grant = async (args) => {
     const result = await call("start", args);
@@ -212,10 +276,16 @@ async function exercise(win) {
       live ? 110000 : 10000
     );
     await choose("[data-access-request]", goal, '.querySelector("[data-review-request]").click()');
+    await has("[data-scope=materials]:checked");
+    await has("[data-start-task]:disabled");
+    assert.equal(await js("document.querySelectorAll('[data-shared-document]:checked').length"), 0);
     await click("[data-scope=workspace]");
     await has('[data-shared-note="private.md"]');
     for (const other of ["alpha", "beta", "private"])
       if (other !== name) await click('[data-shared-note="' + other + '.md"]');
+    const checkedFiles = async () =>
+      js("Array.from(document.querySelectorAll('[data-shared-note]:checked'),el=>el.dataset.sharedNote)");
+    assert.deepEqual(await checkedFiles(), [name + ".md"]);
     assert.equal(await js(query("[data-share-readonly]") + ".checked"), true);
     if (name === "alpha") {
       await click("[data-share-live]");
@@ -235,6 +305,8 @@ async function exercise(win) {
       await click('[data-shared-document="table.xlsx"]');
       await click('[data-shared-document="memo.docx"]');
     }
+    assert.deepEqual(await checkedFiles(), [name + ".md"]);
+    assert.equal(await js("document.querySelectorAll('[data-shared-note]').length"), 3);
     if (!readOnly) await click("[data-share-readonly]");
     await click("[data-start-task]:enabled");
     await wait(() => js('!document.querySelector("[data-collaboration-panel]")'), "approval");

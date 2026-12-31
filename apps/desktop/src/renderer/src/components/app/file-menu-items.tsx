@@ -1,4 +1,18 @@
-import { Copy, ExternalLink, FolderOpen, Github, HardDrive, ListTree, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { canShareFile } from "@/features/collaboration/scope-plan";
+import { openFileCollaboration } from "@/features/collaboration/entry";
+import {
+  MessageSquarePlus,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  Github,
+  HardDrive,
+  ListTree,
+  Pencil,
+  Pin,
+  PinOff,
+  Trash2
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isAttachment, isReadOnlyFile } from "@shared/workspace-files";
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
@@ -21,6 +35,17 @@ export interface FileMenuActions {
   onPushToGitHub?: FileAction;
 }
 
+export function CollaborateFiles({ ids }: { ids: string[] }) {
+  const { i18n } = useTranslation();
+  if (!ids.length || !ids.every(canShareFile)) return null;
+  return (
+    <ContextMenuItem data-collaborate-files onClick={() => openFileCollaboration(ids)}>
+      <MessageSquarePlus />
+      {i18n.language.startsWith("zh") ? "用所选资料发起协作…" : "Collaborate with selection…"}
+    </ContextMenuItem>
+  );
+}
+
 /** Single-file commands shared by the list context menu and the attachment toolbar. */
 export function FileMenuItems({ file, ...actions }: FileMenuActions & { file: FileSummary }) {
   const { t } = useTranslation("note");
@@ -39,6 +64,7 @@ export function FileMenuItems({ file, ...actions }: FileMenuActions & { file: Fi
           {t("fileView.choose")}
         </ContextMenuItem>
       )}
+      {file.filePath && <CollaborateFiles ids={[file.id]} />}
       <FileLocationItems {...actions} file={file} onRenameNote={undefined} />
       <ContextMenuSeparator />
       {!attachment && (

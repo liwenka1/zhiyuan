@@ -10,10 +10,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import {
   ChevronRight,
   UsersRound,
-  BookMarked,
+  Lightbulb,
   MessageSquareText,
   Star,
   History,
+  ArrowLeftToLine,
+  ArrowRightToLine,
   Undo2,
   Check,
   Plus,
@@ -454,8 +456,8 @@ export function ReviewWorkspace(props: Props) {
       })}
     </div>
   );
-  async function fromRevision(row: RevisionInfo) {
-    const r = await window.api.collaboration.memorySource(props.root, row.id, row.groupId);
+  async function fromRevision(row: Pick<RevisionInfo, "id" | "groupId">, scope: "task" | "file" = "file") {
+    const r = await window.api.collaboration.memorySource(props.root, row.id, row.groupId, scope);
     if (!r.ok) return void toast.error(t("historyError"));
     remember(r.value);
   }
@@ -763,7 +765,7 @@ export function ReviewWorkspace(props: Props) {
                     key={group.groupId}
                     items={
                       <TaskItems
-                        remember={() => fromRevision(group)}
+                        remember={() => fromRevision(group, "task")}
                         title={taskTitle(group)}
                         view={() => changeVersion(group.id)}
                         chat={
@@ -864,6 +866,11 @@ export function ReviewWorkspace(props: Props) {
                   key={row.file}
                   items={
                     <ReviewFileItems
+                      remember={
+                        !row.live && row.file && selectedGroup
+                          ? () => fromRevision({ id: row.id, groupId: selectedGroup })
+                          : undefined
+                      }
                       file={row.file}
                       revision={row.live ? undefined : row.id}
                       disabled={busy || (!row.live && incomplete)}
@@ -972,11 +979,11 @@ export function ReviewWorkspace(props: Props) {
                 <IconButton
                   size="icon-xs"
                   data-remember-revision
-                  aria-label={zh ? "提取经验" : "Extract lesson"}
-                  title={zh ? "提取经验" : "Extract lesson"}
+                  aria-label={zh ? "从此文件提炼…" : "Extract from this file…"}
+                  title={zh ? "从此文件提炼…" : "Extract from this file…"}
                   onClick={() => fromRevision(version)}
                 >
-                  <BookMarked />
+                  <Lightbulb />
                 </IconButton>
               )}
               {answer && (
@@ -1118,7 +1125,7 @@ export function ReviewWorkspace(props: Props) {
                           setConfirm({ request: { id: version.id, head: version.head, side: "before" } });
                         }}
                       >
-                        <Undo2 />
+                        <ArrowLeftToLine />
                         {t(isCurrent ? "undoVersion" : "restoreBefore")}
                       </Button>
                     )}
@@ -1131,6 +1138,7 @@ export function ReviewWorkspace(props: Props) {
                           setConfirm({ request: { id: version.id, head: version.head, side: "after" } });
                         }}
                       >
+                        <ArrowRightToLine />
                         {t("restoreAfter")}
                       </Button>
                     )}

@@ -33,3 +33,10 @@
     user-select: text;
   }
 }
+
+/* Keep transient feedback clear of modal action bars, including during exit animations. */
+body:has([data-slot="dialog-content"]) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: auto;
+  top: min(5vh, 24px);
+  transform: translateY(var(--initial-height, 0px));
+}

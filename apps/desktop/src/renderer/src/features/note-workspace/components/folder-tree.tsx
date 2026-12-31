@@ -1,7 +1,7 @@
 import { AddKnowledge } from "@/features/knowledge/navigation";
 import { GitMark } from "@/features/git/git-marks";
 import {
-  BookOpenCheck,
+  MessageSquarePlus,
   ChevronRight,
   Folder,
   FolderInput,
@@ -389,7 +389,7 @@ export function FolderTree({
                         <span>{t("contextMenu.newChild")}</span>
                       </ContextMenuItem>
                       <ContextMenuItem data-collaborate-folder onClick={() => openReview(folder.id)}>
-                        <BookOpenCheck className="size-4" />
+                        <MessageSquarePlus className="size-4" />
                         <span>{t("editor:collaboration.title")}</span>
                       </ContextMenuItem>
                       <AddKnowledge folder={folder.id} />

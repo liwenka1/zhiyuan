@@ -5,7 +5,7 @@ import type { MemoryShare } from "@shared/role-memory";
 import { useEffectEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EditorView } from "@codemirror/view";
-import { BookOpenCheck, Check, Copy } from "lucide-react";
+import { MessageSquarePlus, Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import type {
   AccessRequest,
@@ -16,55 +16,67 @@ import type {
   ShareNotes,
   Suggestion
 } from "@shared/collaboration";
-import { isMaterial, maxDocuments, maxSessions } from "@shared/collaboration";
+import { maxDocuments, maxSessions } from "@shared/collaboration";
 import { sample } from "./sample";
-import { workspaceFileKind, workspaceFileMode } from "@shared/workspace-files";
+import { planScope } from "./scope-plan";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useNoteStore, useWorkspaceStore, flushAllDebouncedSaves } from "@/stores";
 import { beginFileOperation } from "@/stores/note-store/operation-guard";
 import { unwrapIpcResult } from "@/lib/ipc-utils";
-import { joinWorkspacePath, parentFolderId } from "@/lib/workspace-paths";
+import { joinWorkspacePath } from "@/lib/workspace-paths";
 import { exportIpc } from "@/ipc";
 import { CodexConnectionPanel } from "./codex-connection";
 import { HistoryAccess, noHistory } from "./history-access";
 import { ScopeList } from "./scope-list";
 import { ReviewWorkspace } from "./workspace-review";
-import { useReviewIndicator } from "./entry";
+import { useReviewIndicator, type FileTarget } from "./entry";
 
-function scopeChoices(folder?: string): ShareNotes[] {
-  const { notes, getSelectedNote } = useNoteStore.getState();
-  const ids = notes
-    .filter((note) => note.filePath && !/^wiki\//i.test(note.id) && workspaceFileKind(note.id) === "markdown")
-    .map((note) => note.id);
-  const note = getSelectedNote();
-  const choices: ShareNotes[] = [];
-  let parent = folder ?? "";
-  if (!folder && note && ids.includes(note.id)) {
-    parent = parentFolderId(note.id) ?? "";
-    const editor = document.querySelector<HTMLElement>("[data-active-note] .cm-editor");
-    const view = editor && EditorView.findFromDOM(editor);
-    const range = view?.state.selection.main;
-    if (view && range && !range.empty && view.state.doc.toString() === note.content.replace(/\r\n?/g, "\n")) {
-      choices.push({
-        scope: "selection",
-        folder: parent,
-        ids: [note.id],
-        selection: { from: range.from, text: view.state.sliceDoc(range.from, range.to) }
-      });
-    }
-    choices.push({ scope: "note", folder: parent, ids: [note.id] });
-  }
-  if (parent) choices.push({ scope: "folder", folder: parent, ids: ids.filter((id) => id.startsWith(parent + "/")) });
-  if (ids.length) choices.push({ scope: "workspace", folder: "", ids });
-  choices.push({
-    scope: "project",
-    folder: "",
-    ids: notes
-      .filter((n) => n.filePath && !/^wiki\//i.test(n.id) && workspaceFileMode(n.id) === "edit")
-      .map((n) => n.id)
-  });
-  return choices;
+function activeTarget(): FileTarget | undefined | null {
+  const note = useNoteStore.getState().getSelectedNote();
+  if (!note?.filePath) return;
+  const editor = document.querySelector<HTMLElement>("[data-active-note] .cm-editor");
+  const view = editor && EditorView.findFromDOM(editor);
+  const range = view?.state.selection.main;
+  if (view && range && !range.empty && view.state.doc.toString() !== note.content.replace(/\r\n?/g, "\n")) return null;
+  const selection =
+    view && range && !range.empty ? { from: range.from, text: view.state.sliceDoc(range.from, range.to) } : undefined;
+  return { ids: [note.id], selection };
+}
+
+function AuthorizedPaths({
+  files,
+  references,
+  documents
+}: {
+  files: Set<string>;
+  references: Set<string>;
+  documents: Set<string>;
+}) {
+  const l = useLabels();
+  const [expanded, setExpanded] = useState(false);
+  if (!files.size) return null;
+  const first = files.values().next().value!;
+  return (
+    <div data-share-targets className="text-foreground wrap-anywhere">
+      {files.size > 1 && (
+        <button
+          className="text-primary hover:underline"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? l("收起清单", "Collapse list") : l("核对文件清单", "Review paths")} · {files.size}
+        </button>
+      )}
+      {(files.size === 1 ? [first] : expanded ? [...files] : []).map((file) => (
+        <div dir="auto" key={file}>
+          {file}
+          {(documents.has(file) || references.has(file)) && l(" · 只读", " · Read only")}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function CollaborationDialog({
@@ -117,9 +129,10 @@ export function CollaborationDialog({
   type Drafts = Record<number, { text: string; batch: string }>;
   const [edits, setEdits] = useState<Record<string, Drafts>>({});
   const [choices, setChoices] = useState<ShareNotes[]>([]);
+  const [subset, setSubset] = useState<NoteScope>();
   const [scope, setScope] = useState<NoteScope>("note");
   const [saveConversation, setSaveConversation] = useState(false);
-  const [includeNewFiles, setIncludeNewFiles] = useState(true);
+  const [includeNewFiles, setIncludeNewFiles] = useState(false);
   const [ready, setReady] = useState(false);
   const [sessions, setSessions] = useState<ReviewSession[]>([]);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
@@ -200,14 +213,26 @@ export function CollaborationDialog({
   useEffect(() => {
     if (reviewing) toast.dismiss("note-review");
   }, [reviewing]);
-  function compose(folder?: string, request?: AccessRequest) {
-    const options = scopeChoices(folder);
-    const { notes, getSelectedNote } = useNoteStore.getState();
-    const docs = notes.filter((n) => !!n.filePath && isMaterial(n.id)).map((n) => n.id);
+  const composeSequence = useRef(0);
+  function compose(folder?: string, request?: AccessRequest, target?: FileTarget) {
+    const plan = planScope(useNoteStore.getState().notes, folder, target);
+    if (!plan) return void toast.error(t("conflict"));
+    if (target?.selection) {
+      const current = activeTarget();
+      if (
+        current?.ids[0] !== target.ids[0] ||
+        current.selection?.from !== target.selection.from ||
+        current.selection.text !== target.selection.text
+      )
+        return void toast.error(t("conflict"));
+    }
+    const { options, available, documents, code, subset } = plan;
+    const seq = ++composeSequence.current;
+    setSubset(code ? "project" : subset ? "workspace" : undefined);
     setShareKnowledge([]);
     setLibraries([]);
     void window.api.collaboration.knowledgeLibraries().then((r) => {
-      if (valid() && r.ok)
+      if (valid() && seq === composeSequence.current && r.ok)
         setLibraries(
           r.value.map((lib) =>
             lib.builtIn && !i18n.language.startsWith("zh") ? { ...lib, name: "Default library" } : lib
@@ -216,20 +241,16 @@ export function CollaborationDialog({
     });
     setMemory(undefined);
     setPast(noHistory);
-    setAvailable(docs);
-    const file = getSelectedNote()?.id;
-    const opened = !folder && file && docs.includes(file) ? file : undefined;
-    const direct = request?.role || opened || (request && !["note", "selection"].includes(options[0].scope));
-    options.splice(direct ? 0 : options.length, 0, { scope: "materials", folder: "", ids: [] });
+    setAvailable(available);
     setLiveContext(false);
-    setDocuments(new Set(opened && !request ? [opened] : []));
+    setDocuments(new Set(documents));
     setChoices(options);
     setScope(options[0].scope);
     setExcluded(new Set());
     setReferences(new Set());
     setSaveConversation(false);
     setReadOnly(!!request);
-    setIncludeNewFiles(!request);
+    setIncludeNewFiles(false);
     setGoal(request?.goal ?? "");
     setApproval(request);
     setReady(false);
@@ -240,12 +261,19 @@ export function CollaborationDialog({
     toast.dismiss("note-review");
   }
   const show = useEffectEvent((e: Event) => {
+    if (e.type === "app:compose-files") return compose(undefined, undefined, (e as CustomEvent<FileTarget>).detail);
+    const folder = (e as CustomEvent<string>).detail;
+    if (folder) return compose(folder);
     if (session) {
       setReviewRequest((v) => v + 1);
       setStopping(false);
       setError("");
       onReview();
-    } else compose((e as CustomEvent<string>).detail);
+    } else {
+      const target = activeTarget();
+      if (target === null) return void toast.error(t("conflict"));
+      compose(undefined, undefined, target);
+    }
   });
   const refresh = useEffectEvent(async (notify: boolean) => {
     const seq = ++sequence.current;
@@ -300,12 +328,14 @@ export function CollaborationDialog({
     const counter = sequence;
     const listener = (event: Event) => show(event);
     window.addEventListener("app:note-collaboration", listener);
+    window.addEventListener("app:compose-files", listener);
     const off = window.api.collaboration.onChanged(() => void refresh(true));
     void refresh(false);
     return () => {
       counter.current++;
       off();
       window.removeEventListener("app:note-collaboration", listener);
+      window.removeEventListener("app:compose-files", listener);
     };
   }, [root, revision]);
   async function deny(request: AccessRequest) {
@@ -534,7 +564,7 @@ export function CollaborationDialog({
         >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <BookOpenCheck className="text-primary size-5" />
+              <MessageSquarePlus className="text-primary size-5" />
               {approval ? t("accessTitle", { code: approval.id.slice(0, 6) }) : t("title")}
             </DialogTitle>
             <DialogDescription>
@@ -543,7 +573,10 @@ export function CollaborationDialog({
           </DialogHeader>
           {open && <CodexConnectionPanel onReady={setReady} />}
           {ready && (
-            <div data-collaboration-options className="min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+            <div
+              data-collaboration-options
+              className="min-h-0 w-full min-w-0 space-y-3 overflow-y-auto overscroll-contain wrap-anywhere"
+            >
               <label className="block space-y-1.5">
                 <span className="block font-medium">{t("goal")}</span>
                 <textarea
@@ -565,11 +598,11 @@ export function CollaborationDialog({
               {approval?.identified && (
                 <MemoryAccess key={approval.id} root={root} request={approval} value={memory} change={chooseMemory} />
               )}
-              <fieldset className="border-border divide-border divide-y overflow-hidden rounded-lg border">
+              <fieldset className="border-border divide-border w-full min-w-0 divide-y overflow-hidden rounded-lg border">
                 {choices.map((c) => (
                   <label
                     key={c.scope}
-                    className="hover:bg-muted/50 has-checked:bg-primary/5 flex cursor-pointer items-center gap-2.5 px-3 py-2"
+                    className="hover:bg-muted/50 has-checked:bg-primary/5 flex min-w-0 cursor-pointer items-center gap-2.5 px-3 py-2"
                   >
                     <input
                       type="radio"
@@ -578,14 +611,27 @@ export function CollaborationDialog({
                       className="accent-primary"
                       checked={scope === c.scope}
                       onChange={() => {
-                        if (c.scope !== scope) setShareKnowledge([]);
+                        setShareKnowledge([]);
+                        setReferences(new Set());
+                        setDocuments(new Set());
+                        setPast(noHistory);
+                        setSaveConversation(false);
+                        setIncludeNewFiles(false);
                         setScope(c.scope);
                         setLiveContext(false);
                         setExcluded(new Set());
                       }}
                     />
-                    <span className="shrink-0 font-medium">{t(c.scope)}</span>
-                    <span className="text-muted-foreground flex-1 truncate text-right text-xs" dir="auto">
+                    <span className="shrink-0 font-medium">
+                      {c.scope === subset
+                        ? subset === "workspace"
+                          ? l("所选笔记", "Selected notes")
+                          : l("所选项目文件", "Selected project files")
+                        : c.scope === "note"
+                          ? l("指定笔记", "Selected note")
+                          : t(c.scope)}
+                    </span>
+                    <span className="text-muted-foreground min-w-0 flex-1 truncate text-right text-xs" dir="auto">
                       {c.selection?.text ?? (c.scope === "note" ? c.ids[0] : c.folder)}
                     </span>
                     <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
@@ -595,12 +641,34 @@ export function CollaborationDialog({
                   </label>
                 ))}
               </fieldset>
+              {chosen?.selection && (
+                <details data-selection-preview className="text-xs">
+                  <summary className="cursor-pointer wrap-anywhere">
+                    {l("核对选段", "Review excerpt")} · {chosen.ids[0]} · {chosen.selection.text.length}
+                  </summary>
+                  <p className="mt-1 max-h-32 overflow-auto wrap-anywhere whitespace-pre-wrap select-text">
+                    {chosen.selection.text}
+                  </p>
+                </details>
+              )}
               {bulk && source && source.ids.length > 0 && (
-                <ScopeList key={scope} project={project} ids={source.ids} changes={excluded} onChange={setExcluded} />
+                <ScopeList
+                  key={"files:" + scope}
+                  project={project}
+                  ids={source.ids}
+                  changes={excluded}
+                  onChange={setExcluded}
+                />
               )}
 
               {!bulk && candidates.length > 0 && (
-                <ScopeList key={scope} ids={candidates} changes={references} references onChange={setReferences} />
+                <ScopeList
+                  key={"references:" + scope}
+                  ids={candidates}
+                  changes={references}
+                  references
+                  onChange={setReferences}
+                />
               )}
               {available.length > 0 && (
                 <ScopeList documents references ids={available} changes={documents} onChange={setDocuments} />
@@ -646,7 +714,7 @@ export function CollaborationDialog({
                     </div>
                   </fieldset>
                 )}
-              <HistoryAccess selection={past} onChange={setPast} />
+              <HistoryAccess key={"history:" + scope} selection={past} onChange={setPast} />
               {scope !== "selection" && !!(total + documents.size) && (
                 <label className="flex cursor-pointer items-start gap-2 text-sm">
                   <input
@@ -743,32 +811,38 @@ export function CollaborationDialog({
                           : t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
                 </p>
               ) : (
-                <span
+                <div
                   data-scope-summary
-                  role="status"
-                  className="text-muted-foreground mr-auto text-xs leading-5 wrap-anywhere"
+                  className="text-muted-foreground mr-auto max-h-20 min-w-0 overflow-y-auto text-xs leading-5 wrap-anywhere"
                 >
-                  {[
-                    bulk
-                      ? chosen.ids.length
-                        ? t(project ? "selectedFiles" : "selectedNotes", { count: chosen.ids.length })
-                        : null
-                      : t(scope),
-                    chosen.references?.length ? t("readOnlyCount", { count: chosen.references.length }) : null,
-                    documents.size ? t("documentCount", { count: documents.size }) : null,
-                    past.changes.length ? t("historyCount", { count: past.changes.length }) : null,
-                    past.full ? t("fullBadge") : null,
-                    past.chats.length ? t("chatCount", { count: past.chats.length }) : null,
-                    grantedMemory?.role && l("角色设定", "Role profile"),
-                    grantedMemory && l("记忆 ", "Memories ") + grantedMemory.entries.length,
-                    grantedMemory?.suggestions && l("可提建议", "Suggestions allowed"),
-                    shareLive && t("liveBadge"),
-                    project && includeNewFiles && t("includingNew"),
-                    saveConversation && t("savingChat")
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
+                  <span role="status">
+                    {[
+                      bulk
+                        ? chosen.ids.length
+                          ? t(project ? "selectedFiles" : "selectedNotes", { count: chosen.ids.length })
+                          : null
+                        : scope === "note"
+                          ? l("指定笔记", "Selected note")
+                          : t(scope),
+                      chosen.references?.length ? t("readOnlyCount", { count: chosen.references.length }) : null,
+                      documents.size ? t("documentCount", { count: documents.size }) : null,
+                      grants.length ? l("知识库 ", "Libraries ") + grants.length : null,
+                      !project && (memoryOnly || readOnly) && l("只读", "Read only"),
+                      past.changes.length ? t("historyCount", { count: past.changes.length }) : null,
+                      past.full ? t("fullBadge") : null,
+                      past.chats.length ? t("chatCount", { count: past.chats.length }) : null,
+                      grantedMemory?.role && l("角色设定", "Role profile"),
+                      grantedMemory && l("记忆 ", "Memories ") + grantedMemory.entries.length,
+                      grantedMemory?.suggestions && l("可提建议", "Suggestions allowed"),
+                      shareLive && t("liveBadge"),
+                      project && includeNewFiles && t("includingNew"),
+                      saveConversation && t("savingChat")
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  <AuthorizedPaths key={scope} files={coveredFiles} documents={documents} references={references} />
+                </div>
               ))}
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(false)}>
               {t("cancel")}
