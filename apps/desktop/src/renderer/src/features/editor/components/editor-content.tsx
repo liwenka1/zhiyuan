@@ -1,3 +1,4 @@
+import { EditorMenu } from "./editor-menu";
 import { useEditorPosition } from "./file-preview/reading-position";
 import { useState, useCallback, useRef } from "react";
 import CodeMirror from "@uiw/react-codemirror";
@@ -54,27 +55,29 @@ export function EditorContent({ content, onChange, noteId }: EditorContentProps)
     <div className="relative h-full">
       <SearchPanel search={search} />
       <ScrollArea className="h-full" viewportRef={viewport}>
-        <CodeMirror
-          key={noteId}
-          value={content}
-          height="auto"
-          theme={editorTheme}
-          extensions={extensions}
-          readOnly={!isSelected || isLoading || isOperationPending}
-          onChange={onChange}
-          onCreateEditor={handleCreateEditor}
-          placeholder={t("placeholder")}
-          basicSetup={{
-            lineNumbers: false,
-            foldGutter: false,
-            highlightActiveLine: false,
-            highlightSelectionMatches: false,
-            bracketMatching: true,
-            closeBrackets: true,
-            autocompletion: true,
-            searchKeymap: false
-          }}
-        />
+        <EditorMenu view={editorView} file={noteId} markdown>
+          <CodeMirror
+            key={noteId}
+            value={content}
+            height="auto"
+            theme={editorTheme}
+            extensions={extensions}
+            readOnly={!isSelected || isLoading || isOperationPending}
+            onChange={onChange}
+            onCreateEditor={handleCreateEditor}
+            placeholder={t("placeholder")}
+            basicSetup={{
+              lineNumbers: false,
+              foldGutter: false,
+              highlightActiveLine: false,
+              highlightSelectionMatches: false,
+              bracketMatching: true,
+              closeBrackets: true,
+              autocompletion: true,
+              searchKeymap: false
+            }}
+          />
+        </EditorMenu>
       </ScrollArea>
     </div>
   );

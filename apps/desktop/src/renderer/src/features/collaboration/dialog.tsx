@@ -37,6 +37,7 @@ function activeTarget(): FileTarget | undefined | null {
   if (!note?.filePath) return;
   const editor = document.querySelector<HTMLElement>("[data-active-note] .cm-editor");
   const view = editor && EditorView.findFromDOM(editor);
+  if (view && view.state.selection.ranges.length > 1) return null;
   const range = view?.state.selection.main;
   if (view && range && !range.empty && view.state.doc.toString() !== note.content.replace(/\r\n?/g, "\n")) return null;
   const selection =
@@ -269,14 +270,14 @@ export function CollaborationDialog({
     if (e.type === "app:compose-files") return compose(undefined, undefined, (e as CustomEvent<FileTarget>).detail);
     const folder = (e as CustomEvent<string>).detail;
     if (folder) return compose(folder);
-    if (session) {
+    if (e.type !== "app:compose-current") {
       setReviewRequest((v) => v + 1);
       setStopping(false);
       setError("");
       onReview();
     } else {
       const target = activeTarget();
-      if (target === null) return void toast.error(t("conflict"));
+      if (!target) return void toast.error(t("conflict"));
       compose(undefined, undefined, target);
     }
   });
@@ -334,6 +335,7 @@ export function CollaborationDialog({
     const listener = (event: Event) => show(event);
     window.addEventListener("app:note-collaboration", listener);
     window.addEventListener("app:compose-files", listener);
+    window.addEventListener("app:compose-current", listener);
     const off = window.api.collaboration.onChanged(() => void refresh(true));
     void refresh(false);
     return () => {
@@ -341,6 +343,7 @@ export function CollaborationDialog({
       off();
       window.removeEventListener("app:note-collaboration", listener);
       window.removeEventListener("app:compose-files", listener);
+      window.removeEventListener("app:compose-current", listener);
     };
   }, [root, revision]);
   async function deny(request: AccessRequest) {

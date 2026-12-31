@@ -51,6 +51,8 @@
     "hide": "Hide terminal",
     "rename": "Rename terminal",
     "close": "Close terminal",
+    "hideHint": "Hide terminal and keep commands running",
+    "closeHint": "End and close {{name}}",
     "closeSession": "Close {{name}}",
     "namePlaceholder": "Terminal name"
   },

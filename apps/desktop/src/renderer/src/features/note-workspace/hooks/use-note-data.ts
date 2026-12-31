@@ -4,7 +4,8 @@ import { setFileFilter, useFileFilter } from "@/stores/use-file-filter";
 import { useLocalDay } from "./use-local-day";
 import { useViewStore } from "@/stores/use-view-store";
 import { useNoteStore, useFolderStore, useWorkspaceStore } from "@/stores";
-import { inFolder, parentFolderId } from "@/lib/workspace-paths";
+import { countByFolder } from "../lib/file-labels";
+import { inFolder } from "@/lib/workspace-paths";
 import { useFileSort } from "./use-file-list-preferences";
 import { sortWorkspaceFiles } from "../lib/file-sort";
 
@@ -82,25 +83,15 @@ export function useNoteData() {
   }, [notes, selectedFolderId, inScope, fileSort]);
 
   // 单次遍历建立计数，避免每个文件夹都重新扫描全部笔记（O(F*N)）。
+  const totals = useMemo(() => countByFolder(files, includeChildren), [files, includeChildren]);
   const foldersWithCount = useMemo(() => {
-    const direct = new Map<string, number>();
-    for (const note of notes) {
-      if (note.folderId) direct.set(note.folderId, (direct.get(note.folderId) ?? 0) + 1);
-    }
-    const noteCounts = new Map(direct);
-    if (includeChildren) {
-      for (const [id, count] of direct) {
-        for (let parent = parentFolderId(id); parent; parent = parentFolderId(parent)) {
-          noteCounts.set(parent, (noteCounts.get(parent) ?? 0) + count);
-        }
-      }
-    }
-
+    const matches = notes.length === files.length ? totals : countByFolder(notes, includeChildren);
     return folders.map((folder) => ({
       ...folder,
-      noteCount: noteCounts.get(folder.id) ?? 0
+      noteCount: matches.get(folder.id) ?? 0,
+      unfilteredCount: totals.get(folder.id) ?? 0
     }));
-  }, [folders, notes, includeChildren]);
+  }, [folders, notes, files.length, totals, includeChildren]);
 
   const hiddenCount = useMemo(
     () =>

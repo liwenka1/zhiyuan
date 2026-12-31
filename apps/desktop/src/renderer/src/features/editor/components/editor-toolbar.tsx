@@ -1,9 +1,11 @@
+import { canShareFile } from "@/features/collaboration/scope-plan";
+import { ActionHint } from "@/components/app/action-hint";
 import { useEffect, useState, type Ref } from "react";
 import { workspaceFileKind } from "@shared/workspace-files";
 import { FileToolbar } from "./file-toolbar";
 import {
   Eye,
-  Wand2,
+  WandSparkles,
   TableOfContents as TocIcon,
   Pin,
   PinOff,
@@ -203,36 +205,47 @@ export function EditorToolbar({
     <FileToolbar
       viewActions={viewActions}
       menu={menu}
-      shareNote={!!selectedNote?.filePath && workspaceFileKind(selectedNote.id) === "markdown"}
+      shareNote={
+        !!selectedNote?.filePath && canShareFile(selectedNote.id) && workspaceFileKind(selectedNote.id) === "markdown"
+      }
     >
       {/* 预览按钮 */}
-      <Toggle
-        aria-label={t("toolbar.preview")}
-        size="icon-sm"
-        pressed={editorMode === "preview" && !exportPreview && !isPresentationMode}
-        onPressedChange={handleTogglePreviewMode}
-        disabled={!hasNote || isPresentationMode}
+      <ActionHint
+        shortcut="togglePreviewMode"
+        label={isPreviewMode && !exportPreview ? t("toolbar.backToEdit") : undefined}
       >
-        <Eye className="size-4" />
-      </Toggle>
+        <Toggle
+          aria-label={t("toolbar.preview")}
+          size="icon-sm"
+          pressed={editorMode === "preview" && !exportPreview && !isPresentationMode}
+          onPressedChange={handleTogglePreviewMode}
+          disabled={!hasNote || isPresentationMode}
+        >
+          <Eye className="size-4" />
+        </Toggle>
+      </ActionHint>
 
       {/* 分栏按钮 */}
-      <Toggle
-        aria-label={t("toolbar.split")}
-        size="icon-sm"
-        pressed={editorMode === "split" && !isPresentationMode}
-        onPressedChange={handleToggleSplitMode}
-        disabled={!hasNote || isPresentationMode}
-      >
-        <Columns2 className="size-4" />
-      </Toggle>
+      <ActionHint shortcut="toggleSplitMode" label={isSplitMode ? t("toolbar.backToEdit") : undefined}>
+        <Toggle
+          aria-label={t("toolbar.split")}
+          size="icon-sm"
+          pressed={editorMode === "split" && !isPresentationMode}
+          onPressedChange={handleToggleSplitMode}
+          disabled={!hasNote || isPresentationMode}
+        >
+          <Columns2 className="size-4" />
+        </Toggle>
+      </ActionHint>
 
       {isPreviewMode && hasNote ? (
         <div ref={previewTools} className="flex empty:hidden" />
       ) : (
-        <IconButton aria-label={t("toolbar.format")} onClick={handleFormat} disabled={!hasNote}>
-          <Wand2 className="size-4" />
-        </IconButton>
+        <ActionHint shortcut="formatNote">
+          <IconButton aria-label={t("toolbar.format")} onClick={handleFormat} disabled={!hasNote}>
+            <WandSparkles className="size-4" />
+          </IconButton>
+        </ActionHint>
       )}
 
       {/* 目录按钮 */}
@@ -255,11 +268,13 @@ export function EditorToolbar({
           setTocOpen(nextOpen);
         }}
       >
-        <PopoverTrigger aria-label={t("toolbar.toc")} asChild>
-          <IconButton disabled={!tocAvailable}>
-            <TocIcon className="size-4" />
-          </IconButton>
-        </PopoverTrigger>
+        <ActionHint>
+          <PopoverTrigger aria-label={t("toolbar.toc")} asChild>
+            <IconButton disabled={!tocAvailable}>
+              <TocIcon className="size-4" />
+            </IconButton>
+          </PopoverTrigger>
+        </ActionHint>
         <PopoverContent align="end" className="w-80">
           <div className="space-y-2">
             {/* 头部：标题 + 固定按钮 */}

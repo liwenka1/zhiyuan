@@ -1,12 +1,23 @@
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+  openKeyboardMenu
+} from "@/components/ui/context-menu";
+import { FileLocationItems } from "./file-menu-items";
+import { copyItem } from "./workspace-file-items";
+import { shellIpc } from "@/ipc";
+import { toast } from "sonner";
 import { buildBindingParts } from "./settings/tabs/shortcuts/shortcuts-utils";
 import { WorkspaceFileIcon } from "./workspace-file-icon";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { isAttachment } from "@shared/workspace-files";
-import { inFolder } from "@/lib/workspace-paths";
+import { inFolder, joinWorkspacePath } from "@/lib/workspace-paths";
 import { cn } from "@/lib/utils";
 import { CONTENT_LIMIT, type ContentMatch } from "./content-search";
 import { useContentSearch } from "./use-content-search";
-import { Folder, Search, FolderSearch, History } from "lucide-react";
+import { Folder, FileText, Search, FolderSearch, History } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useFolderStore, useNoteStore, useShortcutsStore, useWorkspaceStore } from "@/stores";
@@ -68,6 +79,10 @@ function WorkspaceSearchInput({
   const shortcutLabel = buildBindingParts(shortcut, /mac/i.test(navigator.userAgent), "toggleNoteSearch").join(" + ");
   const folders = useFolderStore((state) => state.folders);
   const notes = useNoteStore((state) => state.notes);
+  const workspacePath = useWorkspaceStore((state) => state.workspacePath);
+  const [menuTarget, setMenuTarget] = useState<SearchItem>();
+  const menuOpen = useRef(false);
+  const absolute = workspacePath && menuTarget && joinWorkspacePath(workspacePath, menuTarget.id);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -154,6 +169,18 @@ function WorkspaceSearchInput({
       event.stopPropagation();
       return;
     }
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      const focused = event.currentTarget.getAttribute("aria-activedescendant");
+      const target =
+        (focused && document.getElementById(focused)) ||
+        document.querySelector<HTMLElement>("[data-result-id][data-highlighted]");
+      if (target?.hasAttribute("data-result-id")) {
+        event.preventDefault();
+        event.stopPropagation();
+        openKeyboardMenu(target);
+      }
+      return;
+    }
     if (event.key === "Enter" && searching && !groups.length) {
       event.preventDefault();
       event.stopPropagation();
@@ -184,7 +211,7 @@ function WorkspaceSearchInput({
         if (details.reason === "input-change" || details.reason === "input-clear") setQuery(value);
       }}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) close();
+        if (!nextOpen && !menuOpen.current) close();
       }}
     >
       <label
@@ -199,6 +226,11 @@ function WorkspaceSearchInput({
           className="text-foreground placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm text-ellipsis outline-none disabled:opacity-50"
           onFocus={(event) => {
             setShowRecent(true);
+            if (
+              menuOpen.current ||
+              (event.relatedTarget instanceof Element && event.relatedTarget.closest("[role=menu]"))
+            )
+              return;
             previousFocusRef.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
           }}
           onCompositionStart={() => {
@@ -300,70 +332,111 @@ function WorkspaceSearchInput({
                       : t("workspaceSearch.noResults")}
               </Autocomplete.Empty>
             )}
-            <Autocomplete.List
-              key={groups[0]?.id}
-              className={cn("min-h-0 overflow-y-auto overscroll-contain", groups.length > 0 && "p-1.5")}
+            <ContextMenu
+              onOpenChange={(open) => {
+                menuOpen.current = open;
+              }}
             >
-              {(group: SearchGroup) => (
-                <Autocomplete.Group key={group.id} items={group.items}>
-                  <Autocomplete.GroupLabel className="text-muted-foreground px-2.5 pt-2 pb-1 text-xs font-medium">
-                    {t(`workspaceSearch.${group.id}`)}{" "}
-                    <span className="ml-1 tabular-nums">
-                      {group.items.length}
-                      {group.id === "content" && content && content.length > CONTENT_LIMIT && "+"}
-                    </span>
-                  </Autocomplete.GroupLabel>
-                  <Autocomplete.Collection>
-                    {(result: SearchItem) => (
-                      <Autocomplete.Item
-                        key={result.kind === "content" ? `${result.id}:${result.line}` : result.id}
-                        value={result}
-                        data-result-id={result.id}
-                        onClick={() => selectResult(result)}
-                        className="data-highlighted:bg-accent data-highlighted:text-accent-foreground flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none"
-                      >
-                        {result.kind === "folder" ? (
-                          <Folder aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
-                        ) : (
-                          <WorkspaceFileIcon id={result.id} className="mt-0.5" />
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-baseline gap-2">
-                            <span className="max-w-full truncate font-medium">
-                              <Highlight text={result.name} query={term} />
-                            </span>
-                            {result.kind === "content" && result.id.includes("/") && (
-                              <span dir="rtl" className="text-muted-foreground truncate text-left text-xs">
-                                <bdi>{result.id.split("/").slice(0, -1).join(" / ")}</bdi>
-                              </span>
-                            )}
-                            {result.kind === "content" && (
-                              <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums">
-                                {t("workspaceSearch.line", { line: result.line })}
-                              </span>
-                            )}
-                          </span>
-                          {result.kind !== "content" && result.id !== result.name && (
-                            <span dir="rtl" className="text-muted-foreground block truncate text-left text-xs">
-                              <bdi>
-                                <Highlight text={result.id} query={term} />
-                              </bdi>
-                            </span>
-                          )}
-                          {result.kind === "content" && (
-                            <span className="mt-1 block truncate text-[13px]">
-                              {result.before}
-                              <mark className={HIGHLIGHT}>{result.match}</mark>
-                              {result.after}
-                            </span>
-                          )}
+              <ContextMenuTrigger
+                asChild
+                onContextMenuCapture={(event) => {
+                  if (!(event.target instanceof Element && event.target.closest("[data-result-id]")))
+                    event.stopPropagation();
+                }}
+              >
+                <Autocomplete.List
+                  key={groups[0]?.id}
+                  className={cn("min-h-0 overflow-y-auto overscroll-contain", groups.length > 0 && "p-1.5")}
+                >
+                  {(group: SearchGroup) => (
+                    <Autocomplete.Group key={group.id} items={group.items}>
+                      <Autocomplete.GroupLabel className="text-muted-foreground px-2.5 pt-2 pb-1 text-xs font-medium">
+                        {t(`workspaceSearch.${group.id}`)}{" "}
+                        <span className="ml-1 tabular-nums">
+                          {group.items.length}
+                          {group.id === "content" && content && content.length > CONTENT_LIMIT && "+"}
                         </span>
-                      </Autocomplete.Item>
-                    )}
-                  </Autocomplete.Collection>
-                </Autocomplete.Group>
-              )}
-            </Autocomplete.List>
+                      </Autocomplete.GroupLabel>
+                      <Autocomplete.Collection>
+                        {(result: SearchItem) => (
+                          <Autocomplete.Item
+                            key={result.kind === "content" ? `${result.id}:${result.line}` : result.id}
+                            value={result}
+                            data-result-id={result.id}
+                            onContextMenuCapture={() => setMenuTarget(result)}
+                            onClick={() => selectResult(result)}
+                            className="data-highlighted:bg-accent data-highlighted:text-accent-foreground flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none"
+                          >
+                            {result.kind === "folder" ? (
+                              <Folder aria-hidden className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                            ) : (
+                              <WorkspaceFileIcon id={result.id} className="mt-0.5" />
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-baseline gap-2">
+                                <span className="max-w-full truncate font-medium">
+                                  <Highlight text={result.name} query={term} />
+                                </span>
+                                {result.kind === "content" && result.id.includes("/") && (
+                                  <span dir="rtl" className="text-muted-foreground truncate text-left text-xs">
+                                    <bdi>{result.id.split("/").slice(0, -1).join(" / ")}</bdi>
+                                  </span>
+                                )}
+                                {result.kind === "content" && (
+                                  <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums">
+                                    {t("workspaceSearch.line", { line: result.line })}
+                                  </span>
+                                )}
+                              </span>
+                              {result.kind !== "content" && result.id !== result.name && (
+                                <span dir="rtl" className="text-muted-foreground block truncate text-left text-xs">
+                                  <bdi>
+                                    <Highlight text={result.id} query={term} />
+                                  </bdi>
+                                </span>
+                              )}
+                              {result.kind === "content" && (
+                                <span className="mt-1 block truncate text-[13px]">
+                                  {result.before}
+                                  <mark className={HIGHLIGHT}>{result.match}</mark>
+                                  {result.after}
+                                </span>
+                              )}
+                            </span>
+                          </Autocomplete.Item>
+                        )}
+                      </Autocomplete.Collection>
+                    </Autocomplete.Group>
+                  )}
+                </Autocomplete.List>
+              </ContextMenuTrigger>
+              <ContextMenuContent finalFocus={menuTarget && open ? inputRef : false}>
+                {menuTarget && (
+                  <>
+                    <div data-menu-target className="text-muted-foreground max-w-64 px-2 py-1.5 text-xs wrap-anywhere">
+                      {menuTarget.id}
+                    </div>
+                    <ContextMenuItem data-search-open onClick={() => selectResult(menuTarget)}>
+                      {menuTarget.kind === "folder" ? <Folder /> : <FileText />}
+                      {t("editor:itemMenu.open")}
+                    </ContextMenuItem>
+                    <FileLocationItems
+                      file={menuTarget.id}
+                      onShowNoteInExplorer={
+                        absolute
+                          ? () =>
+                              void shellIpc
+                                .showItemInFolder(absolute)
+                                .catch(() => toast.error(t("note:errors.showInExplorerFailed")))
+                          : undefined
+                      }
+                      onCopyNoteRelativePath={(id) => void copyItem(id, true)}
+                      onCopyNoteAbsolutePath={absolute ? () => void copyItem(absolute, true) : undefined}
+                    />
+                  </>
+                )}
+              </ContextMenuContent>
+            </ContextMenu>
             {!history && (
               <div className="border-divider text-muted-foreground flex shrink-0 items-center gap-3 border-t px-4 py-2 text-xs">
                 <span className="mr-auto truncate">

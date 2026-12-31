@@ -45,7 +45,7 @@ vi.mock("@tanstack/react-virtual", () => ({
   })
 }));
 
-it("keeps paths out of the list while distinguishing same-titled files by id and accessible description", async () => {
+it("shows the shortest distinguishing folder for same-titled files and keeps the full accessible description", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -62,7 +62,8 @@ it("keeps paths out of the list while distinguishing same-titled files by id and
     expect(rows).toHaveLength(3);
     expect(container.querySelector("button[title], button [title]")).toBeNull();
     expect(container.textContent).not.toContain("Notes");
-    expect(rows[0].textContent).toBe(rows[1].textContent);
+    expect(rows[0].textContent).toContain("A · ");
+    expect(rows[1].textContent).toContain("B · ");
     expect(rows[0].querySelector("button")?.getAttribute("aria-description")).toBe("Notes/A/index.md");
     expect(rows[1].querySelector("button")?.getAttribute("aria-description")).toBe("Notes/B/index.md");
     expect(rows[2].textContent).toContain("unique");

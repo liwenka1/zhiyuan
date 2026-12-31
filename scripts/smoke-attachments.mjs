@@ -109,15 +109,17 @@ async function exercise(window) {
     if (page === "Markdown" || page === "image") {
       assert.equal(await evaluate(`${toolbar}.querySelectorAll("button").length`), 5, page + " compact toolbar");
     }
-    // Exercise both the portaled image controls and the shared More button past the former hover delay.
-    for (const index of page === "image" ? [3, 4] : [0]) {
-      const button = `${toolbar}.querySelectorAll("button")[${index}]`;
+    // All icon-only tools use the same delayed, non-interactive hint. Text tabs do not need one.
+    for (const index of page === "image" ? [3, 4] : page === "settings" ? [-1] : [0]) {
+      const button = `Array.from(${toolbar}.querySelectorAll("button")).at(${index})`;
       const { x, y } = await center(button);
       await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x - 5, y });
       await web.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
       await delay(550);
       assert.equal(await evaluate(`${button}.matches(":hover")`), true, page + " button hovered");
-      assert.equal(await evaluate('document.querySelectorAll("[role=tooltip]").length'), 0, page + " hover");
+      const hint = 'document.querySelector("[data-action-hint][role=tooltip]")';
+      await wait(page + " hover hint", hint + "?.innerText.includes(" + button + ".ariaLabel)");
+      assert.equal(await evaluate('document.querySelectorAll("[role=tooltip]").length'), 1, page + " one hover hint");
     }
   };
 

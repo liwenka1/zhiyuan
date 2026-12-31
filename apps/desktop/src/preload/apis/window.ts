@@ -13,6 +13,8 @@ export const windowApi = {
    */
   isFullScreen: (): Promise<IpcResultDTO<boolean>> => ipcRenderer.invoke("window:isFullScreen"),
 
+  edit: (action: "copy" | "cut" | "paste"): Promise<IpcResultDTO<void>> => ipcRenderer.invoke("window:edit", action),
+
   cancelClose: (closeAttempt: number): Promise<IpcResultDTO<void>> =>
     ipcRenderer.invoke("window:cancelClose", closeAttempt),
 

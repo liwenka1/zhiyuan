@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { AddKnowledge } from "@/features/knowledge/navigation";
 import { GitMark } from "@/features/git/git-marks";
 import {
@@ -86,7 +87,11 @@ function DroppableFolderRow({
   destinationName?: string;
   trailing: React.ReactNode | null;
 } & React.HTMLAttributes<HTMLDivElement>) {
-  const { t } = useTranslation("sidebar");
+  const { t, i18n } = useTranslation("sidebar");
+  const hiddenTotal = folder?.noteCount === 0 && folder.unfilteredCount;
+  const hint = hiddenTotal
+    ? label + (i18n.language.startsWith("zh") ? " · 符合筛选 0，共 " + hiddenTotal : " · 0 matching of " + hiddenTotal)
+    : undefined;
   const depth = folderId ? folderId.split("/").length - 1 : 0;
   const indent = `min(${depth} * var(--tree-step), 66px)`;
   const {
@@ -150,43 +155,45 @@ function DroppableFolderRow({
           <ChevronRight className={cn("size-3.5 transition-transform", expanded && "rotate-90")} />
         </button>
       )}
-      <ListRow
-        ref={setDragRef}
-        {...listeners}
-        style={{ paddingLeft: `calc(${indent} + var(--tree-toggle))` }}
-        onKeyDown={handleKeyDown}
-        aria-current={isSelected || undefined}
-        data-folder-id={folderId ?? ""}
-        data-selected-folder={isSelected || undefined}
-        data-contains-selection={hiddenSelection ? true : undefined}
-        data-file-drop-hover={isFileDropHover || undefined}
-        aria-label={destinationHint}
-        aria-description={
-          hiddenSelection
-            ? t("containsSelection", { name: hiddenSelection })
-            : folderId?.includes("/")
-              ? folderId
-              : undefined
-        }
-        selected={isSelected}
-        muted={!isSelected}
-        className={cn(
-          "focus-visible:ring-ring data-file-drop-hover:outline-primary focus-visible:ring-1 focus-visible:ring-inset data-file-drop-hover:outline-2 data-file-drop-hover:-outline-offset-2 data-file-drop-hover:outline-solid",
-          "h-9 gap-1.5 pr-2 @max-[160px]/folders:gap-1 @max-[160px]/folders:pr-1",
-          isDragging && "opacity-45",
-          (isOver || isFileDropHover) && "bg-selection ring-ring ring-1 ring-inset"
-        )}
-        labelClassName="@max-[142px]/folders:text-[13px]"
-        leadingClassName={cn(
-          "@max-[142px]/folders:hidden",
-          !destinationHint && (isSelected || hiddenSelection) && "text-primary",
-          !destinationHint && hiddenSelection && !folder?.isRss && "[&>svg]:fill-primary/15"
-        )}
-        leading={destinationHint ? <FolderInput aria-hidden className="h-4 w-4 shrink-0" /> : leading}
-        label={destinationHint ? destinationName : label}
-        trailing={destinationHint ? null : trailing}
-        onClick={onSelectFolder}
-      />
+      <ActionHint label={hint ?? ""}>
+        <ListRow
+          ref={setDragRef}
+          {...listeners}
+          style={{ paddingLeft: `calc(${indent} + var(--tree-toggle))` }}
+          onKeyDown={handleKeyDown}
+          aria-current={isSelected || undefined}
+          data-folder-id={folderId ?? ""}
+          data-selected-folder={isSelected || undefined}
+          data-contains-selection={hiddenSelection ? true : undefined}
+          data-file-drop-hover={isFileDropHover || undefined}
+          aria-label={destinationHint || hint}
+          aria-description={
+            hiddenSelection
+              ? t("containsSelection", { name: hiddenSelection })
+              : folderId?.includes("/")
+                ? folderId
+                : undefined
+          }
+          selected={isSelected}
+          muted={!isSelected}
+          className={cn(
+            "focus-visible:ring-ring data-file-drop-hover:outline-primary focus-visible:ring-1 focus-visible:ring-inset data-file-drop-hover:outline-2 data-file-drop-hover:-outline-offset-2 data-file-drop-hover:outline-solid",
+            "h-9 gap-1.5 pr-2 @max-[160px]/folders:gap-1 @max-[160px]/folders:pr-1",
+            isDragging && "opacity-45",
+            (isOver || isFileDropHover) && "bg-selection ring-ring ring-1 ring-inset"
+          )}
+          labelClassName="@max-[142px]/folders:text-[13px]"
+          leadingClassName={cn(
+            "@max-[142px]/folders:hidden",
+            !destinationHint && (isSelected || hiddenSelection) && "text-primary",
+            !destinationHint && hiddenSelection && !folder?.isRss && "[&>svg]:fill-primary/15"
+          )}
+          leading={destinationHint ? <FolderInput aria-hidden className="h-4 w-4 shrink-0" /> : leading}
+          label={destinationHint ? destinationName : label}
+          trailing={destinationHint ? null : trailing}
+          onClick={onSelectFolder}
+        />
+      </ActionHint>
     </div>
   );
 }
@@ -276,24 +283,28 @@ export function FolderTree({
       )}
     >
       <div className="flex h-12 shrink-0 items-center justify-end gap-2 px-3 pl-11 @max-[120px]/folders:gap-1 @max-[120px]/folders:pr-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 w-7 shrink-0 p-0 @max-[120px]/folders:w-6"
-          aria-label={t("importRss")}
-          onClick={onImportRss}
-        >
-          <Rss className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 w-7 shrink-0 p-0 @max-[120px]/folders:w-6"
-          aria-label={t("newFolder")}
-          onClick={() => onCreateFolder?.()}
-        >
-          <FolderPlus className="h-4 w-4" />
-        </Button>
+        <ActionHint shortcut="importRss">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 shrink-0 p-0 @max-[120px]/folders:w-6"
+            aria-label={t("importRss")}
+            onClick={onImportRss}
+          >
+            <Rss className="h-4 w-4" />
+          </Button>
+        </ActionHint>
+        <ActionHint shortcut="createFolder">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 shrink-0 p-0 @max-[120px]/folders:w-6"
+            aria-label={t("newFolder")}
+            onClick={() => onCreateFolder?.()}
+          >
+            <FolderPlus className="h-4 w-4" />
+          </Button>
+        </ActionHint>
       </div>
 
       {/* 文件夹列表 */}
@@ -374,7 +385,11 @@ export function FolderTree({
                           folder.noteCount !== undefined ? (
                             <span className="text-tertiary-foreground flex items-center gap-1.5 text-xs tabular-nums">
                               <GitMark folder={folder.id} />
-                              {folder.noteCount}
+                              {folder.noteCount === 0 && folder.unfilteredCount ? (
+                                <span data-filtered-count>0/{folder.unfilteredCount}</span>
+                              ) : (
+                                folder.noteCount
+                              )}
                             </span>
                           ) : null
                         }

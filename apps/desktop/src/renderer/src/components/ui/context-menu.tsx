@@ -25,10 +25,17 @@ export function useMenuDismissal() {
   return { actionsRef, onOpenChange };
 }
 
-function ContextMenu({ children }: Pick<ContextMenuPrimitive.Root.Props, "children">) {
+function ContextMenu({ children, onOpenChange }: Pick<ContextMenuPrimitive.Root.Props, "children" | "onOpenChange">) {
   const dismissal = useMenuDismissal();
   return (
-    <ContextMenuPrimitive.Root data-slot="context-menu" {...dismissal}>
+    <ContextMenuPrimitive.Root
+      data-slot="context-menu"
+      actionsRef={dismissal.actionsRef}
+      onOpenChange={(open, details) => {
+        dismissal.onOpenChange(open);
+        onOpenChange?.(open, details);
+      }}
+    >
       {children}
     </ContextMenuPrimitive.Root>
   );
@@ -36,6 +43,18 @@ function ContextMenu({ children }: Pick<ContextMenuPrimitive.Root.Props, "childr
 
 function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
   return <ContextMenuPrimitive.Portal data-slot="context-menu-portal" {...props} />;
+}
+
+export function openKeyboardMenu(target: HTMLElement, box = target.getBoundingClientRect()) {
+  target.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: Math.min(innerWidth - 8, Math.max(8, box.left + 12)),
+      clientY: Math.min(innerHeight - 8, Math.max(8, box.bottom - 4))
+    })
+  );
 }
 
 function ContextMenuTrigger({
@@ -60,17 +79,7 @@ function ContextMenuTrigger({
           if (event.defaultPrevented || !(event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)))
             return;
           event.preventDefault();
-          const target = event.currentTarget;
-          const box = target.getBoundingClientRect();
-          target.dispatchEvent(
-            new MouseEvent("contextmenu", {
-              bubbles: true,
-              cancelable: true,
-              button: 2,
-              clientX: box.left + 12,
-              clientY: box.bottom - 4
-            })
-          );
+          openKeyboardMenu(event.currentTarget);
         }}
         render={children}
         {...props}

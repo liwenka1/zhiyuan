@@ -1,8 +1,9 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { ItemMenu } from "@/components/app/item-menu";
 import { ContextMenuItem } from "@/components/ui/context-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, SquareTerminal, X } from "lucide-react";
+import { Pencil, Plus, SquareTerminal, PanelBottomClose, X } from "lucide-react";
 import { ListRow } from "@/components/app/list-row";
 import { InputDialog } from "@/components/input-dialog";
 import { IconButton } from "@/components/ui/button";
@@ -98,22 +99,38 @@ export function TerminalPanel({ open }: { open: boolean }) {
       <div className="bg-background text-muted-foreground flex items-center gap-2 px-2 py-1 text-xs">
         <SquareTerminal aria-hidden className="size-3.5 shrink-0" />
         <ItemMenu items={sessionItems(activeSession.id)}>
-          <span data-terminal-name className="mr-auto truncate font-sans font-medium">
+          <button
+            type="button"
+            data-terminal-name
+            title={t("terminal.rename")}
+            aria-label={sessionName(activeSession) + " · " + t("terminal.rename")}
+            onClick={() => setRenamingSessionId(activeSession.id)}
+            className="hover:bg-muted hover:text-foreground focus-visible:ring-ring mr-auto min-h-6 min-w-0 truncate rounded px-1 font-sans font-medium outline-none focus-visible:ring-1"
+          >
             {sessionName(activeSession)}
-          </span>
+          </button>
         </ItemMenu>
         <div className="flex shrink-0 items-center gap-1">
-          <IconButton data-terminal-new aria-label={t("terminal.new")} size="icon-compact" onClick={handleAddTerminal}>
-            <Plus className="size-3.5" />
-          </IconButton>
-          <IconButton
-            data-terminal-hide
-            aria-label={t("terminal.hide")}
-            size="icon-compact"
-            onClick={() => setTerminalOpen(false)}
-          >
-            <X className="size-3.5" />
-          </IconButton>
+          <ActionHint>
+            <IconButton
+              data-terminal-new
+              aria-label={t("terminal.new")}
+              size="icon-compact"
+              onClick={handleAddTerminal}
+            >
+              <Plus className="size-3.5" />
+            </IconButton>
+          </ActionHint>
+          <ActionHint shortcut="toggleTerminal" label={t("terminal.hideHint")}>
+            <IconButton
+              data-terminal-hide
+              aria-label={t("terminal.hide")}
+              size="icon-compact"
+              onClick={() => setTerminalOpen(false)}
+            >
+              <PanelBottomClose className="size-3.5" />
+            </IconButton>
+          </ActionHint>
         </div>
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -164,15 +181,17 @@ export function TerminalPanel({ open }: { open: boolean }) {
                           labelClassName="text-xs font-medium"
                         />
                         <div className="pointer-events-none absolute inset-y-0 right-1 z-20 flex items-center opacity-0 group-focus-within/session:pointer-events-auto group-focus-within/session:opacity-100 group-hover/session:pointer-events-auto group-hover/session:opacity-100">
-                          <IconButton
-                            data-terminal-close-shortcut
-                            aria-label={t("terminal.closeSession", { name: sessionName(session) })}
-                            size="icon-xs"
-                            className="hover:text-destructive"
-                            onClick={() => handleRemoveSession(session.id)}
-                          >
-                            <X />
-                          </IconButton>
+                          <ActionHint label={t("terminal.closeHint", { name: sessionName(session) })}>
+                            <IconButton
+                              data-terminal-close-shortcut
+                              aria-label={t("terminal.closeSession", { name: sessionName(session) })}
+                              size="icon-xs"
+                              className="hover:text-destructive"
+                              onClick={() => handleRemoveSession(session.id)}
+                            >
+                              <X />
+                            </IconButton>
+                          </ActionHint>
                         </div>
                       </div>
                     </ItemMenu>

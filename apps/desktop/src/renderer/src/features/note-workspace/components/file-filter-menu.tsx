@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { Menu } from "@base-ui/react/menu";
 import { Files, Funnel } from "lucide-react";
 import { useMemo } from "react";
@@ -121,15 +122,23 @@ export function FileFilterMenu(props: FileFilterMenuProps) {
     .join(" · ");
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger
-        data-file-filter-trigger
-        data-filtered={active || undefined}
-        aria-label={t("filter.label")}
-        aria-description={description || undefined}
-        render={<IconButton className="data-filtered:text-primary" />}
-      >
-        <Funnel />
-      </Menu.Trigger>
+      <ActionHint label={[t("filter.label"), description].filter(Boolean).join(" · ")}>
+        <Menu.Trigger
+          data-file-filter-trigger
+          data-filtered={active || undefined}
+          aria-label={t("filter.label")}
+          aria-description={description || undefined}
+          render={<IconButton className="data-filtered:text-primary relative" />}
+        >
+          <Funnel />
+          {active && (
+            <span
+              aria-hidden="true"
+              className="bg-primary pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full"
+            />
+          )}
+        </Menu.Trigger>
+      </ActionHint>
       <ContextMenuContent
         data-file-filter-menu
         side="bottom"

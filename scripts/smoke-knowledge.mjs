@@ -412,7 +412,7 @@ async function exercise(win) {
         await act(id, "apply", { id: published[i].draft.id, replacement: published[i].replacement });
       assert.notEqual(published[0].draft.file, published[1].draft.file);
       await click("[data-files-toggle]");
-      await js('window.dispatchEvent(new CustomEvent("app:note-collaboration"))');
+      await js('window.dispatchEvent(new Event("app:compose-current"))');
       await has("[data-share-knowledge]");
       assert.equal(await js("document.querySelectorAll('[data-share-knowledge]:checked').length"), 0);
       await click('[data-share-knowledge="main"]:enabled');

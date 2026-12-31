@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { useEffect, useId, useRef } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import { Plug, Github, Info, Keyboard, Share2, SlidersHorizontal, X } from "lucide-react";
@@ -77,9 +78,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
               </Tabs.Tab>
             ))}
           </Tabs.List>
-          <IconButton aria-label={t("settings.close")} onClick={onBack}>
-            <X aria-hidden="true" />
-          </IconButton>
+          <ActionHint>
+            <IconButton aria-label={t("settings.close")} onClick={onBack}>
+              <X aria-hidden="true" />
+            </IconButton>
+          </ActionHint>
         </WorkspaceToolbar>
 
         {tabs.map(({ id, Content }) => (

@@ -515,7 +515,7 @@ async function exercise(win) {
   await stop();
   await assert.rejects(() => call("status"));
   await click("[data-file-more-trigger]");
-  await click("[data-note-collaboration]");
+  await click("[data-compose-current]");
   await has("[data-scope=note]:checked");
   const revoked = await create();
   assert.equal((await client(revoked, "catalog")).count, 1);
@@ -526,7 +526,7 @@ async function exercise(win) {
   assert.equal(readFileSync(note, "utf8"), "用户的新修改");
   other.destroy();
   await click("[data-file-more-trigger]");
-  await click("[data-note-collaboration]");
+  await click("[data-compose-current]");
   await has("[data-connection=available]");
   await click("[data-connect]");
   await has("[data-scope=note]:checked");
@@ -541,7 +541,7 @@ async function exercise(win) {
   const editor = 'document.querySelector("[data-active-note] .cm-content").cmTile.root.view';
   await js("(" + editor + ").dispatch({selection:{anchor:6,head:10}})");
   await click("[data-file-more-trigger]");
-  await click("[data-note-collaboration]");
+  await click("[data-compose-current]");
   await has("[data-scope=selection]:checked");
   await wait(goalInView, "request visible with a selection and all other scopes");
   await has("[data-selection-preview]");
@@ -680,6 +680,14 @@ async function exercise(win) {
   await click("[data-collaboration-toggle]");
   await has("[data-history-detail]");
   await click("[data-files-toggle]");
+  await click("[data-file-more-trigger]");
+  await has("[data-note-collaboration]");
+  await click("[data-compose-current]");
+  await has("[data-scope=note]");
+  await js(
+    'document.querySelector("[data-collaboration-panel]").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))'
+  );
+  await wait(() => js("!document.querySelector('[data-collaboration-panel]')"), "cancel second task");
   await click("[data-file-more-trigger]");
   await click("[data-note-collaboration]");
   await has("[data-result='1']");
@@ -856,7 +864,7 @@ async function exercise(win) {
   await click("[data-files-toggle]");
   await wait(() => js(editor + '.state.doc.toString().includes("暂缓开发")'), "writer position");
   await click("[data-file-more-trigger]");
-  await click("[data-note-collaboration]");
+  await click("[data-compose-current]");
   await click("[data-scope=note]");
   const beforeReload = await create();
   console.log(

@@ -1,6 +1,6 @@
 // Run the production editor against a temporary profile and a virtualized, nested note list.
 import { itemMenus } from "./menu-fixture.mjs";
-import { app } from "electron";
+import { app, clipboard } from "electron";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -21,6 +21,7 @@ mkdirSync(folder, { recursive: true });
 for (let n = 0; n < 80; n++) mkdirSync(path.join(workspace, "资料", String(n)), { recursive: true });
 writeFileSync(start, "# 开始阅读\n\n" + "继续读到这一行。\n".repeat(140));
 writeFileSync(outside, "深处的文字");
+writeFileSync(path.join(workspace, "资料", "记录.csv"), "name,count\nA,23\n");
 writeFileSync(target, content);
 // Newer siblings should put the target outside the initially rendered rows.
 await delay(50);
@@ -40,6 +41,10 @@ async function exercise(win) {
   const menus = itemMenus(web);
   win.setIgnoreMouseEvents(true);
   web.setBackgroundThrottling(false);
+  let copiedPath;
+  clipboard.writeText = (value) => {
+    copiedPath = value;
+  };
   const evaluate = (expression) => web.executeJavaScript(expression);
   const wait = async (expression) => {
     const deadline = Date.now() + 10000;
@@ -93,11 +98,39 @@ async function exercise(win) {
     // Keep physical pointer movements out of the emulated drag while the destination expands.
     win.hide();
     await wait(row("旅行"));
+    await wait(row("资料") + "?.querySelector('[data-filtered-count]')?.textContent==='0/1'");
+    assert.ok(await evaluate(row("资料") + ".getAttribute('aria-label').includes('资料')"));
     const selectedName = 'document.querySelector("[data-note-item] button[aria-current=true]")?.textContent';
     await wait(selectedName + '?.includes("start")');
     await delay(450);
     const editor = 'document.querySelector("[data-active-note] .cm-content").cmTile.root.view';
     await evaluate(`{window.originalEditor=${editor}; window.originalEditor.dispatch({selection:{anchor:2,head:5}});}`);
+    await menus.open("[data-active-note] .cm-content .cm-line");
+    await wait("document.querySelector('[data-editor-action=copy]')");
+    await menus.dismiss();
+    const edits = [];
+    // Exercise native command routing without touching the machine clipboard.
+    const actions = ["copy", "cut", "paste"];
+    const native = Object.fromEntries(actions.map((action) => [action, web[action]]));
+    for (const action of actions) web[action] = () => edits.push(action);
+    try {
+      for (const action of actions) {
+        await menus.open("[data-active-note] .cm-content", true);
+        await menus.choose("[data-editor-action=" + action + "]");
+        assert.equal(await evaluate("window.originalEditor.hasFocus"), true);
+      }
+      assert.deepEqual(edits, actions);
+      await menus.open("[data-active-note] .cm-content", true);
+      await evaluate("window.originalEditor.dispatch({selection:{anchor:8,head:11}})");
+      await menus.choose("[data-editor-action=cut]");
+      assert.deepEqual(edits, actions, "a changed selection invalidates the original menu");
+    } finally {
+      Object.assign(web, native);
+    }
+    await menus.open("[data-active-note] .cm-content", true);
+    await menus.choose("[data-editor-action=selectAll]");
+    await wait("window.originalEditor.state.selection.main.to===window.originalEditor.state.doc.length");
+    await evaluate("window.originalEditor.dispatch({selection:{anchor:2,head:5}})");
     const scroller = "window.readingPane";
     await evaluate(`{
       let pane=window.originalEditor.scrollDOM;
@@ -162,6 +195,10 @@ async function exercise(win) {
     };
     const background = (element) => evaluate(`getComputedStyle(${element}).backgroundColor`);
     const folderRow = row("旅行") + ".parentElement";
+    await hover('document.querySelector("[data-settings-toggle]")');
+    await wait("document.querySelector('[data-action-hint] kbd')?.textContent.length");
+    await hover('document.querySelector("[data-collaboration-toggle]")');
+    await wait("document.querySelector('[data-action-hint]')?.textContent.includes('协作')");
     await hover(row("旅行"));
     const highlight = await background(folderRow);
     const clear = await background(arrow("旅行"));
@@ -247,6 +284,16 @@ async function exercise(win) {
     assert.equal(await evaluate(options + ".length"), 0);
     await web.insertText("深处的文字");
     await wait(options + ".length === 2");
+    await menus.open('[data-result-id="旅行集.md"]');
+    await menus.choose("[data-menu-copy-path]");
+    await wait("document.activeElement===" + input);
+    assert.equal(copiedPath, "旅行集.md");
+    assert.equal(await evaluate(input + ".value"), "深处的文字");
+    assert.equal(await evaluate(options + ".length"), 2);
+    await menus.open("input[role=combobox]", true);
+    await menus.dismiss();
+    await wait("document.activeElement===" + input);
+    assert.equal(await evaluate(input + ".value"), "深处的文字");
     await click('Array.from(document.querySelectorAll("button")).find(button => button.textContent === "当前目录")');
     await wait(options + ".length === 1 && " + options + '[0].dataset.resultId === "旅行/京都/散步/末尾.md"');
     assert.match(await evaluate(options + "[0].textContent"), /第 161 行/);

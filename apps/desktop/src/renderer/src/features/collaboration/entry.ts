@@ -6,6 +6,10 @@ export function openReview(folder?: string) {
   window.dispatchEvent(new CustomEvent("app:note-collaboration", { detail: folder }));
 }
 
+export function openCurrentCollaboration() {
+  window.dispatchEvent(new Event("app:compose-current"));
+}
+
 export interface FileTarget {
   ids: string[];
   selection?: ShareNotes["selection"];

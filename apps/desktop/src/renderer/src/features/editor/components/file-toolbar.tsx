@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Workflow, MessageSquarePlus, Ellipsis, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ActionHint } from "@/components/app/action-hint";
 import { WorkspaceToolbar } from "@/components/app/workspace-toolbar";
 import { IconButton } from "@/components/ui/button";
 import {
@@ -10,7 +11,7 @@ import {
   ContextMenuContent,
   ContextMenuSeparator
 } from "@/components/ui/context-menu";
-import { openReview, useReviewIndicator } from "@/features/collaboration/entry";
+import { openCurrentCollaboration, openReview, useReviewIndicator } from "@/features/collaboration/entry";
 import { useViewStore } from "@/stores";
 
 interface FileToolbarProps {
@@ -38,9 +39,11 @@ export function FileToolbar({ children, viewActions, menu, shareNote = false }: 
     <WorkspaceToolbar>
       {children}
       <Menu.Root open={moreOpen} onOpenChange={setMoreOpen} modal={false}>
-        <Menu.Trigger data-file-more-trigger aria-label={t("toolbar.more")} render={<IconButton />}>
-          <Ellipsis />
-        </Menu.Trigger>
+        <ActionHint>
+          <Menu.Trigger data-file-more-trigger aria-label={t("toolbar.more")} render={<IconButton />}>
+            <Ellipsis />
+          </Menu.Trigger>
+        </ActionHint>
         <ContextMenuContent
           data-file-more-menu
           side="bottom"
@@ -54,10 +57,16 @@ export function FileToolbar({ children, viewActions, menu, shareNote = false }: 
             <Terminal />
             {t("toolbar.terminal")}
           </ContextMenuCheckboxItem>
-          {(shareNote || active) && (
+          {shareNote && (
+            <ContextMenuItem data-compose-current disabled={presenting} onClick={openCurrentCollaboration}>
+              <MessageSquarePlus />
+              {t("collaboration.title")}…
+            </ContextMenuItem>
+          )}
+          {active && (
             <ContextMenuItem data-note-collaboration disabled={presenting} onClick={() => openReview()}>
-              {active ? <Workflow className="text-primary" /> : <MessageSquarePlus />}
-              {t(active ? "collaboration.review" : "collaboration.title")}
+              <Workflow className="text-primary" />
+              {t("collaboration.review")}
               {pending > 0 && <span className="text-primary ml-auto text-xs tabular-nums">{pending}</span>}
             </ContextMenuItem>
           )}

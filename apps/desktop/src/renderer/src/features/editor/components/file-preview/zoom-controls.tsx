@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Check, Maximize, Minus, Plus } from "lucide-react";
 import { Menu } from "@base-ui/react/menu";
@@ -26,14 +27,16 @@ export function ZoomControls({ value, fitWidth, disabled, min, max, change, step
   const collapse = fitWidth ? "@max-[610px]/filebar:hidden" : "";
   return (
     <>
-      <IconButton
-        className={collapse}
-        disabled={disabled || min}
-        aria-label={t("fileView.smaller")}
-        onClick={() => step(-1)}
-      >
-        <Minus />
-      </IconButton>
+      <ActionHint>
+        <IconButton
+          className={collapse}
+          disabled={disabled || min}
+          aria-label={t("fileView.smaller")}
+          onClick={() => step(-1)}
+        >
+          <Minus />
+        </IconButton>
+      </ActionHint>
       <Menu.Root modal={false}>
         <Menu.Trigger
           data-preview-zoom
@@ -66,17 +69,21 @@ export function ZoomControls({ value, fitWidth, disabled, min, max, change, step
           ))}
         </ContextMenuContent>
       </Menu.Root>
-      <IconButton
-        className={collapse}
-        disabled={disabled || max}
-        aria-label={t("fileView.larger")}
-        onClick={() => step(1)}
-      >
-        <Plus />
-      </IconButton>
-      <IconButton className={collapse} disabled={disabled} aria-label={fit} onClick={() => change(null)}>
-        <Maximize />
-      </IconButton>
+      <ActionHint>
+        <IconButton
+          className={collapse}
+          disabled={disabled || max}
+          aria-label={t("fileView.larger")}
+          onClick={() => step(1)}
+        >
+          <Plus />
+        </IconButton>
+      </ActionHint>
+      <ActionHint>
+        <IconButton className={collapse} disabled={disabled} aria-label={fit} onClick={() => change(null)}>
+          <Maximize />
+        </IconButton>
+      </ActionHint>
     </>
   );
 }

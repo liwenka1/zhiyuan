@@ -1,3 +1,4 @@
+import { EditorMenu } from "./editor-menu";
 import { useEditorPosition, usePosition } from "./file-preview/reading-position";
 import { useLayoutEffect, useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -199,31 +200,33 @@ export function SourceEditor({ file, content, tools, symbolSlot, onChange }: Pro
       {opening && !switchingFile && <FileLoading />}
       <div className={mode === "preview" ? "hidden" : "h-full"} inert={opening}>
         <SearchPanel search={search} />
-        <CodeMirror
-          className="h-full"
-          height="100%"
-          theme={editorTheme}
-          value={value}
-          readOnly={preview || loading || blocked}
-          editable={!preview}
-          extensions={extensions}
-          onCreateEditor={(editor) => {
-            setView(editor);
-            setSymbol(sourceSymbol(editor.state));
-          }}
-          onUpdate={updateSymbol}
-          basicSetup={{ searchKeymap: false, foldGutter: false }}
-          onChange={(next) => {
-            if (
-              preview ||
-              isEditingBlocked() ||
-              useWorkspaceStore.getState().isLoading ||
-              useNoteStore.getState().selectedNoteId !== file.id
-            )
-              return;
-            onChange?.(newline === "\n" ? next : next.replaceAll("\n", newline));
-          }}
-        />
+        <EditorMenu view={view} file={file.id}>
+          <CodeMirror
+            className="h-full"
+            height="100%"
+            theme={editorTheme}
+            value={value}
+            readOnly={preview || loading || blocked}
+            editable={!preview}
+            extensions={extensions}
+            onCreateEditor={(editor) => {
+              setView(editor);
+              setSymbol(sourceSymbol(editor.state));
+            }}
+            onUpdate={updateSymbol}
+            basicSetup={{ searchKeymap: false, foldGutter: false }}
+            onChange={(next) => {
+              if (
+                preview ||
+                isEditingBlocked() ||
+                useWorkspaceStore.getState().isLoading ||
+                useNoteStore.getState().selectedNoteId !== file.id
+              )
+                return;
+              onChange?.(newline === "\n" ? next : next.replaceAll("\n", newline));
+            }}
+          />
+        </EditorMenu>
       </div>
     </div>
   );

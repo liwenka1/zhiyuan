@@ -8,6 +8,13 @@ import { windowManager } from "../window-manager";
  * 注册窗口相关的 IPC 处理器
  */
 export function registerWindowHandlers(): void {
+  // Use the native edit command on the requesting window. Do not expose a clipboard reader.
+  handleAppIpc("window:edit", (event, action: string): IpcResultDTO<void> => {
+    if (action !== "cut" && action !== "copy" && action !== "paste")
+      return ipcErr("无效的编辑操作", "INVALID_EDIT_ACTION");
+    event.sender[action]();
+    return ipcOk(undefined);
+  });
   handleAppIpc("window:cancelClose", (event, closeAttempt: number): IpcResultDTO<void> => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || !Number.isSafeInteger(closeAttempt) || closeAttempt < 1)

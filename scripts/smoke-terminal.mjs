@@ -111,6 +111,9 @@ async function test(win) {
   await run(windows ? "echo dir=%CD%" : "printf 'dir=%s\\n' \"$PWD\"");
   await wait("window.ptyOutput.includes(" + JSON.stringify("dir=" + workspace) + ")");
   await js("window.firstShell=document.activeElement");
+  assert.equal(await js(q("[data-terminal-name]") + ".tabIndex"), 0);
+  await menus.open("[data-terminal-name]", true);
+  await menus.dismiss();
   await menus.open("[data-terminal-name]");
   assert.ok(await js("!!" + q("[data-terminal-rename]") + " && !" + q("[data-terminal-close]")));
   await menus.dismiss();

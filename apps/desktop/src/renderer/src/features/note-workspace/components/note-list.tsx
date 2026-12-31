@@ -1,10 +1,11 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { AddKnowledge } from "@/features/knowledge/navigation";
 import { useViewStore } from "@/stores/use-view-store";
 import { isAttachment } from "@shared/workspace-files";
 import { WorkspaceFileIcon } from "@/components/app/workspace-file-icon";
 import { GitMark, useGitMarks } from "@/features/git/git-marks";
-import { FunnelX, Inbox, SquarePen, Pin, Trash2, Copy, Volume2, Link, HardDrive, ListTree } from "lucide-react";
+import { FunnelX, Inbox, SquarePen, Pin, Trash2, Copy, Volume2, FilePlus2, HardDrive, ListTree } from "lucide-react";
 import { motion } from "motion/react";
 import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -34,6 +35,7 @@ import { workspaceIpc } from "@/ipc";
 import { toast } from "sonner";
 import { useFileListLayout } from "../hooks/use-file-list-preferences";
 import { useLocalDay } from "../hooks/use-local-day";
+import { distinguishingPaths } from "../lib/file-labels";
 import { createFileDateFormatter } from "../lib/file-date";
 import { defaultFileSort, type FileSort } from "../lib/file-sort";
 import { FileSortMenu } from "./file-sort-menu";
@@ -214,6 +216,7 @@ export function NoteList({
 
   const parentRef = useRef<HTMLDivElement>(null);
   const selectedSet = useMemo(() => new Set(selectedNoteIds), [selectedNoteIds]);
+  const paths = useMemo(() => distinguishingPaths(notes), [notes]);
   const notesById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
 
   const handleSelectRange = useCallback(
@@ -433,24 +436,28 @@ export function NoteList({
           <FileSortMenu sort={fileSort} onChange={onFileSortChange} layout={layout} onLayoutChange={setLayout} />
         )}
         {filter && <FileFilterMenu {...filter} />}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 w-7 shrink-0 p-0"
-          aria-label={t("createFromUrl")}
-          onClick={onCreateFromUrl}
-        >
-          <Link className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 w-7 shrink-0 p-0"
-          aria-label={t("newNote")}
-          onClick={onCreateNote}
-        >
-          <SquarePen className="h-4 w-4" />
-        </Button>
+        <ActionHint shortcut="createNoteFromUrl">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 shrink-0 p-0"
+            aria-label={t("createFromUrl")}
+            onClick={onCreateFromUrl}
+          >
+            <FilePlus2 className="h-4 w-4" />
+          </Button>
+        </ActionHint>
+        <ActionHint shortcut="createNote">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 shrink-0 p-0"
+            aria-label={t("newNote")}
+            onClick={onCreateNote}
+          >
+            <SquarePen className="h-4 w-4" />
+          </Button>
+        </ActionHint>
       </div>
 
       {/* 笔记列表 */}
@@ -504,6 +511,7 @@ export function NoteList({
                 const pin = note.isPinned && (
                   <Pin className={cn("size-3", isSelected ? "text-highlight" : "text-highlight/70")} />
                 );
+                const parent = paths.get(note.id);
                 const time = note[timeField];
                 const displayTime = time && formatDate?.(time);
                 const hasAttachments = contextSelectedIds.some(isAttachment);
@@ -518,84 +526,108 @@ export function NoteList({
                         virtualRowStart={virtualRow.start}
                         onDraggingChange={handleNoteDraggingChange}
                       >
-                        <ListRow
-                          layoutId="note-hover-bg"
-                          aria-current={selectedNoteId === note.id || undefined}
-                          data-temporary-file={temporary || undefined}
-                          aria-description={
-                            temporary
-                              ? note.id + " · " + t("filter.temporary")
-                              : note.id.includes("/")
-                                ? note.id
-                                : undefined
-                          }
-                          hovered={isHovered}
-                          selected={isSelected}
-                          muted={!isSelected}
-                          align={compact ? "center" : "start"}
-                          style={{ height: rowHeight }}
-                          onMouseEnter={() => setHoveredId(note.id)}
-                          onMouseLeave={() => setHoveredId(null)}
-                          onPointerDown={(event) => handleNotePointerDown(note, event)}
-                          onClick={(event) => handleNoteClick(note, event)}
-                          leadingClassName={compact ? "w-4" : "mt-px w-4 flex-col gap-2"}
-                          leading={
-                            <>
-                              {playingNoteIds.includes(note.id) ? (
-                                <Volume2 className="text-primary size-4 p-px" />
-                              ) : (
-                                <WorkspaceFileIcon id={note.id} />
-                              )}
-                              {!compact && pin}
-                            </>
-                          }
-                          trailing={
-                            temporary || git.files.has(note.id) ? (
-                              <span className="flex items-center gap-1.5">
-                                {compact && pin}
-                                {temporary && (
-                                  <Tooltip.Root>
-                                    <Tooltip.Trigger
-                                      delay={300}
-                                      render={<span className="inline-flex cursor-help" data-temporary-marker />}
-                                    >
-                                      <FunnelX aria-hidden className="text-muted-foreground size-3.5" />
-                                    </Tooltip.Trigger>
-                                    <Tooltip.Portal>
-                                      <Tooltip.Positioner sideOffset={6} className="z-50">
-                                        <Tooltip.Popup
-                                          role="tooltip"
-                                          className="bg-popover text-popover-foreground ring-foreground/10 max-w-64 rounded-md px-3 py-2 text-xs leading-relaxed shadow-md ring-1"
-                                        >
-                                          {t("filter.temporary")}
-                                        </Tooltip.Popup>
-                                      </Tooltip.Positioner>
-                                    </Tooltip.Portal>
-                                  </Tooltip.Root>
+                        <ActionHint label={parent ? note.id : undefined}>
+                          <ListRow
+                            layoutId="note-hover-bg"
+                            aria-current={selectedNoteId === note.id || undefined}
+                            data-temporary-file={temporary || undefined}
+                            aria-description={
+                              temporary
+                                ? note.id + " · " + t("filter.temporary")
+                                : note.id.includes("/")
+                                  ? note.id
+                                  : undefined
+                            }
+                            hovered={isHovered}
+                            selected={isSelected}
+                            muted={!isSelected}
+                            align={compact ? "center" : "start"}
+                            style={{ height: rowHeight }}
+                            onMouseEnter={() => setHoveredId(note.id)}
+                            onMouseLeave={() => setHoveredId(null)}
+                            onPointerDown={(event) => handleNotePointerDown(note, event)}
+                            onClick={(event) => handleNoteClick(note, event)}
+                            leadingClassName={compact ? "w-4" : "mt-px w-4 flex-col gap-2"}
+                            leading={
+                              <>
+                                {playingNoteIds.includes(note.id) ? (
+                                  <Volume2 className="text-primary size-4 p-px" />
+                                ) : (
+                                  <WorkspaceFileIcon id={note.id} />
                                 )}
-                                {git.files.has(note.id) && <GitMark file={note.id} />}
-                              </span>
-                            ) : (
-                              compact && pin
-                            )
-                          }
-                          label={note.title}
-                          labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
-                          descriptionClassName={cn(
-                            "mt-1.5 text-xs leading-tight whitespace-nowrap",
-                            isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
-                          )}
-                          description={
-                            displayTime && (
-                              <time dateTime={time} aria-description={t(`sort.${timeField}`)}>
-                                {displayTime}
-                              </time>
-                            )
-                          }
-                        />
+                                {!compact && pin}
+                              </>
+                            }
+                            trailing={
+                              temporary || git.files.has(note.id) ? (
+                                <span className="flex items-center gap-1.5">
+                                  {compact && pin}
+                                  {temporary && (
+                                    <Tooltip.Root>
+                                      <Tooltip.Trigger
+                                        delay={300}
+                                        render={<span className="inline-flex cursor-help" data-temporary-marker />}
+                                      >
+                                        <FunnelX aria-hidden className="text-muted-foreground size-3.5" />
+                                      </Tooltip.Trigger>
+                                      <Tooltip.Portal>
+                                        <Tooltip.Positioner sideOffset={6} className="z-50">
+                                          <Tooltip.Popup
+                                            role="tooltip"
+                                            className="bg-popover text-popover-foreground ring-foreground/10 max-w-64 rounded-md px-3 py-2 text-xs leading-relaxed shadow-md ring-1"
+                                          >
+                                            {t("filter.temporary")}
+                                          </Tooltip.Popup>
+                                        </Tooltip.Positioner>
+                                      </Tooltip.Portal>
+                                    </Tooltip.Root>
+                                  )}
+                                  {git.files.has(note.id) && <GitMark file={note.id} />}
+                                </span>
+                              ) : (
+                                compact && pin
+                              )
+                            }
+                            label={note.title}
+                            labelClassName={cn(isSelected ? "text-foreground" : "text-muted-foreground")}
+                            descriptionClassName={cn(
+                              "mt-1.5 flex items-center gap-1 overflow-hidden text-xs leading-tight whitespace-nowrap",
+                              isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
+                            )}
+                            description={
+                              !compact && (parent || displayTime) ? (
+                                <>
+                                  {parent && (
+                                    <span className="truncate" data-distinct-path>
+                                      {parent}
+                                    </span>
+                                  )}
+                                  {displayTime && (
+                                    <time
+                                      className="shrink-0"
+                                      dateTime={time}
+                                      aria-description={t(`sort.${timeField}`)}
+                                    >
+                                      {parent ? " · " : ""}
+                                      {displayTime}
+                                    </time>
+                                  )}
+                                </>
+                              ) : null
+                            }
+                          />
+                        </ActionHint>
                       </DraggableNoteRow>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
+                      {parent && !isMultiContext && (
+                        <div
+                          className="text-muted-foreground max-w-64 px-2 py-1.5 text-xs wrap-anywhere"
+                          data-menu-target
+                        >
+                          {note.id}
+                        </div>
+                      )}
                       <AddKnowledge files={contextSelectedIds} />
                       {isMultiContext ? (
                         <>

@@ -175,6 +175,11 @@ async function exercise(win) {
   await has("[data-active-note] .cm-content");
   if (!live) {
     win.setSize(1000, 620);
+    async function shot(name) {
+      if (!process.env.ZHIYUAN_SHOTS) return;
+      await delay(200);
+      writeFileSync(path.join(process.env.ZHIYUAN_SHOTS, name + ".png"), (await web.capturePage()).toPNG());
+    }
     const cancel = async () => {
       await js(
         'document.querySelector("[data-collaboration-panel]").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))'
@@ -257,12 +262,15 @@ async function exercise(win) {
     await has("[data-share-targets] button");
     await click("[data-share-targets] button");
     assert.deepEqual((await selected()).sort(), ["memo.docx", "sample.pdf"]);
+    assert.equal(await js("document.querySelector('[data-share-targets]').innerText.includes('unshared.png')"), false);
+    await shot("mixed-files");
     await cancel();
     await click("[data-menu-test=alpha]");
     await has("[data-active-note] .cm-content");
     const cm = query("[data-active-note] .cm-content") + ".cmTile.root.view";
     await js(cm + ".dispatch({selection:{anchor:0,head:220}})");
     await menus.open("[data-active-note] .cm-content", true);
+    await shot("editor-actions");
     await menus.choose("[data-collaborate-selection]");
     await has("[data-scope=selection]:checked");
     await click("[data-selection-preview] summary");

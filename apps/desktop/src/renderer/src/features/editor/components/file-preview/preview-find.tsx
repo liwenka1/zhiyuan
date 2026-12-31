@@ -1,3 +1,4 @@
+import { ActionHint } from "@/components/app/action-hint";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
@@ -107,14 +108,16 @@ export function PreviewFind<T>({ tools, frame, focus, scan, select }: FindProps<
       <span ref={marker} hidden />
       {tools &&
         createPortal(
-          <IconButton
-            data-preview-find-trigger
-            aria-label={t("fileView.find")}
-            aria-expanded={open}
-            onClick={open ? close : reveal}
-          >
-            <Search />
-          </IconButton>,
+          <ActionHint>
+            <IconButton
+              data-preview-find-trigger
+              aria-label={t("fileView.find")}
+              aria-expanded={open}
+              onClick={open ? close : reveal}
+            >
+              <Search />
+            </IconButton>
+          </ActionHint>,
           tools
         )}
       {open && (
@@ -159,15 +162,21 @@ export function PreviewFind<T>({ tools, frame, focus, scan, select }: FindProps<
                   : (ready ? index + 1 + " / " + result.hits.length : t("fileView.none")) +
                     (result.partial ? " · " + t("fileView.partial") : ""))}
           </span>
-          <IconButton disabled={!ready} aria-label={editor("search.previous")} onClick={() => step(-1)}>
-            <ChevronUp />
-          </IconButton>
-          <IconButton disabled={!ready} aria-label={editor("search.next")} onClick={() => step(1)}>
-            <ChevronDown />
-          </IconButton>
-          <IconButton aria-label={editor("search.close")} onClick={close}>
-            <X />
-          </IconButton>
+          <ActionHint>
+            <IconButton disabled={!ready} aria-label={editor("search.previous")} onClick={() => step(-1)}>
+              <ChevronUp />
+            </IconButton>
+          </ActionHint>
+          <ActionHint>
+            <IconButton disabled={!ready} aria-label={editor("search.next")} onClick={() => step(1)}>
+              <ChevronDown />
+            </IconButton>
+          </ActionHint>
+          <ActionHint>
+            <IconButton aria-label={editor("search.close")} onClick={close}>
+              <X />
+            </IconButton>
+          </ActionHint>
         </div>
       )}
     </>

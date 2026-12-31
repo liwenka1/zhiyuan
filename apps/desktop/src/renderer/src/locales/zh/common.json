@@ -51,6 +51,8 @@
     "hide": "收起终端",
     "rename": "重命名终端",
     "close": "关闭终端",
+    "hideHint": "收起终端，保留运行中的命令",
+    "closeHint": "结束并关闭{{name}}",
     "closeSession": "关闭{{name}}",
     "namePlaceholder": "终端名称"
   },

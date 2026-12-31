@@ -6,6 +6,7 @@ import type { WorkspaceFolderInfo } from "@shared";
 export interface Folder extends Pick<WorkspaceFolderInfo, "id" | "name" | "isRss"> {
   path?: string; // 文件夹路径
   noteCount?: number;
+  unfilteredCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
