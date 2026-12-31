@@ -47,6 +47,13 @@ describe("permission preview", () => {
     expect(src.options[0]).toMatchObject({ scope: "project", ids: ["a.ts", "a.md"] });
     expect(src.documents).toEqual(["a.csv"]);
   });
+  it("reports incompatible files without granting them or falling back to all files", () => {
+    const result = plan("photo.png", "a.md", "wiki/Topic.md", "a.docx")!;
+    expect(result.skipped).toEqual(["photo.png", "wiki/Topic.md"]);
+    expect(result.options[0].ids).toEqual(["a.md"]);
+    expect(result.documents).toEqual(["a.docx"]);
+    expect(plan("a.md", "missing.png")).toBeUndefined();
+  });
   it("doesn't expand stale or unsupported targets", () => {
     for (const ids of [[], ["wiki/Topic.md"], ["B/a.md", "missing.md"], ["photo.png"]])
       expect(plan(...ids)).toBeUndefined();

@@ -30,7 +30,10 @@ seedConnection(root);
 mkdirSync(workspace);
 const tokens = { alpha: randomBytes(6).toString("hex"), beta: randomBytes(6).toString("hex") };
 for (const [name, marker] of Object.entries(tokens))
-  writeFileSync(path.join(workspace, name + ".md"), "# " + name + "\n\n" + marker + "\n");
+  writeFileSync(
+    path.join(workspace, name + ".md"),
+    "# " + name + "\n\n" + marker + "\n" + (!live && name === "alpha" ? "正文".repeat(160) : "")
+  );
 writeFileSync(path.join(workspace, "private.md"), "private sample");
 const fixture = (file, data) => writeFileSync(path.join(workspace, file), data);
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
@@ -44,6 +47,14 @@ pdf.addPage().drawText(docMarker);
 pdf.addPage();
 pdf.addPage().drawText("Third Page");
 fixture("sample.pdf", await pdf.save());
+if (!live)
+  fixture(
+    "unshared.png",
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+XwM/UQAAAABJRU5ErkJggg==",
+      "base64"
+    )
+  );
 const { parseOffice } = await import(require.resolve("officeparser/slim"));
 const text = Buffer.from("{\\rtf1\\ansi Written Example " + wordMarker + "\\par Next text}");
 fixture("memo.rtf", text);
@@ -196,15 +207,37 @@ async function exercise(win) {
     await has("[data-scope=materials]:checked");
     assert.deepEqual(await selected(), []);
     await has("[data-start-task]:disabled");
+    await has("[data-add-recent-file]");
+    await click("[data-add-recent-file]");
+    assert.deepEqual(await selected(), ["sample.pdf"]);
     await cancel();
     await click("[data-files-toggle]");
     await mark("memo.docx", "docx");
     await mark("sample.pdf", "pdf");
     await mark("alpha", "alpha");
+    await mark("unshared.png", "image");
+    await menus.open("[data-menu-test=alpha]");
+    await menus.choose("[data-menu-copy-path]");
+    assert.ok(copied);
+    copied = false;
+    await has("[data-sonner-toast][data-type=success]");
     await menus.open("[data-menu-test=docx]");
     await menus.choose("[data-collaborate-files]");
     await has("[data-scope=materials]:checked");
     assert.deepEqual(await selected(), ["memo.docx"]);
+    await wait(
+      () => js("!document.querySelector('[data-sonner-toast][data-type=success]:not([data-removed=true])')"),
+      "dismiss passive toast"
+    );
+    await wait(
+      () =>
+        js(
+          "((e)=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})(" +
+            query("[data-start-task]") +
+            ")"
+        ),
+      "unobstructed grant after copying a path"
+    );
     await has("[data-menu-test=pdf][aria-current=true]");
     await click("[data-scope=workspace]");
     assert.deepEqual(await selected(), []);
@@ -214,15 +247,40 @@ async function exercise(win) {
     await has("[data-scope=note]:checked");
     assert.equal(await js(query("[data-share-targets]") + ".textContent"), "alpha.md");
     await cancel();
+    await js(query("[data-menu-test=image]") + ".dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))");
     await js(query("[data-menu-test=docx]") + ".dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))");
     await menus.open("[data-menu-test=docx]");
     await menus.choose("[data-collaborate-files]");
+    await has("[data-skipped-files]");
+    await click("[data-skipped-files] summary");
+    assert.equal(await js(query("[data-skipped-files] li") + ".textContent"), "unshared.png");
     await has("[data-share-targets] button");
     await click("[data-share-targets] button");
     assert.deepEqual((await selected()).sort(), ["memo.docx", "sample.pdf"]);
     await cancel();
     await click("[data-menu-test=alpha]");
     await has("[data-active-note] .cm-content");
+    const cm = query("[data-active-note] .cm-content") + ".cmTile.root.view";
+    await js(cm + ".dispatch({selection:{anchor:0,head:220}})");
+    await menus.open("[data-active-note] .cm-content", true);
+    await menus.choose("[data-collaborate-selection]");
+    await has("[data-scope=selection]:checked");
+    await click("[data-selection-preview] summary");
+    assert.equal(await js(query("[data-selection-preview] p") + ".textContent.length"), 220);
+    const fits = "((e)=>e.scrollWidth<=e.clientWidth)(" + query("[data-collaboration-options]") + ")";
+    assert.equal(await js(fits), true, "no horizontal scrolling for Chinese selection");
+    await click("[data-selection-preview] summary");
+    await wait(
+      () =>
+        js(
+          "((e)=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})(" +
+            query("[data-start-task]") +
+            ")"
+        ),
+      "unobstructed grant"
+    );
+    await cancel();
+    await js(cm + ".dispatch({selection:{anchor:0}})");
     assert.deepEqual(await sessions(), []);
     console.log("Verified global scope, explicit attachment, other file and scope changes without issuing a grant.");
   }

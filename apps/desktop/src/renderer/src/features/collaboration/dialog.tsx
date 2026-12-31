@@ -18,7 +18,7 @@ import type {
 } from "@shared/collaboration";
 import { maxDocuments, maxSessions } from "@shared/collaboration";
 import { sample } from "./sample";
-import { planScope } from "./scope-plan";
+import { canShareFile, planScope } from "./scope-plan";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useNoteStore, useWorkspaceStore, flushAllDebouncedSaves } from "@/stores";
@@ -129,6 +129,8 @@ export function CollaborationDialog({
   type Drafts = Record<number, { text: string; batch: string }>;
   const [edits, setEdits] = useState<Record<string, Drafts>>({});
   const [choices, setChoices] = useState<ShareNotes[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [recentFile, setRecentFile] = useState<string>();
   const [subset, setSubset] = useState<NoteScope>();
   const [scope, setScope] = useState<NoteScope>("note");
   const [saveConversation, setSaveConversation] = useState(false);
@@ -227,6 +229,9 @@ export function CollaborationDialog({
         return void toast.error(t("conflict"));
     }
     const { options, available, documents, code, subset } = plan;
+    const recent = !folder && !target && !request ? useNoteStore.getState().getSelectedNote() : null;
+    setRecentFile(recent?.filePath && canShareFile(recent.id) ? recent.id : undefined);
+    setSkipped(plan.skipped);
     const seq = ++composeSequence.current;
     setSubset(code ? "project" : subset ? "workspace" : undefined);
     setShareKnowledge([]);
@@ -598,6 +603,39 @@ export function CollaborationDialog({
               {approval?.identified && (
                 <MemoryAccess key={approval.id} root={root} request={approval} value={memory} change={chooseMemory} />
               )}
+              {skipped.length > 0 && (
+                <details data-skipped-files className="text-muted-foreground text-xs">
+                  <summary className="cursor-pointer">
+                    {l("本次已排除不支持的文件", "Unsupported files excluded")} · {skipped.length}
+                  </summary>
+                  <ul className="max-h-24 overflow-auto">
+                    {skipped.map((path) => (
+                      <li dir="auto" key={path}>
+                        {path}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {recentFile && scope === "materials" && !documents.size && !canStart && (
+                <button
+                  data-add-recent-file
+                  type="button"
+                  className="text-primary block max-w-full text-left text-xs wrap-anywhere hover:underline"
+                  onClick={() => {
+                    const plan = planScope(useNoteStore.getState().notes, undefined, { ids: [recentFile] });
+                    if (!plan) return void toast.error(t("conflict"));
+                    setChoices(plan.options);
+                    setSubset(plan.code ? "project" : undefined);
+                    setScope(plan.options[0].scope);
+                    setDocuments(new Set(plan.documents));
+                    setRecentFile(undefined);
+                    setExcluded(new Set());
+                  }}
+                >
+                  {l("加入刚才的文件", "Add recent file")} · <bdi>{recentFile}</bdi>
+                </button>
+              )}
               <fieldset className="border-border divide-border w-full min-w-0 divide-y overflow-hidden rounded-lg border">
                 {choices.map((c) => (
                   <label
@@ -611,6 +649,7 @@ export function CollaborationDialog({
                       className="accent-primary"
                       checked={scope === c.scope}
                       onChange={() => {
+                        setRecentFile(undefined);
                         setShareKnowledge([]);
                         setReferences(new Set());
                         setDocuments(new Set());

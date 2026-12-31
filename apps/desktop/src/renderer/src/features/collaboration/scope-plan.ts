@@ -13,15 +13,20 @@ export function planScope(notes: FileItem[], folder?: string, target?: FileTarge
   const available = all.filter(isMaterial);
   const markdown = all.filter((id) => workspaceFileKind(id) === "markdown");
   const project = all.filter((id) => workspaceFileMode(id) === "edit");
-  const requested = [...new Set(target?.ids)];
-  const paths = new Set(all);
-  if (target && (!requested.length || requested.some((id) => !paths.has(id)))) return;
+  // A missing/unsaved target invalidates the command. Known unsupported files stay visible as exclusions.
+  const input = [...new Set(target?.ids)];
+  const requested = input.filter(canShareFile);
+  const skipped = input.filter((id) => !canShareFile(id));
+  if (target) {
+    const paths = new Set(notes.filter((note) => note.filePath).map((note) => note.id));
+    if (!requested.length || input.some((id) => !paths.has(id))) return;
+  }
   const documents = requested.filter(isMaterial);
   const selected = requested.filter((id) => !isMaterial(id));
   const code = selected.some((id) => workspaceFileKind(id) !== "markdown");
   const options: ShareNotes[] = [];
   let parent = folder ?? "";
-  if (target?.selection && (requested.length !== 1 || code || !selected.length)) return;
+  if (target?.selection && (input.length !== 1 || code || !selected.length)) return;
   if (selected.length === 1 && !code) {
     parent = parentFolderId(selected[0]) ?? "";
     if (target?.selection)
@@ -37,5 +42,5 @@ export function planScope(notes: FileItem[], folder?: string, target?: FileTarge
   else options.push(projectChoice);
   // Only explicit file/folder commands supply a default scope. Never infer it from a hidden editor.
   options.splice(folder || selected.length ? options.length : 0, 0, { scope: "materials", folder: "", ids: [] });
-  return { options, available, documents, subset, code };
+  return { options, available, documents, subset, code, skipped };
 }

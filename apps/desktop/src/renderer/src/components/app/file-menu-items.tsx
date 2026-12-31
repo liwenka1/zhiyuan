@@ -37,11 +37,18 @@ export interface FileMenuActions {
 
 export function CollaborateFiles({ ids }: { ids: string[] }) {
   const { i18n } = useTranslation();
-  if (!ids.length || !ids.every(canShareFile)) return null;
+  const supported = ids.filter(canShareFile).length;
+  if (!supported) return null;
   return (
     <ContextMenuItem data-collaborate-files onClick={() => openFileCollaboration(ids)}>
       <MessageSquarePlus />
-      {i18n.language.startsWith("zh") ? "用所选资料发起协作…" : "Collaborate with selection…"}
+      {i18n.language.startsWith("zh")
+        ? supported === ids.length
+          ? "用所选资料发起协作…"
+          : "用 " + supported + " 份可用资料发起协作…"
+        : supported === ids.length
+          ? "Collaborate with selection…"
+          : "Collaborate with " + supported + " supported files…"}
     </ContextMenuItem>
   );
 }
