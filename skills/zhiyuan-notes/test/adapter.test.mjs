@@ -28,9 +28,9 @@ test("standalone adapter and skill agree on the local tools", () => {
       .filter((t) => !t.annotations.readOnlyHint)
       .map((t) => t.name)
       .sort(),
-    ["zhiyuan_create", "zhiyuan_draft", "zhiyuan_edit", "zhiyuan_reply", "zhiyuan_request"]
+    ["zhiyuan_create", "zhiyuan_draft", "zhiyuan_edit", "zhiyuan_reply", "zhiyuan_request", "zhiyuan_suggest_memory"]
   );
-  assert.equal(list.tools.length, 15);
+  assert.equal(list.tools.length, 16);
   for (const { name, inputSchema } of list.tools) {
     assert.ok(skill.includes(name));
     assert.equal(inputSchema.required.includes("task"), !["zhiyuan_request", "zhiyuan_wait"].includes(name));

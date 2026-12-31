@@ -10,6 +10,7 @@ export type NoteScope = "selection" | "note" | "folder" | "workspace" | "project
 
 export const maxSessions = 8;
 export interface AccessDetails {
+  memory?: import("./role-memory").MemoryReceipt;
   knowledge?: string[];
   files: string[];
   references: string[];
@@ -20,6 +21,8 @@ export interface AccessDetails {
 }
 
 export interface AccessRequest {
+  role?: string;
+  identified?: boolean;
   id: string;
   goal: string;
   expires: number;
@@ -31,6 +34,7 @@ export interface CollaborationInbox {
 }
 
 export interface ShareNotes {
+  memory?: import("./role-memory").MemoryShare;
   knowledge?: string[];
   requestId?: string;
   readOnly?: boolean;
@@ -66,6 +70,7 @@ export interface Suggestion {
 }
 
 export interface ReviewSession {
+  memory?: import("./role-memory").MemoryReceipt;
   goal?: string;
   requestCode?: string;
   claimed?: boolean;
@@ -131,6 +136,7 @@ export interface ConversationLine {
   target: boolean;
 }
 export interface Conversation {
+  memory?: import("./role-memory").MemoryTrace;
   status: "available" | "archived" | "deleted" | "unknown";
   snapshot: "saved" | "partial" | "disabled" | "missing";
   messages: ConversationLine[];

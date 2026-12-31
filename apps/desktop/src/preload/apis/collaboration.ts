@@ -1,3 +1,4 @@
+import type { MemoryAction, MemorySeed, RoleBook } from "@shared/role-memory";
 import type { MetadataAction, MetadataIssue, HistoryStorage } from "@shared/workspace-care";
 import type { KnowledgeRequest, KnowledgeMatches, KnowledgeSearch, KnowledgeView } from "@shared/knowledge";
 import { ipcRenderer } from "electron";
@@ -21,6 +22,15 @@ import type {
 } from "@shared/collaboration";
 
 export const collaborationApi = {
+  memorySource: (workspace: string, revision: number, group: string): Promise<IpcResultDTO<MemorySeed>> =>
+    ipcRenderer.invoke("collaboration:memorySource", workspace, revision, group),
+  memory: (workspace: string, action: MemoryAction): Promise<IpcResultDTO<RoleBook>> =>
+    ipcRenderer.invoke("collaboration:memory", workspace, action),
+  onMemoryChanged: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("collaboration:memoryChanged", listener);
+    return () => ipcRenderer.removeListener("collaboration:memoryChanged", listener);
+  },
   storage: (token?: string): Promise<IpcResultDTO<HistoryStorage>> =>
     ipcRenderer.invoke("collaboration:storage", token),
   metadata: (action: MetadataAction): Promise<IpcResultDTO<void>> =>

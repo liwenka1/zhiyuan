@@ -147,6 +147,36 @@ export function RecordItems({
           </ContextMenuItem>
         </>
       )}
+      {topic && topic.state === "current" && (
+        <ContextMenuItem
+          data-kb-remember
+          onClick={() => {
+            const selected = window.getSelection();
+            const host = document.querySelector("[data-kb-topic]");
+            const excerpt =
+              selected &&
+              selected.anchorNode &&
+              selected.focusNode &&
+              host?.contains(selected.anchorNode) &&
+              host.contains(selected.focusNode) &&
+              topic.content?.includes(selected.toString())
+                ? selected.toString().slice(0, 2000)
+                : "";
+            window.dispatchEvent(
+              new CustomEvent("app:remember", {
+                detail: {
+                  title: topic.file.split("/").pop()!.replace(/\.md$/i, "").slice(0, 100),
+                  text: excerpt,
+                  source: { kind: "wiki", library: state.library, file: topic.file, digest: topic.version }
+                }
+              })
+            );
+          }}
+        >
+          <BookOpen />
+          {l("记为约定", "Remember")}
+        </ContextMenuItem>
+      )}
       <ContextMenuItem data-kb-ask-sources disabled={disabled} onClick={() => form(true, files)}>
         <MessageCircleQuestion />
         {l("基于来源提问", "Ask about sources")}

@@ -24,6 +24,8 @@ import {
 import { NoteHistory } from "../../apps/desktop/src/main/collaboration/history";
 import { NoteReview, validateScope } from "../../apps/desktop/src/main/collaboration/review";
 import { Conversations } from "../../apps/desktop/src/main/collaboration/conversations";
+import { RoleMemory, GrantedMemory } from "../../apps/desktop/src/main/collaboration/role-memory";
+import { SharedResources } from "../../apps/desktop/src/main/collaboration/resources";
 import { TurnTracker } from "../../apps/desktop/src/main/collaboration/turn-tracker";
 import {
   type Request,
@@ -439,5 +441,40 @@ it("keeps a valid grant usable when an ephemeral turn cannot be looked up", asyn
   expect(await store.list("")).toEqual([]);
   enabled = false;
   await expect(tracker.dispatch("catalog", {}, key)).rejects.toThrow();
+  tracker.close();
+});
+
+it("keeps only the delivered ID and revision in a local turn, never the memory text in the workspace", async () => {
+  const local = path.join(dir, "local");
+  mkdirSync(local);
+  const roles = new RoleMemory(root, local);
+  const statement = roles.change({
+    type: "save",
+    portable: false,
+    role: null,
+    title: "Private policy",
+    text: "No text in workspace"
+  }).entries[0];
+  const memory = { entries: [{ id: statement.id, stamp: statement.stamp }], suggestions: false };
+  const opts = { ...share, requestId: "e".repeat(48), memory };
+  const resources = new SharedResources(root, opts, async () => undefined, yes);
+  resources.memory = new GrantedMemory(roles, memory, vi.fn());
+  const review = new NoteReview(opts, vi.fn(), undefined, undefined, randomUUID(), "test", resources);
+  const key = ref();
+  const { client } = mockClient(key, [turn(key.turnId, [call(review.task), changed])]);
+  const tracker = new TurnTracker(root, opts, review, store, yes, vi.fn(), client);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await tracker.dispatch("catalog", {}, key);
+  put(file, next);
+  await flush();
+  const row = history.list().items[0];
+  const localTurn = await store.read(row.groupId);
+  expect(localTurn.memory?.entries).toEqual([{ id: statement.id, version: 1 }]);
+  expect(JSON.stringify(localTurn)).not.toContain("Private policy");
+  const shared = readFileSync(path.join(root, ".zhiyuan/tasks", row.groupId + ".json"), "utf8");
+  expect(shared).not.toContain(statement.id);
+  expect(shared).not.toContain("Private policy");
+  await store.act(row.groupId, "forget", vi.fn(), yes, client);
+  expect((await store.read(row.groupId)).memory).toBeUndefined();
   tracker.close();
 });

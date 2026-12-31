@@ -84,6 +84,9 @@ export class TurnTracker {
   }
   async dispatch(method: unknown, args: Record<string, unknown>, origin: unknown) {
     requireInput(!this.closed && this.valid() && typeof method === "string");
+    // A read-only memory grant needs no turn sampling unless the user chose to archive it.
+    if (this.share.scope !== "project" && this.share.readOnly && this.share.memory && !this.share.saveConversation)
+      return this.review.call(method, args);
     if (!isInvocation(origin)) {
       const value = await this.review.call(method, args);
       if (this.share.scope === "project" || this.share.saveConversation) this.signal("unavailable");
@@ -153,7 +156,7 @@ export class TurnTracker {
         if (!found || found.turn.status === "inProgress" || found.turn.completedAt === null) return;
         requireInput(!this.closed && this.valid());
         const { turn, thread } = found;
-        const confirmed = turn.items.some(
+        const confirmed = turn.items.filter(
           (it) =>
             it.type === "mcpToolCall" &&
             it.status === "completed" &&
@@ -161,7 +164,10 @@ export class TurnTracker {
             watch.calls.get(it.id) === it.tool &&
             it.arguments?.task === this.review.task
         );
-        requireInput(confirmed, "No matching authorized call");
+        requireInput(confirmed.length, "No matching authorized call");
+        const memory = confirmed.some((it) => it.type === "mcpToolCall" && it.tool === "zhiyuan_catalog")
+          ? this.review.memoryTrace()
+          : undefined;
         if (turn.status !== "completed") return null;
         let messages: ConversationLine[] = [],
           state: Conversation["snapshot"] = "disabled";
@@ -174,7 +180,7 @@ export class TurnTracker {
             state = "missing";
           }
         }
-        return { turn, thread, messages, state };
+        return { turn, thread, messages, state, memory };
       });
       if (this.closed || !this.valid()) return;
       if (result === undefined) {
@@ -239,6 +245,7 @@ export class TurnTracker {
             starred: false,
             created: Date.now(),
             messages,
+            memory: result.memory,
             snapshot: state
           },
           () => !this.closed && this.valid()

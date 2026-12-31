@@ -404,6 +404,23 @@ async function exercise(win) {
       ".dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}))"
   );
   await has("[data-revision]:last-child[aria-current=true]");
+  await click("[data-chat-tab=true]");
+  await has("[data-remember-chat]");
+  await click("[data-remember-chat]");
+  await has("[data-memory-title]");
+  assert.ok(await js(el("[data-memory-text]") + ".value.length>0"));
+  await js(
+    "(()=>{const n=" +
+      el("[data-memory-title]") +
+      "; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,'Archive lesson'); n.dispatchEvent(new Event('input',{bubbles:true}))})()"
+  );
+  await click("[data-confirm-source]");
+  await click("[data-save-memory]:enabled");
+  await has("[data-memory-detail]");
+  assert.ok(await js(el("[data-memory-detail]") + ".textContent.includes('Archive lesson')"));
+  await click("[data-memory-origin]");
+  await has("[data-chat-view]");
+  console.log("Saved a private archive excerpt as an approved memory and returned to the source.");
   console.log(
     "Verified task separation, project restore, archived original, missing original and explicit snapshot continuation"
   );

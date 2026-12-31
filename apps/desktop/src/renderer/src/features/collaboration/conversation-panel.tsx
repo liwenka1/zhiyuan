@@ -1,3 +1,4 @@
+import type { MemorySeed, RoleBook } from "@shared/role-memory";
 import { MoreMenu } from "@/components/app/item-menu";
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import type { ChatCommand } from "./review-menu";
@@ -12,6 +13,8 @@ import { unwrapIpcResult } from "@/lib/ipc-utils";
 import { toast } from "sonner";
 
 export function ConversationPanel({
+  book,
+  remember,
   groupId,
   starred,
   requested,
@@ -19,6 +22,8 @@ export function ConversationPanel({
   onUpdate,
   cancelRef
 }: {
+  book: RoleBook;
+  remember: (value: MemorySeed) => void;
   groupId: string;
   starred?: boolean;
   requested?: { id: string; action: ChatCommand };
@@ -26,7 +31,7 @@ export function ConversationPanel({
   onUpdate: () => void;
   cancelRef: Ref<HTMLButtonElement>;
 }) {
-  const { t } = useTranslation("editor", { keyPrefix: "collaboration" });
+  const { t, i18n } = useTranslation("editor", { keyPrefix: "collaboration" });
   const { t: text } = useTranslation("editor");
   const [record, setRecord] = useState<Conversation>();
   const [confirm, setConfirm] = useState<"snapshot" | "forget">();
@@ -147,6 +152,25 @@ export function ConversationPanel({
           )}
         </MoreMenu>
       </header>
+      {record?.memory && (
+        <details className="border-divider text-muted-foreground shrink-0 border-b px-5 py-2 text-xs">
+          <summary className="cursor-pointer wrap-anywhere">
+            {i18n.language.startsWith("zh") ? "本轮已提供的记忆" : "Memories provided this turn"} ·{" "}
+            {record.memory.entries.length}
+            {record.memory.role && " · " + (book.roles.find((r) => r.id === record.memory?.role)?.name ?? "—")}
+          </summary>
+          <ul className="mt-2 max-h-24 overflow-auto leading-5">
+            {record.memory.entries.map((ref) => {
+              const v = book.entries.find((e) => e.id === ref.id)?.versions[ref.version - 1];
+              return (
+                <li key={ref.id} className="wrap-anywhere">
+                  {v?.title ?? (i18n.language.startsWith("zh") ? "条目已移除" : "Entry unavailable")} · v{ref.version}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
       <div data-chat-messages className="min-h-0 flex-1 overflow-auto px-5 py-4 select-text">
         {failed && (
           <p role="alert" className="text-muted-foreground text-sm">
@@ -170,8 +194,33 @@ export function ConversationPanel({
                   <span className="bg-primary/25 h-px flex-1" />
                 </div>
               )}
-              <div className={cn("mb-6", line.role === "user" && "bg-muted/60 rounded-lg px-4 py-3")}>
-                <h4 className="text-muted-foreground mb-2 text-xs font-medium">{t("chat." + line.role)}</h4>
+              <div className={cn("group mb-6", line.role === "user" && "bg-muted/60 rounded-lg px-4 py-3")}>
+                <h4 className="text-muted-foreground mb-2 flex items-center gap-2 text-xs font-medium">
+                  {t("chat." + line.role)}
+                  <button
+                    type="button"
+                    data-remember-chat
+                    className="text-primary opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    onClick={(e) => {
+                      const sel = window.getSelection();
+                      const excerpt =
+                        sel?.anchorNode &&
+                        sel.focusNode &&
+                        e.currentTarget.parentElement?.parentElement?.contains(sel.anchorNode) &&
+                        e.currentTarget.parentElement?.parentElement?.contains(sel.focusNode)
+                          ? sel.toString()
+                          : "";
+                      remember({
+                        title: "",
+                        text: (excerpt || line.text).slice(0, 2000),
+                        source: { kind: "archive", group: groupId }
+                      });
+                    }}
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    {i18n.language.startsWith("zh") ? "记为约定" : "Remember"}
+                  </button>
+                </h4>
                 <div dir="auto" className="text-sm leading-7 wrap-anywhere whitespace-pre-wrap">
                   {line.text}
                 </div>

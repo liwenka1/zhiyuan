@@ -3,6 +3,7 @@ import { readFileSync, unlinkSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import type { AccessRequest } from "@shared/collaboration";
 import { requireInput } from "./notebook";
+import { isInvocation } from "./codex-client";
 import { openBridge } from "./bridge";
 
 export interface Destination {
@@ -13,6 +14,7 @@ export interface Destination {
 
 interface Ticket extends AccessRequest, Destination {
   owner: string;
+  thread?: string;
   grant?: { task: string; valid: () => boolean };
 }
 
@@ -39,7 +41,13 @@ export class AccessInbox {
     this.expire();
     return [...this.pending.values()]
       .filter((t) => t.windowId === windowId && !t.grant)
-      .map(({ id, goal, expires }) => ({ id, goal, expires }));
+      .map(({ id, goal, expires, role, thread }) => ({
+        id,
+        goal,
+        expires,
+        ...(role ? { role } : {}),
+        ...(thread ? { identified: true } : {})
+      }));
   }
   find(windowId: number, id: string) {
     this.expire();
@@ -59,26 +67,40 @@ export class AccessInbox {
     ticket.expires = Date.now() + 120000;
     return ticket.owner;
   }
-  dispatch(method: unknown, args: Record<string, unknown>, owner: unknown) {
+  dispatch(method: unknown, args: Record<string, unknown>, owner: unknown, origin?: unknown) {
     this.expire();
     requireInput(typeof owner === "string" && /^[a-f0-9]{64}$/.test(owner));
+    const thread = isInvocation(origin) ? origin.threadId : undefined;
     if (method === "wait") {
       const ticket = typeof args.ticket === "string" ? this.pending.get(args.ticket) : undefined;
-      if (!ticket || ticket.owner !== owner) return { state: "unavailable" };
+      if (!ticket || ticket.owner !== owner || ticket.thread !== thread) return { state: "unavailable" };
       if (ticket.grant) return { state: "approved", task: ticket.grant.task };
       return { state: "pending", ticket: ticket.id };
     }
+    const role = args.role;
+    requireInput(
+      role === undefined ||
+        (thread && typeof role === "string" && role.trim() && role.length <= 60 && !/\p{Cc}/u.test(role))
+    );
     const goal = args.goal;
     requireInput(
       method === "request" && typeof goal === "string" && goal.trim() && goal.length <= 1000 && !goal.includes("\0")
     );
-    const existing = [...this.pending.values()].find((t) => t.owner === owner && !t.grant);
+    const existing = [...this.pending.values()].find((t) => t.owner === owner && t.thread === thread && !t.grant);
     if (existing) return { state: "pending", ticket: existing.id, code: existing.id.slice(0, 6) };
     const dest = this.destination();
     requireInput(dest && dest.valid(), "Open a workspace in Zhiyuan first");
     requireInput(this.pending.size < 32 && this.list(dest.windowId).length < 8, "Inbox full");
     const id = randomBytes(24).toString("hex");
-    this.pending.set(id, { ...dest, id, owner, goal: goal.trim(), expires: Date.now() + 300000 });
+    this.pending.set(id, {
+      ...dest,
+      id,
+      owner,
+      thread,
+      role: typeof role === "string" ? role.trim() : undefined,
+      goal: goal.trim(),
+      expires: Date.now() + 300000
+    });
     dest.changed();
     return { state: "pending", ticket: id, code: id.slice(0, 6) };
   }
@@ -104,7 +126,7 @@ export function inboxService(home: string, inbox: AccessInbox) {
         const stop = await openBridge(
           { task },
           () => !!close,
-          (method, args, _, owner) => inbox.dispatch(method, args, owner)
+          (method, args, origin, owner) => inbox.dispatch(method, args, owner, origin)
         );
         const tmp = file + "." + task;
         try {

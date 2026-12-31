@@ -1,3 +1,5 @@
+import { MemoryAccess, useLabels } from "./memory-access";
+import type { MemoryShare } from "@shared/role-memory";
 import { useEffectEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EditorView } from "@codemirror/view";
@@ -85,6 +87,9 @@ export function CollaborationDialog({
       }),
     [root, revision]
   );
+  const l = useLabels();
+  const [memory, setMemory] = useState<MemoryShare>();
+  const grantedMemory = memory && (memory.role || memory.entries.length || memory.suggestions) ? memory : undefined;
   const [past, setPast] = useState(noHistory);
   const [available, setAvailable] = useState<string[]>([]);
   const [documents, setDocuments] = useState(new Set<string>());
@@ -158,9 +163,11 @@ export function CollaborationDialog({
   const tooMany = documents.size > maxDocuments;
   const expired = !!approval && !requests.some((r) => r.id === approval.id);
   const full = sessions.length >= maxSessions;
+  const memoryOnly = scope === "materials" && !!grantedMemory;
   const canStart =
     !tooMany &&
-    (!!total ||
+    (memoryOnly ||
+      !!total ||
       (project && includeNewFiles) ||
       (scope === "materials" && documents.size + past.changes.length + past.chats.length > 0));
   const pending =
@@ -190,11 +197,12 @@ export function CollaborationDialog({
           )
         );
     });
+    setMemory(undefined);
     setPast(noHistory);
     setAvailable(docs);
     const file = getSelectedNote()?.id;
     const opened = !folder && file && docs.includes(file) ? file : undefined;
-    const direct = opened || (request && !["note", "selection"].includes(options[0].scope));
+    const direct = request?.role || opened || (request && !["note", "selection"].includes(options[0].scope));
     options.splice(direct ? 0 : options.length, 0, { scope: "materials", folder: "", ids: [] });
     setLiveContext(false);
     setDocuments(new Set(opened && !request ? [opened] : []));
@@ -329,6 +337,23 @@ export function CollaborationDialog({
       setError(t("copyError"));
     }
   }
+  function chooseMemory(next?: MemoryShare) {
+    if (!!next !== !!memory || next?.role?.id !== memory?.role?.id) {
+      // Choosing a role must never silently include the open note or files
+      // previously selected for a different role.
+      setScope("materials");
+      setShareKnowledge([]);
+      setPast(noHistory);
+      setDocuments(new Set());
+      setReferences(new Set());
+      setExcluded(new Set());
+      setLiveContext(false);
+      setReadOnly(true);
+      setIncludeNewFiles(false);
+      setSaveConversation(false);
+    }
+    setMemory(next);
+  }
   function start() {
     if (!chosen || !ready) return;
     void run(async () => {
@@ -336,7 +361,8 @@ export function CollaborationDialog({
         await window.api.collaboration.start({
           ...chosen,
           requestId: approval?.id,
-          readOnly: !project && readOnly,
+          memory: grantedMemory,
+          readOnly: memoryOnly || (!project && readOnly),
           documents: [...documents],
           historyIds: past.changes.map((x) => x.id),
           discussionIds: past.chats.map((x) => x.groupId),
@@ -422,7 +448,9 @@ export function CollaborationDialog({
   return (
     <>
       <ReviewWorkspace
-        key={(session?.groupId ?? "") + ":" + reviewRequest}
+        key={revision + ":" + (session?.groupId ?? "") + ":" + reviewRequest}
+        root={root}
+        showReview={onReview}
         visible={reviewing}
         composing={open}
         session={session}
@@ -511,6 +539,14 @@ export function CollaborationDialog({
                   onChange={(e) => setGoal(e.target.value)}
                 />
               </label>
+              {approval && (
+                <p dir="auto" className="text-muted-foreground text-xs wrap-anywhere">
+                  {root}
+                </p>
+              )}
+              {approval?.identified && (
+                <MemoryAccess key={approval.id} root={root} request={approval} value={memory} change={chooseMemory} />
+              )}
               <fieldset className="border-border divide-border divide-y overflow-hidden rounded-lg border">
                 {choices.map((c) => (
                   <label
@@ -614,7 +650,8 @@ export function CollaborationDialog({
                     type="checkbox"
                     className="accent-primary"
                     data-share-readonly
-                    checked={readOnly}
+                    disabled={memoryOnly}
+                    checked={memoryOnly || readOnly}
                     onChange={(e) => setReadOnly(e.target.checked)}
                   />
                   {t("readOnlyAccess")}
@@ -651,7 +688,18 @@ export function CollaborationDialog({
           )}
           {ready && (
             <p className="border-divider text-muted-foreground shrink-0 border-t pt-2.5 text-xs leading-relaxed">
-              {approval && t("grantPrivacy")} {t(project ? "projectPrivacy" : approval ? "requestPrivacy" : "privacy")}
+              {approval && t("grantPrivacy")}{" "}
+              {memoryOnly
+                ? l(
+                    "记忆只读，建议需你确认。结束后不再提供，已经发出的内容无法撤回。",
+                    "Memories are read-only. You review suggestions. Ending access stops future reads but cannot retract delivered content."
+                  )
+                : grantedMemory && !project
+                  ? l(
+                      "纯文字回答只在本次协作中显示。写入文件的内容和变更记录会随工作区保存。",
+                      "Text replies stay in this session. File edits and their history are saved with the workspace."
+                    )
+                  : t(project ? "projectPrivacy" : approval ? "requestPrivacy" : "privacy")}
             </p>
           )}
           {error && (
@@ -671,7 +719,9 @@ export function CollaborationDialog({
                       : tooMany
                         ? t("tooManyDocuments", { count: maxDocuments })
                         : scope === "materials"
-                          ? t("pickMaterial")
+                          ? approval?.identified
+                            ? l("请选择角色、记忆或参考资料。", "Select a role, memory or reference.")
+                            : t("pickMaterial")
                           : t(chosen.ids.length ? "large" : project || source?.ids.length ? "selectOne" : "empty")}
                 </p>
               ) : (
@@ -691,6 +741,9 @@ export function CollaborationDialog({
                     past.changes.length ? t("historyCount", { count: past.changes.length }) : null,
                     past.full ? t("fullBadge") : null,
                     past.chats.length ? t("chatCount", { count: past.chats.length }) : null,
+                    grantedMemory?.role && l("角色设定", "Role profile"),
+                    grantedMemory && l("记忆 ", "Memories ") + grantedMemory.entries.length,
+                    grantedMemory?.suggestions && l("可提建议", "Suggestions allowed"),
                     shareLive && t("liveBadge"),
                     project && includeNewFiles && t("includingNew"),
                     saveConversation && t("savingChat")

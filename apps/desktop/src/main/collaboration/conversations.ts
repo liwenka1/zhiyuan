@@ -138,6 +138,7 @@ export class Conversations {
           current.starred = !current.starred;
         } else {
           current.messages = [];
+          delete current.memory;
           current.starred = false;
           current.snapshot = "disabled";
           current.title = "";
@@ -177,6 +178,18 @@ export class Conversations {
       }
     }
     requireInput(valid());
-    return { status, snapshot: record.snapshot, messages: record.messages, starred: record.starred };
+    const memory = record.memory;
+    const safe =
+      memory &&
+      (memory.role === undefined || validId(memory.role)) &&
+      Array.isArray(memory.entries) &&
+      memory.entries.every((ref) => ref && validId(ref.id) && Number.isSafeInteger(ref.version) && ref.version > 0);
+    return {
+      status,
+      snapshot: record.snapshot,
+      messages: record.messages,
+      starred: record.starred,
+      ...(safe ? { memory } : {})
+    };
   }
 }

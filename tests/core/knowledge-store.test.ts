@@ -13,6 +13,7 @@ import {
   existsSync
 } from "node:fs";
 import path from "node:path";
+import { RoleMemory, GrantedMemory } from "../../apps/desktop/src/main/collaboration/role-memory";
 import { KnowledgeLibraries } from "../../apps/desktop/src/main/collaboration/knowledge-libraries";
 import { KnowledgeStore } from "../../apps/desktop/src/main/collaboration/knowledge-store";
 import type { Entry, Activity } from "../../apps/desktop/src/main/collaboration/history";
@@ -65,6 +66,28 @@ describe("file-backed knowledge workspace", () => {
     store.select(["青屿.md", "内部.md"], true);
   });
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  it("suspends a derived memory when an upstream file changes or is detached from its library", async () => {
+    const d = await publish();
+    const memory = new RoleMemory(root, privateDir);
+    const statement = memory.change({
+      type: "save",
+      title: "已审阅",
+      text: "按月核对",
+      role: null,
+      portable: false,
+      source: { kind: "wiki", file: d.file, digest: d.version, library: "main" }
+    }).entries[0];
+    const grant = new GrantedMemory(memory, { entries: [statement], suggestions: false }, vi.fn());
+    expect(JSON.stringify(grant.catalog())).not.toContain("青屿");
+    writeFileSync(file("青屿.md"), "六月 43 万元");
+    expect(() => grant.catalog()).toThrow();
+    expect(memory.list().entries[0].stale).toBe(true);
+    writeFileSync(file("青屿.md"), "六月 42 万元");
+    expect(memory.list().entries[0].stale).toBe(false);
+    store.select(["内部.md"], false);
+    expect(memory.list().entries[0].stale).toBe(true);
+    expect(() => grant.catalog()).toThrow();
+  });
   it("keeps library names separate from ids and paths, including after reopening", async () => {
     const libs = new KnowledgeLibraries(root, privateDir);
     const id = libs.create("  Plan  ");

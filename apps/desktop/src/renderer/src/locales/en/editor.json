@@ -275,7 +275,7 @@
     "conflict": "Action failed. Check for changed notes, existing filenames or save conflicts. Restart sharing if needed.",
     "busy": "File operation in progress. Try again shortly.",
     "delivery": "Deliver results to the workspace through Zhiyuan tools. Choose the tools that fit the request below.",
-    "workspaceTitle": "Collaboration history",
+    "workspaceTitle": "Collaboration",
     "shortTitle": "Work",
     "newTask": "Start collaboration",
     "currentTask": "Active access",

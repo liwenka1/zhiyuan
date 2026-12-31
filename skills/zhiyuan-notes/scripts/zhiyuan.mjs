@@ -42,7 +42,7 @@ function tool(method, description, properties = {}, required = []) {
       additionalProperties: false
     },
     annotations: {
-      readOnlyHint: !["request", "edit", "draft", "create", "reply"].includes(method),
+      readOnlyHint: !["request", "suggest_memory", "edit", "draft", "create", "reply"].includes(method),
       destructiveHint: false,
       openWorldHint: false
     }
@@ -54,7 +54,16 @@ const tools = [
   tool(
     "request",
     "Ask the user for scoped access in the last active Zhiyuan window. No files are shared until approved. Use wait with the returned ticket.",
-    { goal: { type: "string", minLength: 1, maxLength: 1000 } },
+    {
+      goal: { type: "string", minLength: 1, maxLength: 1000 },
+      role: {
+        ...text,
+        minLength: 1,
+        maxLength: 60,
+        description:
+          "Exact Zhiyuan role name requested by the user. This is a hint only. The user selects the actual role and individual memories."
+      }
+    },
     ["goal"]
   ),
   tool(
@@ -94,8 +103,25 @@ const tools = [
     { query: text, ref: text, part: { type: "string", enum: ["before", "after", "messages"] }, offset }
   ),
   tool(
+    "suggest_memory",
+    "Only if catalog.memory.suggestions and requested, submit one short reusable lesson for manual review. Does not apply changes. For an update specify the matching m-ref and scope from this grant only.",
+    {
+      scope: { type: "string", enum: ["project", "role"] },
+      title: { ...text, maxLength: 100 },
+      text: { ...text, maxLength: 2000 },
+      ref: { ...text, pattern: "^m[1-9][0-9]*$" },
+      counterEvidence: {
+        ...text,
+        maxLength: 400,
+        description:
+          "Only with ref when verified contradictory evidence makes the current entry unsafe to reuse. Brief non-sensitive evidence. Pauses sharing pending review. Omit for normal edits."
+      }
+    },
+    ["scope", "title", "text"]
+  ),
+  tool(
     "catalog",
-    "List live access, documents, history permissions and authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
+    "Read explicitly selected role and memory entries if granted. List live access, documents, history permissions and authorized notes or project file paths for this collaboration. Check scope and use next as offset.",
     { offset }
   ),
   tool(

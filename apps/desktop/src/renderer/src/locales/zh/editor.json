@@ -274,7 +274,7 @@
     "conflict": "未能完成操作。请检查原文是否已变更、文件重名或保存冲突，必要时重新创建任务。",
     "busy": "文件正在处理，请稍后重试。",
     "delivery": "请通过纸鸢工具把结果交回工作区。可按需组合工具，以下是用户原话。",
-    "workspaceTitle": "协作历史",
+    "workspaceTitle": "协作",
     "shortTitle": "协作",
     "newTask": "发起协作",
     "currentTask": "当前协作",

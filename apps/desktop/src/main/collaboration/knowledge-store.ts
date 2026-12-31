@@ -219,6 +219,16 @@ export class KnowledgeStore {
   problem(id: string) {
     return this.catalog.problem({ kind: "library", id }) ?? this.pending.problem({ kind: "drafts", id });
   }
+  // A reviewed memory may depend on a topic without granting the agent
+  // access to its text, bibliography, library name or source paths.
+  memoryDependencies(file: string, version: string) {
+    const catalog = this.catalog.read();
+    const current = catalog.topics.find((t) => t.file === file);
+    requireInput(current && /^[0-9a-f]{64}$/.test(version));
+    const topic = current.version === version ? current : this.snapshot(file, version).read();
+    requireInput(topic && topic.sources.every((s) => !!catalog.files[s.file]));
+    return topic.sources.map(({ file, version }) => ({ file, version }));
+  }
   describe() {
     const { files, topics } = this.catalog.read();
     const drafts = this.pending.read();

@@ -17,6 +17,7 @@ const name = "zhiyuan-notes";
 const manifest = ".zhiyuan-managed.json";
 const tools = [
   "request",
+  "suggest_memory",
   "wait",
   "context",
   "document",

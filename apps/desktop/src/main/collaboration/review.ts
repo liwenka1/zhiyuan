@@ -29,7 +29,10 @@ export function validateScope(share: ShareNotes) {
         Array.isArray(references) &&
         !references.length &&
         !selection &&
-        (share.documents?.length || share.historyIds?.length || share.discussionIds?.length)
+        (share.documents?.length ||
+          share.historyIds?.length ||
+          share.discussionIds?.length ||
+          (share.memory && share.readOnly))
     );
     return;
   }
@@ -154,8 +157,12 @@ export class NoteReview {
     this.proposals = [];
     this.anchors.clear();
   }
+  memoryTrace() {
+    return this.resources?.memory?.trace;
+  }
   snapshot(): ReviewSession {
     return {
+      ...(this.resources?.memory ? { memory: this.resources.memory.receipt } : {}),
       task: this.task,
       goal: this.share.goal,
       readOnly: this.share.readOnly,
@@ -186,6 +193,10 @@ export class NoteReview {
       !this.share.readOnly || !["edit", "draft", "create"].includes(String(method)),
       "Read-only collaboration"
     );
+    if (method === "suggest_memory") {
+      requireInput(this.resources?.memory, "No memory grant");
+      return this.resources.memory.propose(args, origin);
+    }
     if (method === "context" || method === "document" || method === "history" || method === "knowledge") {
       requireInput(this.resources, "Resource not shared");
       return this.resources.read(method, args);

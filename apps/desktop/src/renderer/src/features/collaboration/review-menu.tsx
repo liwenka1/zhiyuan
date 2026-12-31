@@ -20,24 +20,32 @@ import { unwrapIpcResult } from "@/lib/ipc-utils";
 
 export function TaskItems({
   title,
+  remember,
   view,
   sources,
   chat,
   access
 }: {
   title: string;
+  remember?: () => void;
   view: () => void;
   sources?: () => void;
   chat?: () => void;
   access?: () => void;
 }) {
-  const { t } = useTranslation("editor", { keyPrefix: "itemMenu" });
+  const { t, i18n } = useTranslation("editor", { keyPrefix: "itemMenu" });
   return (
     <>
       <ContextMenuItem onClick={view}>
         <FileDiff />
         {t("details")}
       </ContextMenuItem>
+      {remember && (
+        <ContextMenuItem data-menu-remember onClick={remember}>
+          <BookOpen />
+          {i18n.language.startsWith("zh") ? "提取经验" : "Extract lesson"}
+        </ContextMenuItem>
+      )}
       {chat && (
         <ContextMenuItem data-menu-chat onClick={chat}>
           <MessageSquareText />

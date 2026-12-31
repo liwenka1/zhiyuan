@@ -42,6 +42,20 @@ export function GrantDetails({ session, ref }: { session: ReviewSession; ref: Re
         data-grant-body
       >
         <p className="text-foreground">{labels.join(" · ")}</p>
+        {session.memory && (
+          <p data-grant-memory>
+            {session.memory.role || (i18n.language.startsWith("zh") ? "项目共识" : "Project")} ·{" "}
+            {i18n.language.startsWith("zh")
+              ? session.memory.delivered
+                ? "已提供"
+                : "已授权"
+              : session.memory.delivered
+                ? "Provided"
+                : "Authorized"}{" "}
+            {session.memory.titles.join(" · ")}{" "}
+            {session.memory.suggestions && (i18n.language.startsWith("zh") ? " · 可提交待审建议" : " · May suggest")}
+          </p>
+        )}
         {items === null && <p>{t("expired")}</p>}
         {items?.changes.map((x, i) => (
           <p key={i}>

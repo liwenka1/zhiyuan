@@ -1,3 +1,4 @@
+import { checkMemoryShare, type GrantedMemory } from "./role-memory";
 import type { KnowledgeLibraries } from "./knowledge-libraries";
 import { randomUUID } from "node:crypto";
 import { isMaterial, maxDocuments, type ShareNotes, type WorkspaceSample } from "@shared/collaboration";
@@ -41,6 +42,10 @@ export function sampleWorkspace(sender: Electron.WebContents, signal: AbortSigna
 
 export function validateResources(share: ShareNotes) {
   validateHistory(share);
+  if (share.memory !== undefined) {
+    requireInput(share.requestId);
+    checkMemoryShare(share.memory);
+  }
   requireInput(
     share.knowledge === undefined ||
       (Array.isArray(share.knowledge) &&
@@ -59,6 +64,7 @@ export function validateResources(share: ShareNotes) {
 
 export class SharedResources {
   private busy = false;
+  memory?: GrantedMemory;
   knowledge?: Awaited<ReturnType<KnowledgeLibraries["share"]>>;
   private documents: { ref: string; file: string; identity: string }[];
   private files: string[];
@@ -81,6 +87,7 @@ export class SharedResources {
 
   catalog() {
     return {
+      ...(this.memory ? { memory: this.memory.catalog() } : {}),
       history: this.history?.catalog(),
       ...(this.knowledge ? { knowledge: this.knowledge.names() } : {}),
       liveContext: !!this.share.liveContext,

@@ -1,3 +1,5 @@
+import { RoleWorkspace, useRoleBook } from "./role-workspace";
+import type { MemorySeed } from "@shared/role-memory";
 import { MetadataNotice } from "./metadata-notice";
 import type { MetadataIssue } from "@shared/workspace-care";
 import { ItemMenu } from "@/components/app/item-menu";
@@ -6,6 +8,8 @@ import { GrantDetails } from "./grant-details";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChevronRight,
+  UsersRound,
+  BookMarked,
   MessageSquareText,
   Star,
   History,
@@ -41,6 +45,8 @@ import { ChangeHeading, RecordSummary } from "../versions/record-summary";
 import { rowClass, activeClass, ChangeFile, revealChange, VersionColumns } from "../versions/columns";
 
 type Props = {
+  root: string;
+  showReview: () => void;
   visible: boolean;
   composing: boolean;
   session: ReviewSession | null;
@@ -81,6 +87,26 @@ export function ReviewWorkspace(props: Props) {
     error,
     restore
   } = props;
+  const [roles, setRoles] = useState(false);
+  const [seed, setSeed] = useState<MemorySeed>();
+  const roleState = useRoleBook(props.root, visible);
+  const zh = i18n.language.startsWith("zh");
+  const stages = [t("history"), t("chat.tab"), zh ? "角色" : "Roles"];
+  const enter = props.showReview;
+  useEffect(() => {
+    const listener = (event: Event) => {
+      setSeed((event as CustomEvent<MemorySeed>).detail);
+      setRoles(true);
+      enter();
+    };
+    window.addEventListener("app:remember", listener);
+    return () => window.removeEventListener("app:remember", listener);
+  }, [enter]);
+  function remember(value: MemorySeed) {
+    setSeed(value);
+    setRoles(true);
+    setConfirm(null);
+  }
   const today = useLocalDay(visible);
   const { t: noteText } = useTranslation("note");
   const formatDate = useMemo(
@@ -146,9 +172,12 @@ export function ReviewWorkspace(props: Props) {
     };
   }, [visible, activeId, task, previewKey]);
   const view = preview?.key === previewKey ? preview.view : undefined;
+  const [pinned, setPinned] = useState<Revision>();
   const selected = showChats
     ? undefined
-    : (versions.find((row) => row.id === current) ?? (!session ? versions[0] : undefined));
+    : (versions.find((row) => row.id === current) ??
+      (pinned?.id === current && !query ? pinned : undefined) ??
+      (!session ? versions[0] : undefined));
   const selectedId = selected?.id;
   const version = selectedId === detail?.id ? detail : undefined;
   // The visible file can change while a history refresh is in flight.
@@ -258,7 +287,7 @@ export function ReviewWorkspace(props: Props) {
     };
   }, [visible, selectedId, refresh, session]);
   useEffect(() => {
-    if (!visible || composing) return;
+    if (!visible || composing || roles) return;
     const escape = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest("[data-slot=context-menu-content]")) return;
       if (e.key === "Escape" && !busy && !e.defaultPrevented && !e.isComposing) {
@@ -272,7 +301,7 @@ export function ReviewWorkspace(props: Props) {
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [visible, composing, onBack, busy, confirm, showChats, previewChat]);
+  }, [visible, composing, onBack, busy, confirm, showChats, previewChat, roles]);
   async function loadMore() {
     try {
       if (!more || history.query !== query) return;
@@ -305,7 +334,7 @@ export function ReviewWorkspace(props: Props) {
     const rows = new Map<string, Result[]>();
     const add = (r: Result) => rows.set(r.file, [...(rows.get(r.file) ?? []), r]);
     if (selectedGroup) {
-      for (const r of versions)
+      for (const r of selected && !versions.some((row) => row.id === selected.id) ? [selected, ...versions] : versions)
         if (r.groupId === selectedGroup)
           add({ id: r.id, file: r.file, live: false, added: r.added, deleted: r.removed, state: r.action });
     } else
@@ -321,6 +350,8 @@ export function ReviewWorkspace(props: Props) {
     return Array.from(rows.values());
   })();
   if (!visible) {
+    // Never reopen the initial private excerpt on a subsequent visit to Roles.
+    if (seed) setSeed(undefined);
     // Keep the chosen task and any draft, but never carry a restore confirmation across views.
     if (pending) setConfirm(null);
     if (expand) setExpand(undefined);
@@ -387,6 +418,73 @@ export function ReviewWorkspace(props: Props) {
     setArchiveRefresh((x) => x + 1);
     setRefresh((x) => x + 1);
   };
+  function switchTab(n: number) {
+    setRoles(n === 2);
+    setSeed(undefined);
+    setShowChats(n === 1);
+    setChat(undefined);
+    setConfirm(null);
+    setRequestChat(undefined);
+  }
+  const tabs = (
+    <div className="bg-muted/60 mt-3 mb-2 flex shrink-0 gap-1 rounded-md p-0.5 first:mt-0 @max-[155px]/left:gap-0">
+      {stages.map((label, n) => {
+        const Icon = [History, MessageSquareText, UsersRound][n];
+        return (
+          <button
+            key={n}
+            type="button"
+            data-chat-tab={n === 2 ? undefined : n === 1}
+            data-role-tab={n === 2 || undefined}
+            aria-pressed={roles ? n === 2 : showChats ? n === 1 : n === 0}
+            aria-label={label}
+            title={label}
+            className="text-muted-foreground aria-pressed:text-foreground aria-pressed:bg-background relative flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-0.5 py-1.5 text-xs aria-pressed:shadow-sm"
+            onClick={() => switchTab(n)}
+          >
+            <Icon className="size-3.5 shrink-0 @min-[138px]/left:@max-[226px]/left:hidden" />
+            <span className="truncate @max-[138px]/left:hidden">{label}</span>
+            {n === 2 && roleState.book.suggestions.length > 0 && (
+              <i className="bg-primary absolute top-1 right-0.5 size-1.5 rounded-full" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+  async function fromRevision(row: RevisionInfo) {
+    const r = await window.api.collaboration.memorySource(props.root, row.id, row.groupId);
+    if (!r.ok) return void toast.error(t("historyError"));
+    remember(r.value);
+  }
+  if (roles)
+    return (
+      <RoleWorkspace
+        root={props.root}
+        state={roleState}
+        tabs={tabs}
+        waiting={props.requests.length}
+        initial={seed}
+        onExit={() => switchTab(0)}
+        onOpen={async (source) => {
+          if (source.kind === "archive") {
+            const result = await window.api.collaboration.conversations("");
+            if (!result.ok || !result.value.some((r) => r.groupId === source.group))
+              return void toast.error(t("chat.empty"));
+            filterHistory("");
+            switchTab(1);
+            setChat(source.group);
+          } else if (source.revision) {
+            const result = await window.api.collaboration.revision(source.revision);
+            if (!result.ok || result.value.groupId !== source.group) return void toast.error(t("historyError"));
+            setPinned(result.value);
+            filterHistory("");
+            switchTab(0);
+            changeVersion(source.revision);
+          }
+        }}
+      />
+    );
   return (
     <VersionColumns
       kind="review"
@@ -463,7 +561,9 @@ export function ReviewWorkspace(props: Props) {
                   <div title={request.goal} className="line-clamp-2 text-xs wrap-anywhere">
                     {request.goal}
                   </div>
-                  <div className="text-muted-foreground font-mono text-xs">{request.id.slice(0, 6)}</div>
+                  <div className="text-muted-foreground font-mono text-xs wrap-anywhere">
+                    {request.id.slice(0, 6)} {request.role}
+                  </div>
                   <div className="flex flex-wrap gap-1">
                     <Button data-review-request size="xs" disabled={busy} onClick={() => props.approve(request)}>
                       {t("reviewRequest")}
@@ -539,6 +639,7 @@ export function ReviewWorkspace(props: Props) {
                           <span className="text-primary block text-xs wrap-anywhere">
                             {[
                               s.requestCode,
+                              s.memory?.role,
                               s.historyCount ? t("historyCount", { count: s.historyCount }) : null,
                               s.historyText ? t("fullBadge") : null,
                               s.discussionCount ? t("chatCount", { count: s.discussionCount }) : null,
@@ -568,30 +669,7 @@ export function ReviewWorkspace(props: Props) {
               })}
             </div>
           )}
-          <div className="bg-muted/60 mt-3 mb-2 flex shrink-0 gap-1 rounded-md p-0.5 first:mt-0 @max-[124px]/left:gap-0.5">
-            {[false, true].map((chats) => (
-              <button
-                type="button"
-                key={String(chats)}
-                data-chat-tab={chats}
-                aria-pressed={showChats === chats}
-                aria-label={t(chats ? "chat.tab" : "history")}
-                className="text-muted-foreground aria-pressed:text-foreground aria-pressed:bg-background flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-1 py-1.5 text-xs aria-pressed:shadow-sm @max-[124px]/left:px-0.5 @max-[146px]/left:[&_svg]:hidden"
-                onClick={() => {
-                  setShowChats(chats);
-                  setChat(undefined);
-                  setConfirm(null);
-                }}
-              >
-                {chats ? (
-                  <MessageSquareText className="size-3.5 shrink-0" />
-                ) : (
-                  <History className="size-3.5 shrink-0" />
-                )}
-                <span className="truncate">{t(chats ? "chat.tab" : "history")}</span>
-              </button>
-            ))}
-          </div>
+          {tabs}
           {(showChats || versions.length > 0 || history.query || query) && (
             <div className="border-border bg-background focus-within:border-ring mb-2 flex h-8 shrink-0 items-center gap-1 rounded-md border px-1.5">
               <Search aria-hidden className="text-muted-foreground size-3.5 shrink-0 @max-[146px]/left:hidden" />
@@ -682,6 +760,7 @@ export function ReviewWorkspace(props: Props) {
                     key={group.groupId}
                     items={
                       <TaskItems
+                        remember={() => fromRevision(group)}
                         title={taskTitle(group)}
                         view={() => changeVersion(group.id)}
                         chat={
@@ -855,6 +934,8 @@ export function ReviewWorkspace(props: Props) {
         )}
         {previewChat ? (
           <ConversationPanel
+            book={roleState.book}
+            remember={remember}
             groupId={previewChat}
             cancelRef={cancelChat}
             key={previewChat}
@@ -883,6 +964,17 @@ export function ReviewWorkspace(props: Props) {
                 <span className="text-muted-foreground text-xs">
                   {new Date(version.created).toLocaleString(i18n.language)}
                 </span>
+              )}
+              {version && (
+                <IconButton
+                  size="icon-xs"
+                  data-remember-revision
+                  aria-label={zh ? "提取经验" : "Extract lesson"}
+                  title={zh ? "提取经验" : "Extract lesson"}
+                  onClick={() => fromRevision(version)}
+                >
+                  <BookMarked />
+                </IconButton>
               )}
               {answer && (
                 <IconButton

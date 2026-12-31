@@ -1,3 +1,5 @@
+import { RoleMemory, GrantedMemory } from "./role-memory";
+import { registerRoleHandlers, cancelMemoryJobs, memoryChanged } from "./role-handlers";
 import { historyStorage } from "./history-storage";
 import type { MetadataAction } from "@shared/workspace-care";
 import { KnowledgeLibraries } from "./knowledge-libraries";
@@ -8,7 +10,7 @@ import { Conversations } from "./conversations";
 import { TurnTracker } from "./turn-tracker";
 import { eligible } from "./project-evidence";
 import { inspectTarget } from "../git/restore";
-import { validId } from "./codex-client";
+import { isInvocation, validId } from "./codex-client";
 import { maxSessions, type AccessDetails, type ConversationAction } from "@shared/collaboration";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -96,6 +98,7 @@ export function registerConnectionHandlers() {
     recentWindow = win.id;
   });
   app.once("will-quit", () => {
+    cancelMemoryJobs();
     cancelKnowledge();
     void serve(false);
   });
@@ -125,6 +128,7 @@ export function registerConnectionHandlers() {
       requireInput(["status", "connect", "disconnect", "test", "repair"].includes(action));
       const result = await check(action);
       if (action === "disconnect" && result.state === "available") {
+        cancelMemoryJobs();
         cancelKnowledge();
         for (const session of active.values()) session.stop();
       }
@@ -135,6 +139,7 @@ export function registerConnectionHandlers() {
 }
 
 export function registerCollaborationHandlers(resolvePath: ResolvePath) {
+  registerRoleHandlers();
   registerKnowledge(saveVersion);
   onAppIpc("collaboration:sampled", onSampled);
   const writing = new Set<string>();
@@ -366,6 +371,17 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         valid,
         historyAccess
       );
+      if (request.memory) {
+        requireInput(ticket?.thread, "Role access requires an identified request");
+        resources.memory = new GrantedMemory(
+          new RoleMemory(workspacePath, app.getPath("userData")),
+          request.memory,
+          () => {
+            memoryChanged(workspacePath);
+            if (!sender.isDestroyed()) sender.send("collaboration:changed");
+          }
+        );
+      }
       const review = new NoteReview(
         request,
         () => sender.send("collaboration:changed"),
@@ -379,8 +395,8 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
           }),
         (text, reason, origin) => {
           requireInput(valid());
-          // Project replies stay in the live inbox. Free text must not create portable project history.
-          if (request.scope === "project") return;
+          // A text reply can repeat private memory even when a file was also shared.
+          if (request.scope === "project" || request.memory) return;
           const history = new NoteHistory(workspacePath);
           history
             .begin(origin ? tracker.group(origin) : group, {
@@ -416,6 +432,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
         requireInput(valid());
         return {
           ...labels,
+          ...(resources.memory ? { memory: resources.memory.receipt } : {}),
           ...(resources.knowledge ? { knowledge: resources.knowledge.names() } : {}),
           files: request.ids,
           references: [...(request.references ?? []), ...(request.documents ?? [])],
@@ -465,6 +482,7 @@ export function registerCollaborationHandlers(resolvePath: ResolvePath) {
             session.ready && (owner === undefined || (typeof owner === "string" && /^[a-f0-9]{64}$/.test(owner))),
             "Access denied"
           );
+          if (request.memory) requireInput(isInvocation(origin) && origin.threadId === ticket?.thread, "Access denied");
           const client = owner === undefined ? "cli" : owner;
           consumer ??= client;
           requireInput(consumer === client, "Access denied");
